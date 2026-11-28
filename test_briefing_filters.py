@@ -285,7 +285,18 @@ try:
 finally:
     b.urllib.request.urlopen, b.time.sleep = _orig_urlopen, _orig_sleep
 
+# 우편함 연동: 초대 링크 해석 + 글 한도(2000자·4KB) 안에 "다들,"로 시작해 비서 전원을 부르는지
+_u = b.parse_mailbox_invite("https://my-mailbox.exodusy5351.workers.dev/r/AbC-12_x/#k=amk_Zz9-_q")
+if _u != ("https://my-mailbox.exodusy5351.workers.dev/api/rooms/AbC-12_x/messages", "amk_Zz9-_q"):
+    fails.append(f"우편함 초대 링크 해석 오류: {_u}")
+if b.parse_mailbox_invite("") is not None or b.parse_mailbox_invite("http://x/r/a/#k=amk_b") is not None:
+    fails.append("우편함: 잘못된 초대 링크를 통과시킴")
+_big = {cid: [{"title": f"{info['label']} 아주 긴 기사 제목 " * 8} for _ in range(5)] for cid, info in b.CATEGORIES.items()}
+_t = b.build_mailbox_text(_big, "오늘")
+if not _t.startswith("다들,") or len(_t) > 2000 or len(_t.encode("utf-8")) > 4096:
+    fails.append(f"우편함 글 한도 초과 또는 호출어 누락: {len(_t)}자 {len(_t.encode())}바이트")
+
 if fails:
     print("\n".join(["[FAIL] " + f for f in fails]))
     sys.exit(1)
-print(f"[OK] 채택 {len(MUST_ADOPT)}건 · 차단 {len(MUST_REJECT)}건 · 화법/유튜브/Gemini 재시도/금감원/공식자료 중복/타사 홍보/지자체/RSS재시도/빈출 키워드 검증 통과")
+print(f"[OK] 채택 {len(MUST_ADOPT)}건 · 차단 {len(MUST_REJECT)}건 · 화법/유튜브/Gemini 재시도/금감원/공식자료 중복/타사 홍보/지자체/RSS재시도/빈출 키워드/우편함 연동 검증 통과")

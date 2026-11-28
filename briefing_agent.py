@@ -3535,6 +3535,79 @@ def save_to_google_sheet(data, spreadsheet_id):
         print(f"[경고] 구글 스프레드시트 연동 중 에러 발생: {e}")
         print("  - 가이드 문서(glide_credentials_guide.md)의 세부 설정(스프레드시트 ID 확인, 공유 권한 등)을 다시 점검해 주세요.")
 
+# =========================================================================
+# 내 우편함(arsen-mailbox) 연동: 브리핑 요약을 '보험마케팅' 방에 올리고 비서들을 부른다
+# =========================================================================
+# GitHub Secret MAILBOX_INVITE = 우편함에서 '사람' 참가자(뉴스봇)로 받은 초대 링크 전체
+#   예) https://my-mailbox.exodusy5351.workers.dev/r/<방ID>/#k=amk_...
+# 설정이 없으면 이 단계는 조용히 건너뛴다(기존 브리핑에는 영향 없음).
+MAILBOX_MAX_BYTES = 3900   # 우편함 글 한 건 한도: 4KB · 2000자
+MAILBOX_MAX_CHARS = 1900
+MAILBOX_PER_LABEL = 2      # 테마별로 올릴 기사 수
+
+
+def build_mailbox_text(data, today_str):
+    """우편함용 짧은 브리핑. '다들,'로 시작해야 방의 비서 전원에게 질문으로 걸린다."""
+    head = [
+        f"다들, 확인 부탁해요. [{BRIEFING_TITLE}] {today_str}",
+        "카드뉴스: https://exodusy5351-lgtm.github.io/morning_briefing/",
+    ]
+    tail = ["", "요청: 각자 오늘 영업에 쓸 포인트 1개와 고객 상담 멘트 1줄씩 답글로 달아주세요."]
+    by_label = {}
+    for cat_id, info in CATEGORIES.items():
+        items = data.get(cat_id) or []
+        if isinstance(items, list):
+            by_label.setdefault(info["label"], []).extend(i for i in items if isinstance(i, dict) and i.get("title"))
+    body = []
+    for label, items in by_label.items():
+        if items:
+            body.append(f"■ {label}")
+            body.extend(f"- {i['title'][:70]}" for i in items[:MAILBOX_PER_LABEL])
+
+    def fits(lines):
+        text = "\n".join(lines)
+        return len(text) <= MAILBOX_MAX_CHARS and len(text.encode("utf-8")) <= MAILBOX_MAX_BYTES
+
+    lines = list(head)
+    for line in body:  # 한도 안에서 앞쪽 테마부터 채운다
+        if not fits(lines + [line] + tail):
+            break
+        lines.append(line)
+    return "\n".join(lines + tail)
+
+
+def parse_mailbox_invite(link):
+    """초대 링크 -> (메시지 API 주소, 열쇠). 형식이 틀리면 None."""
+    m = re.match(r"^(https://[^/\s]+)/r/([\w-]+)/?#k=(amk_[\w-]+)$", (link or "").strip())
+    if not m:
+        return None
+    base, room, key = m.groups()
+    return f"{base}/api/rooms/{room}/messages", key
+
+
+def post_to_mailbox(data, today_str):
+    parsed = parse_mailbox_invite(os.environ.get("MAILBOX_INVITE", ""))
+    if not parsed:
+        print("[정보] MAILBOX_INVITE 미설정(또는 형식 오류) — 우편함 전송 생략")
+        return
+    if DRY_RUN:
+        print("[DRY-RUN] 우편함 전송 생략")
+        return
+    url, key = parsed
+    text = build_mailbox_text(data, today_str)
+    req = urllib.request.Request(
+        url,
+        data=json.dumps({"text": text}).encode("utf-8"),
+        method="POST",
+        headers={"x-mailbox-key": key, "content-type": "application/json", "user-agent": "morning-briefing/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            print(f"[완료] 우편함 전송 성공 (HTTP {res.status}, {len(text)}자)")
+    except Exception as e:  # 우편함 실패가 브리핑 전체를 막지 않도록
+        print(f"[오류] 우편함 전송 실패 — 브리핑은 정상 완료: {type(e).__name__} {getattr(e, 'code', '')}")
+
+
 def main():
     import time
     start_t = time.time()
@@ -3629,6 +3702,9 @@ def main():
     except Exception as e:
         print(f"[오류] 넷리파이 배포용 파일 생성 실패: {e}")
         
+    # 내 우편함 '보험마케팅' 방에 요약 전송 (MAILBOX_INVITE 설정 시에만)
+    post_to_mailbox(data, today_str)
+
     # 깃허브 자동 배포 트리거 호출 (deploy 폴더의 최신 index.html 푸시)
     # NOTE: 로컬 테스트 모드 — 원격 푸시 임시 비활성화 (요청 시 주석 해제)
     # if not DRY_RUN:
