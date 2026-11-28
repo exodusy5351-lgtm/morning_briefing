@@ -3578,7 +3578,7 @@ def build_mailbox_text(data, today_str):
 
 def parse_mailbox_invite(link):
     """초대 링크 -> (메시지 API 주소, 열쇠). 형식이 틀리면 None."""
-    m = re.match(r"^(https://[^/\s]+)/r/([\w-]+)/?#k=(amk_[\w-]+)$", (link or "").strip())
+    m = re.match(r"^(https://[^/]+)/r/([\w-]+)/?#k=(amk_[\w-]+)$", re.sub(r"\s+", "", link or ""))
     if not m:
         return None
     base, room, key = m.groups()
@@ -3588,7 +3588,13 @@ def parse_mailbox_invite(link):
 def post_to_mailbox(data, today_str):
     parsed = parse_mailbox_invite(os.environ.get("MAILBOX_INVITE", ""))
     if not parsed:
-        print("[정보] MAILBOX_INVITE 미설정(또는 형식 오류) — 우편함 전송 생략")
+        raw = re.sub(r"\s+", "", os.environ.get("MAILBOX_INVITE", ""))
+        if not raw:
+            print("[정보] MAILBOX_INVITE 미설정 — 우편함 전송 생략")
+        else:  # 값은 비밀이라 내용 대신 형식 단서만 남긴다
+            print("[오류] MAILBOX_INVITE 형식 오류 — 우편함 전송 생략. "
+                  f"길이 {len(raw)}자, https 시작 {raw.startswith('https://')}, '/r/' 포함 {'/r/' in raw}, "
+                  f"'#k=amk_' 포함 {'#k=amk_' in raw}, 공간열쇠(ams_) 여부 {'ams_' in raw}, 연결문구 여부 {'[ARSEN' in raw or 'X-Mailbox-Key' in raw}")
         return
     if DRY_RUN:
         print("[DRY-RUN] 우편함 전송 생략")
