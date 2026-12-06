@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: read
 
 jobs:
   build:
@@ -27,6 +28,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MAILBOX_INVITE: ${{ secrets.MAILBOX_INVITE }}  # 내 우편함 '보험마케팅' 방 뉴스봇 초대 링크 (없으면 전송 생략)
           TZ: Asia/Seoul
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python briefing_agent.py --ci
 
       - name: Commit and Push

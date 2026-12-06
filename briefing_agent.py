@@ -327,7 +327,19 @@ def are_titles_similar(title1, title2, threshold=0.35):
             
     return False
 
+_INSIGHT_CACHE = {}
+
+
 def generate_daily_insight(data):
+    """같은 실행 안에서 메일·웹·노션이 같은 '오늘의 한마디'를 쓰도록 한 번만 생성한다.
+    (예전에는 세 곳이 각자 호출해 Gemini를 3번 부르고, 서로 다른 문장이 나올 수 있었음)"""
+    key = id(data)
+    if key not in _INSIGHT_CACHE:
+        _INSIGHT_CACHE[key] = (data, _generate_daily_insight_impl(data))  # data를 함께 보관해 id 재사용을 막음
+    return _INSIGHT_CACHE[key][1]
+
+
+def _generate_daily_insight_impl(data):
     """
     오늘 수집된 10대 실전 테마의 최신 기사 제목과 팩트를 종합하여
     Gemini 3.5 Flash가 매일 아침 가장 임팩트 있는 시장 이슈를 반영한 100% 동적 Market Insight 한마디를 생성
@@ -1510,7 +1522,7 @@ def fetch_category_news(cat_id, info, limit=8):
                 article_body = ""
             
             # 6단계 Chain of Thought (CoT) 영업 관련성 및 인사이트 평가
-            cot_eval = evaluate_article_cot(clean_title, article_body)
+            cot_eval = evaluate_article_cot(clean_title, article_body, hook=False)  # 화법은 최종 선정 뒤 attach_sales_hooks()에서 생성
             
             # 일반 뉴스 카테고리의 경우 CoT 영업 관련성 검증 미달(adopted==False) 시 즉시 제외
             if cat_id not in ["assembly_petition", "youtube"] and not cot_eval["adopted"]:
@@ -1789,7 +1801,6 @@ def fetch_youtube_trends(limit=10, recent_published_urls=None):
                         views = parse_view_count(view_count_text)
                         if views < 1000:
                             continue
-                        analysis = analyze_youtube_video(title, description, channel_name)
                         seen_ids.add(video_id)
                         all_videos.append({
                             "title": title.strip(),
@@ -1799,7 +1810,6 @@ def fetch_youtube_trends(limit=10, recent_published_urls=None):
                             "view_count_str": f"조회수 {views:,}회",
                             "source": channel_name.strip(),
                             "description": description.strip(),
-                            "analysis": analysis,
                             "category_id": "youtube",
                             "category_label": "유튜브 핫이슈",
                             "badge_color": "#EF4444",
@@ -2112,6 +2122,38 @@ def calculate_importance_score(item):
         
     return score
 
+HOOK_SKIP_CATEGORIES = ("youtube", "threads_trend", "assembly_petition", "fss_official")
+
+
+def attach_sales_hooks(all_data):
+    """최종 선정된 카드에만 Gemini 현장 화법(뉴스)과 영상 요약(유튜브)을 생성한다.
+    예전에는 후보 기사 전체(하루 40건 안팎)와 후보 영상 전체에 Gemini를 호출해 일일 쿼터 16건이 탈락할 기사에 소진되고,
+    정작 화면에 나가는 카드 상당수가 템플릿 문장으로 채워졌다."""
+    news = [it for cid, items in all_data.items() if cid not in HOOK_SKIP_CATEGORIES for it in items]
+    videos = list(all_data.get("youtube", []))
+
+    def _clean(it):
+        return re.sub(r'\[.*?\]|\(.*?\)', '', it["title"]).strip()
+
+    def _news_hook(it):
+        return generate_sales_hook_gemini(_clean(it), it.get("summary", ""), is_promo=it.get("is_promo", False),
+                                          category=it.get("category_label"))
+
+    # 뉴스를 먼저 제출해 쿼터가 모자라면 영상 요약 쪽이 스마트 파서로 대체되게 한다
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        news_futs = [ex.submit(_news_hook, it) for it in news]
+        video_futs = [ex.submit(analyze_youtube_video, v["title"], v.get("description", ""), v.get("source", "")) for v in videos]
+        hooks = [f.result() for f in news_futs]
+        analyses = [f.result() for f in video_futs]
+
+    # Gemini가 실패한 카드의 대체 문장은 순서대로 만들어야 카드 간 문장 중복 방지(_USED_HOOKS)가 안정적이다
+    for it, hook in zip(news, hooks):
+        it["insight"] = hook or generate_smart_fact_hook(_clean(it), it.get("summary", ""), it.get("category_label"), is_promo=it.get("is_promo", False))
+    for v, analysis in zip(videos, analyses):
+        v["analysis"] = analysis
+    print(f"[정보] 화법 생성 대상: 뉴스 {len(news)}건 + 영상 {len(videos)}건 (Gemini 쿼터 {GEMINI_QUOTA_USED}/{GEMINI_QUOTA_LIMIT} 사용)")
+
+
 def compile_briefing_data():
     # 뉴스 및 동향 데이터 통합 수집 함수
     flat_items = []
@@ -2157,6 +2199,24 @@ def compile_briefing_data():
             
     # 2. 유튜브 수집 및 독립 보관 (비통치/비특치 영상 최우선 1번 슬롯 강제 포함)
     youtube_items = fetch_youtube_trends(limit=20, recent_published_urls=recent_published_urls)
+
+    # 2.5 사용자 신고([기사피드백] 이슈)가 있는 기사는 제외 (신고를 못 읽어도 브리핑은 계속 진행)
+    feedback = fetch_feedback_blocklist()
+    if feedback:
+        reason_count = {}
+        for fb in feedback:
+            for r in (fb['reasons'] or ['사유 미기재']):
+                reason_count[r] = reason_count.get(r, 0) + 1
+        print(f"[정보] 사용자 신고 {len(feedback)}건 반영 (" + ", ".join(f"{k} {v}" for k, v in reason_count.items()) + ")")
+
+        def _not_reported(it):
+            hit = feedback_blocked(it, feedback)
+            if hit:
+                print(f"      [사용자 신고로 제외] {it['title']}")
+            return hit is None
+
+        flat_items = [it for it in flat_items if _not_reported(it)]
+        youtube_items = [it for it in youtube_items if _not_reported(it)]
     top_youtube = []
     
     # 1순위: 비통치, 비특치, 비급여 치료비 관련 영상 먼저 찾아서 1번 슬롯 고정
@@ -2237,6 +2297,8 @@ def compile_briefing_data():
 
         all_data[cat_id] = selected
 
+    # 최종 노출 카드에만 Gemini 화법/영상 요약 생성 (후보 전체에 쿼터를 쓰던 문제 보완)
+    attach_sales_hooks(all_data)
     return all_data
 
 # =========================================================================
@@ -2307,6 +2369,88 @@ def build_trend_html(trend_top):
         return ""
     chips = "".join(f"<li><b>{i}</b>{label}<em>{cnt}</em></li>" for i, (label, cnt) in enumerate(trend_top, 1))
     return f'<div class="trend-radar"><span class="trend-title">📈 최근 30일 빈출 키워드</span><ol class="trend-list">{chips}</ol></div>'
+
+
+# =========================================================================
+# 사용자 신고("🚫 별로예요") -> GitHub 이슈 -> 다음 브리핑부터 해당 기사 제외
+# =========================================================================
+FEEDBACK_REPO = "exodusy5351-lgtm/morning_briefing"
+FEEDBACK_TAG = "[기사피드백]"
+FEEDBACK_BLOCK_DAYS = 60            # 신고 후 이 기간 동안 같은 기사(및 거의 같은 제목)를 제외
+FEEDBACK_TITLE_RATIO = 0.6          # 제목 유사도가 이 값 이상이면 같은 기사로 본다 (오차단을 피하려고 중복 제거보다 엄격)
+FEEDBACK_TRUSTED_ONLY = False       # True면 리포 소유자/협업자가 올린 신고만 반영 (악의적 신고가 걱정될 때)
+FEEDBACK_REASONS = ["홍보성/타사 상품 소개", "지자체·지엽적 소식", "영업과 무관", "오래된 기사", "기타"]
+
+
+def feedback_issue_url(item):
+    """카드 하나를 신고하는 GitHub 이슈 작성 주소(제목·본문 미리 채움)"""
+    body = (f"URL: {item['link']}\n제목: {item['title']}\n카테고리: {item.get('category_label', '')}\n\n"
+            "사유 (해당하는 줄의 [ ]를 [x]로 바꿔 주세요. 비워 두셔도 됩니다)\n"
+            + "\n".join(f"- [ ] {r}" for r in FEEDBACK_REASONS) + "\n")
+    title = f"{FEEDBACK_TAG} {item['title'][:60]}"
+    return f"https://github.com/{FEEDBACK_REPO}/issues/new?title={urllib.parse.quote(title)}&body={urllib.parse.quote(body)}"
+
+
+def feedback_button_html(item):
+    url = _html_escape(feedback_issue_url(item), quote=True)
+    return (f'<a class="fb-btn" href="{url}" target="_blank" rel="noopener noreferrer" '
+            f'onclick="event.stopPropagation()" title="부적절한 기사로 신고하면 다음 브리핑부터 제외됩니다">🚫 별로예요</a>')
+
+
+def parse_feedback_issue(issue):
+    """GitHub 이슈 1건 -> {'url','title','reasons','created'} / 신고 이슈가 아니면 None (이슈 내용은 신뢰하지 않는 데이터로만 취급)"""
+    if "pull_request" in issue or not str(issue.get("title", "")).startswith(FEEDBACK_TAG):
+        return None
+    if FEEDBACK_TRUSTED_ONLY and issue.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR"):
+        return None
+    body = issue.get("body") or ""
+    m_url = re.search(r"^URL:[ \t]*(\S+)", body, re.M)
+    m_title = re.search(r"^제목:[ \t]*(.+)$", body, re.M)
+    title = (m_title.group(1) if m_title else str(issue["title"])[len(FEEDBACK_TAG):]).strip()[:200]
+    url = m_url.group(1).strip()[:2000] if m_url else ""
+    if not url and not title:
+        return None
+    reasons = [r for r in FEEDBACK_REASONS if re.search(r"^- \[[xX]\] " + re.escape(r), body, re.M)]
+    return {"url": url, "title": title, "reasons": reasons, "created": str(issue.get("created_at", ""))[:10]}
+
+
+def fetch_feedback_blocklist():
+    """공개 리포의 신고 이슈를 읽어 최근 FEEDBACK_BLOCK_DAYS일 신고 목록을 반환. 실패해도 브리핑은 그대로 진행한다."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "morning-briefing"}
+    if os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    since = (datetime.now().date() - timedelta(days=FEEDBACK_BLOCK_DAYS)).isoformat()
+    found = []
+    try:
+        for page in (1, 2):  # 최신 200건까지만 (이슈 폭주 방지)
+            req = urllib.request.Request(
+                f"https://api.github.com/repos/{FEEDBACK_REPO}/issues?state=all&per_page=100&page={page}&sort=created&direction=desc",
+                headers=headers)
+            with urllib.request.urlopen(req, timeout=10) as r:
+                issues = json.loads(r.read().decode("utf-8"))
+            for iss in issues:
+                fb = parse_feedback_issue(iss)
+                if fb and fb["created"] >= since:
+                    found.append(fb)
+            if len(issues) < 100:
+                break
+    except Exception as e:
+        print(f"[경고] 사용자 신고 목록을 읽지 못해 이번 실행은 신고 반영 없이 진행합니다: {e}")
+        return []
+    return found
+
+
+def feedback_blocked(item, blocklist):
+    """item이 신고된 기사(같은 주소이거나 제목이 거의 같음)면 해당 신고를, 아니면 None을 반환"""
+    link = (item.get("link") or "").strip()
+    norm = lambda s: re.sub(r"[^a-zA-Z0-9가-힣]", "", s).lower()
+    title = norm(item.get("title", ""))
+    for fb in blocklist:
+        if fb["url"] and link and fb["url"] == link:
+            return fb
+        if fb["title"] and title and difflib.SequenceMatcher(None, title, norm(fb["title"])).ratio() >= FEEDBACK_TITLE_RATIO:
+            return fb
+    return None
 
 
 def build_mail_text(data, today_str, notion_url=None):
@@ -2468,7 +2612,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
                 f'<div class="card-header"><span class="badge" style="{badge_style}">{item["category_label"]}</span>{promo_badge_html}{source_tag_html}</div>'
                 f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;"><h3 class="card-title">{item["title"]}</h3>{icon_svg}</div>'
                 f'{comp_fact_html}{yt_analysis_html}{threads_analysis_html}{news_analysis_html}'
-                f'<div class="card-footer">{date_section}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
+                f'<div class="card-footer">{date_section}{feedback_button_html(item)}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
             )
             card_elements.append(card_html)
             
@@ -2797,6 +2941,8 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;  /* 좁은 화면에서 날짜·신고 버튼·바로가기가 넘치면 줄바꿈 */
+            gap: 8px;
             border-top: 1px solid var(--border-color);
             padding-top: 1rem;
             margin-top: auto;
@@ -2858,6 +3004,19 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
         }
         .trend-list b { color: var(--accent-primary); font-weight: 800; }
         .trend-list em { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+
+        /* 카드 신고 버튼 */
+        .fb-btn {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 3px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 50px;
+            white-space: nowrap;
+        }
+        .fb-btn:hover { color: #ef4444; border-color: #ef4444; }
 
         .no-data {
             grid-column: 1 / -1;
@@ -3040,6 +3199,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
     <!-- Footer -->
     <footer>
         <p>© 2026 Morning Briefing Agent. All rights reserved.</p>
+        <p style="margin-top: 4px; font-size: 0.75rem;">부적절한 기사는 카드의 '🚫 별로예요' 버튼으로 알려 주세요 (GitHub 로그인 필요). 다음 브리핑부터 제외됩니다.</p>
         <p style="margin-top: 4px; font-size: 0.75rem;">본 자료는 실시간 구글 뉴스 및 유튜브 정보를 집계한 자료이며, 각 기사 및 영상의 저작권은 각 언론사 및 크리에이터에게 있습니다.</p>
     </footer>
 
