@@ -155,7 +155,43 @@ drug = {"title": "FDA 승인 항암 신약, 내년부터 건강보험 급여 적
 check(bf.quality_penalty(drug) == 0 and bf.passes_min_score(drug), "국내 급여 연결 기사를 감점함")
 plain = {"title": "간병비 월 300만원 시대…가족 부담 커져", "summary": "", "sales_score": 4}
 check(bf.quality_penalty(plain) == 0 and bf.passes_min_score(plain), "일반 기사를 감점함")
-check(bf.QUALITY_RULES["petition_min_agree"] >= 1, "청원 최소 동의 수 기준 없음")
+check("petition_min_agree" not in bf.QUALITY_RULES, "청원을 동의 수로 거르는 기준이 남아 있음")
+rank_award = {"title": "순천향대서울병원 '간호·간병통합서비스 성과평가' 전국 1위", "summary": "", "sales_score": 3}
+check(bf.quality_penalty(rank_award) > 0 and not bf.passes_min_score(rank_award), "병원 평가 1위 기사 미탈락")
+
+# 11. 국회청원: 동의 수가 아니라 보험·의료·간병 관련성으로 선정 (2026-12-12 실제 목록 기준)
+def _pet(sj, realm, agree, obj="", st="AGRE_PROGRS", end="2026-12-25"):
+    return {"petitSj": sj, "petitRealmNm": realm, "agreCo": str(agree), "petitObjet": obj, "sttusCode": st, "agreEndDe": end}
+pets = [
+    _pet("전국 보험설계사 권익보호에 관한 청원", "재정/세제/금융/예산", 55545, "보험 판매수수료 분급제", st="CMIT_FRWRD", end="2027-01-01"),
+    _pet("국민 생명 보호를 위한 마음건강심리사 및 마음건강상담사에 관한 법률 제정에 관한 청원", "보건의료", 4108, "자살률이 가장 높은 나라"),
+    _pet("경기도 재가노인지원서비스 도비 예산 유지에 관한 청원", "복지/보훈", 1252, "도비 보조금 일몰"),
+    _pet("지역가입자 건강보험료의 재산 부과제도 폐지에 관한 청원", "보건의료", 881, "보험료 부과기준"),
+    _pet("도수치료 제도 개선에 관한 청원", "보건의료", 458, "실비 보험료는 비싸게 내고 있으나 병원치료혜택을 못받으므로", end="2026-12-13"),
+    _pet("국가책임통합양육체계 구축 및 태아 생명권 완전 보장에 관한 청원", "보건의료", 393, "온 마을이 필요하다"),
+    _pet("초기 알츠하이머병 치료제 레켐비의 건강보험 적용 요청에 관한 청원", "보건의료", 365, "알츠하이머병 환자와 가족"),
+    _pet("소아·청소년 중증 아토피피부염 환자의 듀피젠트 건강보험 급여 기준 개선에 관한 청원", "보건의료", 288, "", end="2026-12-12"),
+    _pet("LH 공공임대주택 입주민 안전 보장 촉구", "국토/해양/교통", 204, "폭력"),
+    _pet("이미 끝난 실손보험 청원", "보건의료", 9000, "실손", end="2026-12-01"),
+]
+sel = bf.select_petitions(pets, "2026-12-12")
+names = [p["petitSj"][:8] for p, *_ in sel]
+check(len(sel) == bf.QUALITY_RULES["petition"]["max_items"], f"청원 선정 수 오류: {names}")
+check(sel[0][0]["petitSj"].startswith("전국 보험설계사") and sel[0][3], f"5만 달성 설계사 청원이 맨 앞이 아님: {names}")
+check(any("레켐비" in p["petitSj"] for p, *_ in sel) and any("듀피젠트" in p["petitSj"] for p, *_ in sel),
+      f"급여화 청원(동의 1,000명 미만)이 빠짐: {names}")
+check(not any(k in n for n in names for k in ("마음건강", "태아", "LH", "이미 끝난")), f"무관하거나 마감된 청원이 들어감: {names}")
+
+# 12. 본문 없이 제목만 있을 때 핵심 보장 기사 살리기 (구글뉴스 링크는 본문을 못 읽음)
+import briefing_agent as _ba
+for t in ["실손보험 갈아타기 안내문 받았다면…가입자가 따져볼 세 가지", "[금상소] 암보험의 진화⋯진단비 넘어 치료·회복까지",
+          "군산의료원, 간호·간병통합 병상 확대…간병비 걱정 '뚝'"]:
+    check(_ba.evaluate_article_cot(t, "", hook=False)["adopted"], f"제목만으로 핵심 기사 탈락: {t}")
+check(_ba.evaluate_article_cot("실손보험 갈아타기 안내문 받았다면…가입자가 따져볼 세 가지", "", hook=False)["category"] == "제도·정책 이슈",
+      "실손 기사가 제도·정책으로 분류되지 않음")
+for t in ["국가교육위, 국민의견 수렴 절차 간소화하는 고시 개정안 심의", "[투자 노하우] 연말 맞아 가계 고정지출과 보험료 점검 필요",
+          "임신중지약 먹으려면 병원에 최소 세 번…건강보험도 안 돼"]:
+    check(not _ba.evaluate_article_cot(t, "", hook=False)["adopted"], f"제목만 있는 무관 기사가 채택됨: {t}")
 
 # 10. 기사 0건 탭 숨김
 tabs = bf.build_tab_buttons([("hospital_cost", "질병·치료비 리얼리티"), ("hospital_cost", "질병·치료비 리얼리티"),

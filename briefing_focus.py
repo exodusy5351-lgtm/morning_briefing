@@ -643,7 +643,7 @@ def compliance_hits(text, rules=None):
 # 5. 약한 기사 감점 (기준: data/quality_rules.json)
 # =========================================================================
 QUALITY_RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "quality_rules.json")
-_QUALITY_DEFAULT = {"min_sales_score": 1, "penalties": {}, "petition_min_agree": 0}
+_QUALITY_DEFAULT = {"min_sales_score": 1, "penalties": {}, "petition": {}, "title_only": {}}
 
 
 def load_quality_rules(path=QUALITY_RULES_FILE):
@@ -657,6 +657,45 @@ def load_quality_rules(path=QUALITY_RULES_FILE):
 
 
 QUALITY_RULES = load_quality_rules()
+
+
+def petition_relevance(item, rules=None):
+    """청원 제목·취지가 보험·의료·간병과 얼마나 관련 있는지. (점수, 맞은 그룹 이름 목록)"""
+    cfg = (rules or QUALITY_RULES).get("petition", {})
+    text = f"{item.get('petitSj', '')} {item.get('petitObjet') or ''}"
+    score, groups = 0, []
+    for name, g in cfg.get("groups", {}).items():
+        if any(w in text for w in g.get("words", [])):
+            score += int(g.get("weight", 0))
+            groups.append(name)
+    return score, groups
+
+
+def select_petitions(items, today_str, rules=None):
+    """동의 진행 중·회부된 청원 중 보험·의료·간병 관련 청원 고르기 (동의 수로는 거르지 않음).
+    돌려주는 값: [(청원, 점수, 그룹들, 5만달성여부), ...]"""
+    cfg = (rules or QUALITY_RULES).get("petition", {})
+    realms = set(cfg.get("realms", []))
+    exclude = cfg.get("exclude", [])
+    min_score = int(cfg.get("min_score", 3))
+    picked = []
+    for it in items:
+        if realms and it.get("petitRealmNm") not in realms:
+            continue
+        end = (it.get("agreEndDe") or "")[:10]
+        if end and end < today_str:
+            continue
+        title = it.get("petitSj", "")
+        if any(x in title or x in (it.get("petitObjet") or "") for x in exclude):
+            continue
+        score, groups = petition_relevance(it, rules)
+        if score < min_score:
+            continue
+        agree = int(it.get("agreCo") or 0)
+        fast = agree >= 50000 or it.get("sttusCode") == "CMIT_FRWRD"
+        picked.append((it, score, groups, fast))
+    picked.sort(key=lambda x: (x[3], x[1], int(x[0].get("agreCo") or 0)), reverse=True)
+    return picked[: int(cfg.get("max_items", 4))]
 
 
 def quality_penalty(item, rules=None):
@@ -692,7 +731,7 @@ TAB_DEFS = [
     ("caregiving", "간병·돌봄 대란", ("간병", "돌봄"), ("caregiving",)),
     ("market", "상품·시장 동향", ("상품", "시장"), ("product_trend",)),
     ("motivation", "성공·동기부여", ("성공", "동기부여"), ("motivation",)),
-    ("assembly_petition", "국회청원 (비급여/급여화)", (), ("assembly_petition",)),
+    ("assembly_petition", "국회청원 (보험·의료)", (), ("assembly_petition",)),
     ("youtube", "유튜브 핫이슈", (), ("youtube",)),
 ]
 

@@ -279,7 +279,7 @@ CATEGORIES = {
         "badge_bg": "rgba(192, 38, 211, 0.1)"
     },
     "assembly_petition": {
-        "label": "국회청원 (비급여/급여화)",
+        "label": "국회청원 (보험·의료)",
         "query": '"국민동의청원" OR "국회 청원" ("급여화" OR "비급여" OR "치료비" OR "신약")',
         "badge_color": "#EC4899",  # Pink
         "badge_bg": "rgba(236, 72, 153, 0.1)"
@@ -571,8 +571,13 @@ def evaluate_article_cot(title, body="", hook=True):
         "본인부담", "암", "신약", "간병", "리모델링", "수술", "진료비", "의료비", "보상기준"
     ]
     has_context = any(k in text for k in context_keywords)
+    # 본문 없이 제목만 있을 때(구글뉴스 링크는 본문을 못 읽음): 핵심 보장 단어가 제목에 있으면 체크리스트 1개로도 채택
+    # 기준 단어: data/quality_rules.json "title_only"
+    title_only_strong = (not body) and len(hits) >= 1 and any(
+        w in clean_title for w in bf.QUALITY_RULES.get("title_only", {}).get("strong_words", [])
+    )
     adopted = (
-        (len(hits) >= 2 or any(k in text for k in ["대장암", "폐암", "유방암", "재발", "치료비", "신약", "완치율", "폭염", "온열질환", "장마"]))
+        (len(hits) >= 2 or title_only_strong or any(k in text for k in ["대장암", "폐암", "유방암", "재발", "치료비", "신약", "완치율", "폭염", "온열질환", "장마"]))
         and has_context
         and (not exclusion)
     )
@@ -612,7 +617,8 @@ def evaluate_article_cot(title, body="", hook=True):
     if adopted:
         if is_promo or any(k in text for k in ["상품 출시", "신상품", "절판", "한도축소", "한도 축소", "특약", "담보", "보험 상품", "상품 승부", "통합치료비 상품", "손해율", "자동차보험", "차보험", "보험료 인상", "보험료", "3단 보장", "3단보장"]):
             category = "상품·시장 동향"
-        elif any(k in text for k in ["실손 개정", "금감원", "건보", "급여화", "관리급여", "가이드라인", "제도 변경", "정책", "심사 강화", "심사기준", "보상기준"]):
+        elif any(k in text for k in ["실손 개정", "금감원", "건보", "급여화", "관리급여", "가이드라인", "제도 변경", "정책", "심사 강화", "심사기준", "보상기준",
+                                     "실손", "실비"]):  # 실손 기사가 마지막 기본값(상품·시장)으로 빠지던 문제
             category = "제도·정책 이슈"
         elif any(k in text for k in ["간병비", "간병인", "간병파산", "간병지옥", "요양병원 간병", "간병"]):
             category = "간병·돌봄 대란"
@@ -1945,122 +1951,49 @@ def fetch_fss_official(recent_urls=(), limit=3):
 
 def fetch_assembly_petitions():
     # 국회청원 수집 함수
-    print("[정보] '국회청원 (비급여/급여화)' 5만 명 달성 보장 패스트트랙 및 CoT 수집 시작...")
+    # 동의 수로 거르지 않고 보험·의료·간병 관련성으로 고른다 (기준: data/quality_rules.json "petition").
+    # 예전엔 '중증질환 + 급여화' 단어가 둘 다 있어야 했고 보건의료 분야만 봐서,
+    # 5만 명 넘긴 '보험설계사 권익보호' 청원 같은 RC 직결 청원이 빠졌다.
+    print("[정보] '국회청원' 보험·의료·간병 관련 청원 수집 시작...")
     api_url = "https://petitions.assembly.go.kr/api/petits?sttusCode=AGRE_PROGRS,CMIT_FRWRD,PETIT_FORMATN&proceedAt=proceed&pageUnit=100&recordCountPerPage=100"
-    API_KEY = "ee6e9f94cfac475babc7de8a14902391"
     petitions = []
-    
-    group_a = ["암", "항암", "희귀", "난치", "중증", "고액", "신의료기술", "중입자", "면역항암제", "표적항암제", "유전자치료", "줄기세포", "부종", "장애"]
-    group_b = ["급여", "급여화", "건강보험 적용", "급여 적용", "급여 확대", "산정특례", "비급여", "본인부담 상한제", "의약품 등재"]
-    exclude_keywords = ["경증", "성형", "피부과", "치과", "한방", "의료사고", "의료진 처우", "병원 운영", "약국 운영"]
-
-    def validate_item(item):
-        text = (item.get('petitSj', '') + ' ' + (item.get('petitObjet', '') or '') + ' ' + (item.get('petitCn', '') or ''))
-        has_a = any(k in text for k in group_a)
-        has_b = any(k in text for k in group_b)
-        if not (has_a and has_b):
-            return False
-        sj = item.get('petitSj', '')
-        obj = item.get('petitObjet', '') or ''
-        if any(ek in sj or ek in obj for ek in exclude_keywords):
-            return False
-        return True
-
     try:
-        # 1. petitions.assembly.go.kr 내부 API 호출
         req = urllib.request.Request(api_url, headers={'User-Agent': 'Mozilla/5.0'})
         res = urllib.request.urlopen(req, timeout=10).read().decode('utf-8')
         items = json.loads(res)
-        
-        # 1단계: 1차 분야 필터 - petitRealmCode == "HMCCS" (보건의료)
-        hmccs_items = [item for item in items if item.get('petitRealmCode') == 'HMCCS' or item.get('petitRealmNm') == '보건의료']
+        selected = bf.select_petitions(items, datetime.now().strftime('%Y-%m-%d'))
+        print(f"[정보] 청원 {len(items)}건 중 보험·의료·간병 관련 {len(selected)}건 선정")
 
-        # 1.5단계: 마감된 과거 청원 배제 - 동의 마감일이 오늘 이전인 항목 제외
-        _today_str = datetime.now().strftime('%Y-%m-%d')
-
-        def is_closed(item):
-            end_str = (item.get('agreEndDe') or '')[:10]
-            return bool(end_str) and end_str < _today_str
-
-        hmccs_items = [item for item in hmccs_items if not is_closed(item)]
-
-        # 2단계: 5만 명 달성 보장 패스트트랙 분류
-        fast_track_candidates = []
-        general_candidates = []
-        today = datetime.now()
-
-        for item in hmccs_items:
-            agre_co = int(item.get('agreCo') or 0)
-            st_code = item.get('sttusCode', '')
-            if agre_co >= 50000 or st_code == 'CMIT_FRWRD':
-                fast_track_candidates.append(item)
-            elif st_code == 'AGRE_PROGRS':
-                # 국민동의청원 '동의 진행 중(onGoingAll)' 실시간 후보 (등록 45일 제한과 무관하게 포함)
-                general_candidates.append(item)
-            else:
-                dt_str = item.get('agreBeginDe') or item.get('petitRegistDt') or ''
-                if dt_str:
-                    try:
-                        dt = datetime.strptime(dt_str[:10], '%Y-%m-%d')
-                        if (today - dt).days <= 45:
-                            general_candidates.append(item)
-                    except Exception:
-                        general_candidates.append(item)
-                else:
-                    general_candidates.append(item)
-
-        # 3, 4, 5단계: A/B 교차검증 및 예외 조건 필터링
-        valid_fast_track = [item for item in fast_track_candidates if validate_item(item)]
-        valid_general = [item for item in general_candidates if validate_item(item)]
-        # 동의 수가 너무 적은 청원은 근거 자료로 약해서 제외 (5만 달성·위원회 회부 청원은 그대로) — 기준: data/quality_rules.json
-        _min_agree = int(bf.QUALITY_RULES.get("petition_min_agree", 0) or 0)
-        _weak = [item for item in valid_general if int(item.get('agreCo') or 0) < _min_agree]
-        if _weak:
-            print(f"[정보] 동의 {_min_agree:,}명 미만 청원 {len(_weak)}건 제외")
-        valid_general = [item for item in valid_general if int(item.get('agreCo') or 0) >= _min_agree]
-
-        # 동의수 내림차순 정렬 (일반 후보는 '동의 진행 중(AGRE_PROGRS)' 상태를 최우선으로, 그다음 동의수 순)
-        valid_fast_track.sort(key=lambda x: int(x.get('agreCo') or 0), reverse=True)
-        valid_general.sort(key=lambda x: (x.get('sttusCode') == 'AGRE_PROGRS', int(x.get('agreCo') or 0)), reverse=True)
-
-        final_selected = valid_fast_track[:2] + valid_general[:2]
-
-        # 6단계: 정렬 및 딥링크 조립
-        for item in final_selected[:3]:
+        for item, score, groups, is_50k in selected:
             st_code = item.get('sttusCode', '')
             agre_co = int(item.get('agreCo') or 0)
-            is_50k = (agre_co >= 50000 or st_code == 'CMIT_FRWRD')
-            
-            title_prefix = "[5만달성] " if is_50k else ""
-            title = title_prefix + item.get('petitSj', '')
-
+            title = ("[5만달성] " if is_50k else "") + item.get('petitSj', '')
             path = 'onGoingAll' if st_code == 'AGRE_PROGRS' else ('cmtReferred' if st_code == 'CMIT_FRWRD' else 'registered')
-            petit_id = item.get('petitId', '')
-            link = f"https://petitions.assembly.go.kr/proceed/{path}/{petit_id}"
+            link = f"https://petitions.assembly.go.kr/proceed/{path}/{item.get('petitId', '')}"
             source_label = "국민동의청원 원문 (5만명 달성 회부)" if is_50k else "국민동의청원 원문 (동의 진행 중)"
-            
-            realm = item.get('petitRealmNm', '보건의료')
             end_de = (item.get('agreEndDe') or '')[:10]
             obj_text = item.get('petitObjet', '') or item.get('petitCn', '') or ''
-            
+            tag = "5만 달성" if is_50k else (groups[0] if groups else "보건의료")
+            print(f"      [청원] {title[:40]} (동의 {agre_co:,}명, 관련 {'/'.join(groups)} {score}점)")
             petitions.append({
                 "title": title,
                 "link": link,
-                "pub_date_str": f"동의수: {agre_co:,}명 (마감: {end_de})",
+                "pub_date_str": f"동의 {agre_co:,}명 · 마감 {end_de}" if end_de else f"동의 {agre_co:,}명",
                 "source": source_label,
                 "category_id": "assembly_petition",
                 "category_label": "국회청원",
                 "badge_color": "#EC4899",
                 "badge_bg": "rgba(236, 72, 153, 0.1)",
-                "disease_tag": f"국회청원 ({'5만달성' if is_50k else '중증급여화'})",
-                "situation": obj_text[:120] + ("..." if len(obj_text) > 120 else "")
+                "disease_tag": f"국회청원 ({tag})",
+                "situation": obj_text[:120] + ("..." if len(obj_text) > 120 else ""),
+                "agree_count": agre_co,
             })
 
     except Exception as e:
         print(f"[오류] petitions.assembly.go.kr API 수집 실패: {e}")
 
     if not petitions:
-        print("[정보] 이번 기간 조건에 맞는 중증·희귀질환 건강보험 적용 관련 청원 없음.")
+        print("[정보] 이번 기간 보험·의료·간병 관련 국회청원 없음.")
 
     return petitions
 
@@ -2320,7 +2253,7 @@ def compile_briefing_data():
     all_data = {cat_id: [] for cat_id in CATEGORIES.keys()}
     all_data["youtube"] = top_youtube  # 유튜브 전용 독립 보장 노출 (실전 영상 최대 3건)
     all_data["threads_trend"] = fetch_threads_hot_issues()  # 스레드 핫이슈 수집 데이터 바인딩
-    all_data["assembly_petition"] = fetch_assembly_petitions()[:2]  # 국회청원(근거 자료 슬롯) 최대 2건 제한
+    all_data["assembly_petition"] = fetch_assembly_petitions()  # 국회청원: 건수는 data/quality_rules.json petition.max_items
     all_data["fss_official"] = fetch_fss_official(recent_published_urls)  # 금감원 공식 자료 최대 3건 (1면 최우선)
 
     # 테마별 노출 쿼터: 핵심 메인(간병/치료비/제도-긴박성)은 3~4건, 서브 근거는 1~2건으로 차등 배분
@@ -2656,9 +2589,9 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
                 threads_analysis_html = f'<div class="selling-insight" style="margin-top: 10px; padding: 10px; background-color: rgba(0, 0, 0, 0.04); border-left: 3px solid #000; border-radius: 6px; font-size: 0.83rem; line-height: 1.5; color: var(--text-main);"><strong>[24시간 핵심 셀링 포인트]:</strong> {insight_str}</div>'
                 
             if cat_id == "assembly_petition":
-                clean_pet_title = item['title'].replace('[청원] ', '')
+                clean_pet_title = _html_escape(item['title'].replace('[청원] ', ''))  # 청원 원문은 누구나 쓰는 글이라 이스케이프
                 clean_source = item['source'].replace('국민동의청원', '국회청원')
-                petition_summary = (item.get('situation') or '').strip()
+                petition_summary = _html_escape((item.get('situation') or '').strip())
                 petition_summary_html = (
                     f'<div class="sales-hook-card"><span class="hook-badge">📋 청원 배경</span><p class="hook-text">{petition_summary}</p></div>'
                     if petition_summary else ''
@@ -3445,7 +3378,7 @@ def build_notion_blocks(data):
         "성공·동기부여":           "⭐",
         "유튜브 핫이슈":           "▶️",
         "보험 블로그 & 담보 비교": "🔍",
-        "국회청원 (비급여/급여화)":"📜",
+        "국회청원 (보험·의료)":"📜",
         "스레드 핫이슈":           "🧵",
     }
     label_color = {
@@ -3455,7 +3388,7 @@ def build_notion_blocks(data):
         "성공·동기부여":           "purple_background",
         "유튜브 핫이슈":           "red_background",
         "보험 블로그 & 담보 비교": "default",
-        "국회청원 (비급여/급여화)":"pink_background",
+        "국회청원 (보험·의료)":"pink_background",
         "스레드 핫이슈":           "default",
     }
 
