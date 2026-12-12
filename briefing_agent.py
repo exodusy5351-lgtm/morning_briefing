@@ -2012,6 +2012,12 @@ def fetch_assembly_petitions():
         # 3, 4, 5단계: A/B 교차검증 및 예외 조건 필터링
         valid_fast_track = [item for item in fast_track_candidates if validate_item(item)]
         valid_general = [item for item in general_candidates if validate_item(item)]
+        # 동의 수가 너무 적은 청원은 근거 자료로 약해서 제외 (5만 달성·위원회 회부 청원은 그대로) — 기준: data/quality_rules.json
+        _min_agree = int(bf.QUALITY_RULES.get("petition_min_agree", 0) or 0)
+        _weak = [item for item in valid_general if int(item.get('agreCo') or 0) < _min_agree]
+        if _weak:
+            print(f"[정보] 동의 {_min_agree:,}명 미만 청원 {len(_weak)}건 제외")
+        valid_general = [item for item in valid_general if int(item.get('agreCo') or 0) >= _min_agree]
 
         # 동의수 내림차순 정렬 (일반 후보는 '동의 진행 중(AGRE_PROGRS)' 상태를 최우선으로, 그다음 동의수 순)
         valid_fast_track.sort(key=lambda x: int(x.get('agreCo') or 0), reverse=True)
@@ -2297,6 +2303,9 @@ def compile_briefing_data():
         if _bonus:
             item["sales_score"] += _bonus
             item["score_details"] += f", 영업방향({'/'.join(item['focus_hits'])})(+{_bonus})"
+        # RC가 고객 앞에서 쓰기 어려운 기사(병원 수상·해외 인허가 등) 감점 — 기준: data/quality_rules.json
+        if bf.quality_penalty(item):
+            print(f"      [약한 기사 감점] {item['title'][:40]} -> {item['sales_score']}점 ({item['score_details']})")
     
     # 4. 테마별 그룹화 및 영업 유용성 스코어 기반 최상위 기사 선택 (promo cap=1 엄격 적용)
     raw_cat_groups = {cat_id: [] for cat_id in CATEGORIES.keys()}
@@ -2335,7 +2344,7 @@ def compile_briefing_data():
         for it in dup_fss:
             print(f"      [금감원 공식 자료와 중복] 뉴스 기사 제외: {it['title']}")
         cat_items = [it for it in cat_items if it not in dup_fss]
-        pure_facts = [it for it in cat_items if not it.get("is_promo") and it.get("sales_score", 0) > 0]
+        pure_facts = [it for it in cat_items if not it.get("is_promo") and bf.passes_min_score(it)]
         promo_items = [it for it in cat_items if it.get("is_promo")]
 
         slot = SLOT_QUOTAS.get(cat_id, 3)
@@ -2343,7 +2352,7 @@ def compile_briefing_data():
         if promo_items:
             print(f"      [{cat_id}] 순수 팩트 기사 {len(pure_facts)}건 확보(쿼터 {slot}건) -> 타사 홍보 기사 {len(promo_items)}건 전면 제외")
         else:
-            print(f"      [{cat_id}] 순수 팩트 {len(pure_facts)}건 확보(쿼터 {slot}건)")
+            print(f"      [{cat_id}] 순수 팩트 {len(pure_facts)}건 확보(쿼터 {slot}건, 최소 {bf.QUALITY_RULES['min_sales_score']}점)")
 
         all_data[cat_id] = selected
 
@@ -2556,7 +2565,8 @@ def build_mail_text(data, today_str, notion_url=None):
             lines.append(f"■ {label}")
 
         if not items:
-            lines.append("  (오늘자 최신 동향이 발견되지 않았습니다.)")
+            lines.pop()  # 오늘 기사가 없는 테마는 제목째 생략
+            continue
         else:
             for idx, item in enumerate(items, 1):
                 lines.append(f"  {idx}. {item['title']}")
@@ -2674,6 +2684,8 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
             )
             card_elements.append(card_html)
             
+    # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
+    tab_cards = [(cid, bf.card_badge_label(cid, it)) for cid in CATEGORIES for it in data.get(cid, [])]
     cards_grid_html = "\n".join(card_elements) if card_elements else "<div class='no-data'>오늘의 브리핑 데이터가 비어 있습니다.</div>"
     # textarea 안에 들어가므로 JS 문자열 이스케이프(\n → "\\n")가 아니라 HTML 이스케이프만 한다
     # (기존 방식은 복사된 메일에 줄바꿈 대신 "\n" 글자가 그대로 찍혀 한 줄로 뭉쳤음)
@@ -2850,6 +2862,13 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
         .tab-btn:hover {
             color: var(--text-main);
             border-color: var(--text-muted);
+        }
+
+        .tab-count {
+            font-size: 0.75rem;
+            font-weight: 700;
+            opacity: 0.7;
+            margin-left: 2px;
         }
 
         .tab-btn.active {
@@ -3232,15 +3251,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
         <!-- Categories Navigation Tabs -->
         <div class="tabs-container">
             <div class="tabs">
-                <button class="tab-btn active" onclick="filterCategory('all', this)">전체보기</button>
-                <button class="tab-btn" onclick="filterCategory('fss_official', this)">금감원 공식</button>
-                <button class="tab-btn" onclick="filterCategory('policy', this)">제도·정책 이슈</button>
-                <button class="tab-btn" onclick="filterCategory('reality', this)">질병·치료비 리얼리티</button>
-                <button class="tab-btn" onclick="filterCategory('caregiving', this)">간병·돌봄 대란</button>
-                <button class="tab-btn" onclick="filterCategory('market', this)">상품·시장 동향</button>
-                <button class="tab-btn" onclick="filterCategory('motivation', this)">성공·동기부여</button>
-                <button class="tab-btn" onclick="filterCategory('assembly_petition', this)">국회청원 (비급여/급여화)</button>
-                <button class="tab-btn" onclick="filterCategory('youtube', this)">유튜브 핫이슈</button>
+                $TAB_BUTTONS
             </div>
         </div>
 
@@ -3373,6 +3384,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
                         .replace("$TODAY_STR", today_str)\
                         .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS))\
                         .replace("$TREND_RADAR", trend_html)\
+                        .replace("$TAB_BUTTONS", bf.build_tab_buttons(tab_cards))\
                         .replace("$CARDS_GRID", cards_grid_html)\
                         .replace("$ESCAPED_MAIL_TEXT", escaped_mail_text)\
                         .replace("$DAILY_INSIGHT", generate_daily_insight(data).replace('★ [오늘의 한마디] ', ''))\
@@ -3838,6 +3850,64 @@ def post_to_mailbox(data, today_str):
 SECOND_RUN_QUOTA = 3  # 같은 날 두 번째 실행: 오늘의 한 건(1회) + 여유분만 사용
 
 
+# =========================================================================
+# 아침열기 초안: 공개 사이트(RC도 봄)에는 싣지 않고 영업단장 메일로만 보낸다
+# GitHub Secrets: MAIL_USERNAME(보내는 Gmail 주소), MAIL_APP_PASSWORD(Gmail 앱 비밀번호),
+#                 MAIL_TO(받는 주소, 없으면 MAIL_USERNAME). 하나라도 없으면 조용히 건너뜀.
+# 로그는 공개 리포에서 누구나 볼 수 있으므로 주소·초안 내용은 로그에 찍지 않는다.
+# =========================================================================
+def send_private_draft(pick_result, today, first_run_today=True):
+    if not pick_result or not pick_result.get("morning_draft"):
+        print("[정보] 아침열기 초안 없음 — 메일 발송 생략")
+        return False
+    draft = pick_result["morning_draft"]
+    body_lines = [draft, "", "-" * 30, "오늘의 한 건 기사"]
+    for p in pick_result.get("picks", []):
+        it = p["item"]
+        body_lines += [f"· {it['title']}", f"  {it.get('link', '')}"]
+    body_lines += ["", "이 초안은 공개 사이트에 올라가지 않고 이 메일로만 보내집니다."]
+    body = "\n".join(body_lines)
+
+    if not CI_MODE:  # 로컬 실행: 파일로도 남김 (.gitignore의 morning_briefing_*.txt 패턴)
+        path = f"morning_briefing_draft_{today.strftime('%Y%m%d')}.txt"
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+            print(f"[완료] 아침열기 초안 파일 저장: {path}")
+        except Exception as e:
+            print(f"[오류] 아침열기 초안 파일 저장 실패: {e}")
+
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    to = os.environ.get("MAIL_TO", "").strip() or user
+    if not (user and pw):
+        print("[정보] MAIL_USERNAME/MAIL_APP_PASSWORD 미설정 — 아침열기 초안 메일 발송 생략")
+        return False
+    if not first_run_today:
+        print("[정보] 오늘 두 번째 실행 — 아침열기 초안 메일은 새벽 실행에서 이미 보냄, 생략")
+        return False
+    if DRY_RUN:
+        print("[DRY-RUN] 아침열기 초안 메일 발송 생략")
+        return False
+
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.header import Header
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"] = Header(f"[모닝브리핑] {today.month}/{today.day} 아침열기 초안", "utf-8")
+    msg["From"] = user
+    msg["To"] = to
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as smtp:
+            smtp.login(user, pw)
+            smtp.sendmail(user, [to], msg.as_string())
+        print("[완료] 아침열기 초안 메일 발송 성공")
+        return True
+    except Exception as e:  # 메일 실패가 브리핑 전체를 막지 않도록. 예외 메시지에 주소가 섞일 수 있어 종류만 남김
+        print(f"[오류] 아침열기 초안 메일 발송 실패: {type(e).__name__}")
+        return False
+
+
 def ran_earlier_today():
     """recent_published_urls.json에 오늘 날짜 기록이 있으면 오늘 이미 실행된 것"""
     try:
@@ -3856,7 +3926,8 @@ def main():
     file_suffix = today.strftime("%Y%m%d")
     
     global GEMINI_QUOTA_LIMIT
-    if ran_earlier_today():
+    first_run_today = not ran_earlier_today()
+    if not first_run_today:
         GEMINI_QUOTA_LIMIT = SECOND_RUN_QUOTA
         print(f"[정보] 오늘 이미 한 번 실행됨(아침열기 반영 재실행) -> Gemini 안전 쿼터 {SECOND_RUN_QUOTA}회로 축소")
 
@@ -3949,6 +4020,9 @@ def main():
         
     # 내 우편함 '보험마케팅' 방에 요약 전송 (MAILBOX_INVITE 설정 시에만)
     post_to_mailbox(data, today_str)
+
+    # 아침열기 초안은 영업단장 메일로만 (MAIL_USERNAME/MAIL_APP_PASSWORD 설정 시에만)
+    send_private_draft(TODAY_PICK, today, first_run_today)
 
     # 깃허브 자동 배포 트리거 호출 (deploy 폴더의 최신 index.html 푸시)
     # NOTE: 로컬 테스트 모드 — 원격 푸시 임시 비활성화 (요청 시 주석 해제)

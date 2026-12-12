@@ -11,6 +11,10 @@ briefing_agent.py에서 불러 쓰는 보조 모듈. 네트워크·Gemini를 직
    다른 매체가 쓴 같은 이야기(고유 단어 2개 이상 겹침)를 거른다.
 3) 오늘의 한 건: 최종 선정 기사 중 영업 방향과 맞는 1~2건을 골라
    고객 문자 예시와 아침열기 초안(★ 헤더, ①~④)을 만든다.
+   사이트는 RC도 보므로 화면에는 고객 문자 예시만 싣고, 아침열기 초안은 영업단장 메일로만 보낸다.
+4) 준법 점검: 고객 문자 예시에 상품명·보장 금액·보험료·타사 비교·단정 표현이 있으면
+   안전한 기본 문구로 바꾼다. 기준은 data/compliance_rules.json.
+5) 약한 기사 감점: 병원 수상·해외 인허가 같은 기사 감점, 최소 점수 미달 탈락. 기준은 data/quality_rules.json.
 """
 import json
 import os
@@ -363,13 +367,14 @@ _THEME_PITCH = {
     "질병·치료비 리얼리티": "치료 방법에 따라 본인 부담이 크게 달라질 수 있어서, 지금 보장으로 어디까지 되는지 확인해 두시면 좋아요.",
     "제도·정책 이슈": "제도가 바뀌면 기존 보장에서 달라지는 부분이 생길 수 있어서, 한번 점검해 드리고 싶어요.",
     "금감원 공식": "금감원이 직접 발표한 내용이라, 고객님 계약에 해당되는 부분이 있는지 확인해 드리고 싶어요.",
-    "상품·시장 동향": "보험 상품과 조건이 바뀌는 시기라, 지금 조건에서 한번 비교해 보시는 걸 권해 드려요.",
+    "상품·시장 동향": "보험 조건이 바뀌는 경우가 있어서, 지금 가지고 계신 보장이 어떤 조건인지 한번 확인해 보시면 좋아요.",
 }
 _DEFAULT_PITCH = "비슷한 상황이 생기면 지금 보장으로 어디까지 되는지, 한번 같이 확인해 보시면 좋아요."
 
 
 def _pick_rank(it):
-    return (1 if it.get("focus_in_title") else 0,
+    return (0 if compliance_hits(it.get("title", "")) else 1,   # 고객 문자에 제목을 그대로 못 쓰는 기사는 뒤로
+            1 if it.get("focus_in_title") else 0,
             1 if it.get("focus_hits") else 0,
             it.get("sales_score", 0) + (2 if it.get("category_id") == "fss_official" else 0))
 
@@ -418,14 +423,38 @@ def _pitch_for(it, focus):
     return _THEME_PITCH.get(it.get("category_label", ""), _DEFAULT_PITCH)
 
 
-def fallback_sms(it, focus):
-    fact = key_fact(it)
-    lines = ["고객님, 안녕하세요. ○○○ 설계사입니다.", "오늘 아침 이런 기사가 나와 먼저 전해 드려요.", "",
-             f"“{it['title']}”"]
-    if fact:
-        lines.append(fact)
-    lines += ["", _pitch_for(it, focus), "편하실 때 5분만 통화 주시면 같이 확인해 드릴게요."]
+_SMS_HEAD = "고객님, 안녕하세요. ○○○ 설계사입니다."
+_SMS_TAIL = "편하실 때 5분만 통화 주시면 같이 확인해 드릴게요."
+
+
+def _sms(title=None, fact=None, pitch=_DEFAULT_PITCH):
+    lines = [_SMS_HEAD]
+    if title:
+        lines += ["오늘 아침 이런 기사가 나와 먼저 전해 드려요.", "", f"“{title}”"]
+        if fact:
+            lines.append(fact)
+    else:
+        lines.append("오늘 아침 건강·의료비와 관련된 기사가 나와 먼저 전해 드려요.")
+    lines += ["", pitch, _SMS_TAIL]
     return "\n".join(lines)
+
+
+def fallback_sms(it, focus, rules=None):
+    """기사 공유 + 상담 제안 톤의 템플릿 문자. 준법 기준에 걸리는 부분(사실 한 줄 → 제목 → 문구)을 차례로 빼서
+    걸리는 게 없는 첫 버전을 쓴다. 마지막 버전(제목·사실 없이 기본 문구)은 항상 통과하도록 기준을 관리한다."""
+    fact, pitch = key_fact(it), _pitch_for(it, focus)
+    for cand in (_sms(it["title"], fact, pitch), _sms(it["title"], None, pitch), _sms(None, None, pitch), _sms()):
+        if not compliance_hits(cand, rules):
+            return cand
+    return _sms()
+
+
+def guard_sms(text, it, focus, rules=None):
+    """문자 예시 준법 점검. 걸리면 (템플릿 문자, 걸린 목록), 아니면 (원문, [])."""
+    hits = compliance_hits(text, rules)
+    if not hits:
+        return text, []
+    return fallback_sms(it, focus, rules), hits
 
 
 def fallback_morning_draft(picks, focus, today):
@@ -462,8 +491,10 @@ def _llm_prompt(picks, focus, today):
 
 [작성 1: 고객 문자] 기사마다 하나씩. 설계사가 고객에게 보내는 4~6줄 문자.
 - 첫 줄 "고객님, 안녕하세요. ○○○ 설계사입니다."
+- 내용은 '기사 공유 + 보장 점검 상담 제안' 두 가지뿐. 설계사가 심의 없이 보내는 문자라 아래를 지킬 것
 - 기사 제목이나 기사 속 사실 1개를 그대로 인용 (기사에 없는 수치·사실을 만들지 말 것)
-- 보장 점검을 부드럽게 제안. 가입 권유·확정적 표현(무조건, 100%, 보장됩니다)은 쓰지 말 것
+- 쓰지 말 것: 보험사·상품·특약 이름, 보장 금액·보험금 액수, 보험료, 타사 비교·갈아타기·해지 권유,
+  단정·과장(무조건, 100%, 확정, 최고, 보장됩니다, 절판, 마지막 기회), 수익·원금 보장, 가입 권유
 
 [작성 2: 아침열기 초안] 기사 전체를 묶어 1개.
 - 첫 줄은 "★ "로 시작하는 헤더
@@ -501,6 +532,11 @@ def build_pick_copy(picks, focus=None, llm=None, today=None):
             if draft.startswith("★") and all(c in draft for c in "①②③④"):
                 result["morning_draft"] = draft
                 result["engine"] = "gemini"
+    # RC가 그대로 복사해 보낼 수 있으니, Gemini 문구든 템플릿이든 마지막에 한 번 더 준법 점검
+    for i, p in enumerate(result["picks"], 1):
+        p["sms"], hits = guard_sms(p["sms"], p["item"], focus)
+        if hits:
+            print(f"[준법 점검] 고객 문자 {i} 교체 -> 기본 문구: " + ", ".join(f"{g}({w})" for g, w in hits[:3]))
     return result
 
 
@@ -521,7 +557,7 @@ _PICK_CSS = """
 .tp-box pre{white-space:pre-wrap;word-break:keep-all;font-family:inherit;font-size:.86rem;line-height:1.6;color:var(--text-main);margin:0}
 .tp-copy{position:absolute;top:8px;right:8px;border:1px solid #0ea5e9;background:var(--bg-card);color:#0284c7;font-weight:700;font-size:.75rem;border-radius:8px;padding:3px 10px;cursor:pointer}
 .tp-copy.done{background:#0ea5e9;color:#fff}
-.tp-draft{margin-top:14px}
+.tp-note{font-size:.72rem;color:var(--text-muted);margin:-2px 70px 6px 0;line-height:1.4}
 </style>
 <script>
 function tpCopy(id, btn){
@@ -543,6 +579,7 @@ def build_today_pick_html(result, focus=None):
         when = f"{focus['date'].month}/{focus['date'].day} 아침열기 기준" if focus.get("date") else "최근 아침열기 기준"
         chips = "".join(f"<span class='tp-chip'>{_esc(t['name'])}</span>" for t in focus["topics"])
         focus_html = f"<div class='tp-focus'>영업 방향({_esc(when)}) {chips}</div>"
+    notice = (COMPLIANCE_RULES or {}).get("notice", "")
     parts = [_PICK_CSS, "<section class='tp-wrap' id='today-pick'>",
              f"<div class='tp-head'><span class='tp-title'>🎯 오늘의 한 건</span>{focus_html}</div>"]
     for i, p in enumerate(result["picks"], 1):
@@ -554,10 +591,131 @@ def build_today_pick_html(result, focus=None):
             f"<a href='{_esc(it['link'], quote=True)}' target='_blank' rel='noopener noreferrer'>{_esc(it['title'])}</a>"
             f"<div class='tp-meta'>{_esc(it.get('source', ''))} · {_esc(it.get('category_label', ''))} {hits}</div>"
             + (f"<div class='tp-fact'>{_esc(fact)}</div>" if fact else "") +
-            f"<div class='tp-box'><h4>고객 문자 예시</h4><button class='tp-copy' onclick=\"tpCopy('tp-sms-{i}', this)\">복사</button>"
+            f"<div class='tp-box'><h4>고객 문자 예시</h4><div class='tp-note'>{_esc(notice)}</div><button class='tp-copy' onclick=\"tpCopy('tp-sms-{i}', this)\">복사</button>"
             f"<pre id='tp-sms-{i}'>{_esc(p['sms'])}</pre></div></div>")
-    parts.append(
-        "<div class='tp-box tp-draft'><h4>아침열기 초안</h4>"
-        "<button class='tp-copy' onclick=\"tpCopy('tp-draft', this)\">복사</button>"
-        f"<pre id='tp-draft'>{_esc(result['morning_draft'])}</pre></div></section>")
+    # 아침열기 초안은 공개 화면에 싣지 않는다 (영업단장 메일로만 발송: briefing_agent.send_private_draft)
+    parts.append("</section>")
     return "\n".join(parts)
+
+
+# =========================================================================
+# 4. 고객 문자 준법 점검 (기준: data/compliance_rules.json)
+# =========================================================================
+COMPLIANCE_RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "compliance_rules.json")
+
+
+def load_compliance_rules(path=COMPLIANCE_RULES_FILE):
+    """{"notice": str, "groups": [(그룹 이름, [단어], [정규식])]}. 파일을 못 읽으면 None (점검 없이 템플릿 그대로)."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        groups = []
+        for name, g in raw.get("groups", {}).items():
+            groups.append((name, [w for w in g.get("words", []) if w], [re.compile(p) for p in g.get("patterns", [])]))
+        return {"notice": raw.get("notice", ""), "groups": groups}
+    except Exception as e:
+        print(f"[준법 점검] 기준 파일({path}) 읽기 실패: {e}")
+        return None
+
+
+COMPLIANCE_RULES = load_compliance_rules()
+
+
+def compliance_hits(text, rules=None):
+    """걸린 [(그룹, 단어 또는 일치 부분)]. 영문 단어는 대소문자 무시."""
+    rules = rules or COMPLIANCE_RULES
+    if not rules or not text:
+        return []
+    low = text.lower()
+    hits = []
+    for name, words, pats in rules["groups"]:
+        for w in words:
+            if w.lower() in low:
+                hits.append((name, w))
+        for p in pats:
+            m = p.search(text)
+            if m:
+                hits.append((name, m.group(0)))
+    return hits
+
+
+# =========================================================================
+# 5. 약한 기사 감점 (기준: data/quality_rules.json)
+# =========================================================================
+QUALITY_RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "quality_rules.json")
+_QUALITY_DEFAULT = {"min_sales_score": 1, "penalties": {}, "petition_min_agree": 0}
+
+
+def load_quality_rules(path=QUALITY_RULES_FILE):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return {**_QUALITY_DEFAULT, **{k: v for k, v in raw.items() if not k.startswith("_")}}
+    except Exception as e:
+        print(f"[기사 품질] 기준 파일({path}) 읽기 실패 -> 기본값: {e}")
+        return dict(_QUALITY_DEFAULT)
+
+
+QUALITY_RULES = load_quality_rules()
+
+
+def quality_penalty(item, rules=None):
+    """제목·요약에 약한 기사 신호가 있으면 감점 (sales_score, score_details 갱신). 감점 합계를 돌려준다."""
+    rules = rules or QUALITY_RULES
+    text = f"{item.get('title', '')} {item.get('summary', '')}"
+    low = text.lower()
+    total = 0
+    for name, rule in rules.get("penalties", {}).items():
+        hit = next((w for w in rule.get("words", []) if w.lower() in low), None)
+        if not hit or any(u.lower() in low for u in rule.get("unless", [])):
+            continue
+        pen = int(rule.get("penalty", 0))
+        total += pen
+        item["sales_score"] = item.get("sales_score", 0) - pen
+        item["score_details"] = (item.get("score_details", "") + f", {name}({hit})(-{pen})").lstrip(", ")
+    return total
+
+
+def passes_min_score(item, rules=None):
+    rules = rules or QUALITY_RULES
+    return item.get("sales_score", 0) >= rules.get("min_sales_score", 1)
+
+
+# =========================================================================
+# 6. 카테고리 탭 (기사 0건인 탭은 숨김)
+# =========================================================================
+# (탭 키, 이름, 라벨에 들어가면 해당하는 단어, 해당 카테고리 id) — 화면의 filterCategory JS와 같은 규칙
+TAB_DEFS = [
+    ("fss_official", "금감원 공식", (), ("fss_official",)),
+    ("policy", "제도·정책 이슈", ("제도", "정책"), ("silson", "fss_reform", "reform_insurance")),
+    ("reality", "질병·치료비 리얼리티", ("질병", "치료비"), ("hospital_cost", "medtech")),
+    ("caregiving", "간병·돌봄 대란", ("간병", "돌봄"), ("caregiving",)),
+    ("market", "상품·시장 동향", ("상품", "시장"), ("product_trend",)),
+    ("motivation", "성공·동기부여", ("성공", "동기부여"), ("motivation",)),
+    ("assembly_petition", "국회청원 (비급여/급여화)", (), ("assembly_petition",)),
+    ("youtube", "유튜브 핫이슈", (), ("youtube",)),
+]
+
+
+def card_badge_label(cat_id, item):
+    return item.get("disease_tag", "국회청원") if cat_id == "assembly_petition" else item.get("category_label", "")
+
+
+def tab_counts(cards):
+    """cards: [(cat_id, 배지 라벨)] -> {탭 키: 카드 수}"""
+    counts = {key: 0 for key, *_ in TAB_DEFS}
+    for cat_id, label in cards:
+        for key, _, words, cats in TAB_DEFS:
+            if cat_id in cats or any(w in label for w in words):
+                counts[key] += 1
+    return counts
+
+
+def build_tab_buttons(cards):
+    counts = tab_counts(cards)
+    btns = [f"<button class=\"tab-btn active\" onclick=\"filterCategory('all', this)\">전체보기 <span class=\"tab-count\">{len(cards)}</span></button>"]
+    for key, name, _, _ in TAB_DEFS:
+        if counts[key]:
+            btns.append(f"<button class=\"tab-btn\" onclick=\"filterCategory('{key}', this)\">{_esc(name)} "
+                        f"<span class=\"tab-count\">{counts[key]}</span></button>")
+    return "\n                ".join(btns)

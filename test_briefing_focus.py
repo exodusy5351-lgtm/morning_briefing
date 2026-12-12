@@ -109,9 +109,62 @@ check(bf.build_pick_copy(picks, f2, llm=lambda p: (_ for _ in ()).throw(RuntimeE
 # 7. HTML: 복사 버튼, 이스케이프
 picks[0]["title"] = "<script>alert(1)</script> 로봇수술"
 html = bf.build_today_pick_html(bf.build_pick_copy(picks, f2, today=TODAY), f2)
-check("today-pick" in html and html.count("tpCopy('") >= 3, "오늘의 한 건 HTML/복사 버튼 누락")
+check("today-pick" in html and html.count("tpCopy('") >= 2, "오늘의 한 건 HTML/복사 버튼 누락")
+check("tp-draft" not in html and "아침열기 초안" not in html and "①" not in html, "아침열기 초안이 공개 화면에 남아 있음")
+check(bf.COMPLIANCE_RULES["notice"] in html, "고객 문자 예시 옆 준법 안내 문구 누락")
 check("<script>alert(1)</script>" not in html, "제목 HTML 이스케이프 누락")
 check(bf.build_today_pick_html(None, None) == "", "기사 없을 때 빈 문자열이 아님")
+
+# 8. 고객 문자 준법 점검
+check(bf.COMPLIANCE_RULES and bf.COMPLIANCE_RULES["groups"], "준법 기준 파일을 못 읽음")
+for bad_text, group in [("삼성화재 간병인지원일당 특약이면 하루 15만원까지 보장됩니다.", "상품명·회사명"),
+                        ("수술하시면 최대 2,000만 원까지 받으실 수 있어요", "보장 금액·보험료"),
+                        ("다음 달부터 보험료가 오릅니다", "보장 금액·보험료"),
+                        ("다른 보험사보다 저렴하게 갈아타실 수 있어요", "타사 비교·갈아타기"),
+                        ("무조건 나오는 보장, 절판 전에 준비하세요", "단정·과장 표현"),
+                        ("원금 보장에 수익률도 좋아요", "수익·원금 보장")]:
+    hits = bf.compliance_hits(bad_text)
+    check(any(g == group for g, _ in hits), f"준법 점검 누락({group}): {bad_text} -> {hits}")
+for ok_text in ["위암 환자의 31%는 헬리코박터균에 감염돼 있다는 기사가 나왔어요.",
+                "같은 갑상선암 로봇수술도 병원 따라 600만원부터 2500만원까지 차이가 난대요.",
+                bf._DEFAULT_PITCH] + [t["pitch"] for t in bf.FOCUS_DICTIONARY] + list(bf._THEME_PITCH.values()):
+    check(not bf.compliance_hits(ok_text), f"정상 문구를 잘못 걸러냄: {ok_text} -> {bf.compliance_hits(ok_text)}")
+
+# 걸리는 Gemini 문자는 템플릿으로 교체, 제목이 걸리면 제목 없이
+risky = json.dumps({"sms": ["고객님, 삼성화재 간병 특약은 하루 15만원까지 무조건 보장됩니다. 지금 가입하세요!",
+                            "고객님 안녕하세요, 장기요양 등급 기준이 바뀐다고 해요. 한번 같이 확인해 보시면 좋아요."],
+                    "morning_draft": "★ 12/14\n① a\n② b\n③ c\n④ d"}, ensure_ascii=False)
+picks[0]["title"] = "로봇수술 336배 비싸…수술비 부담 커져"
+g = bf.build_pick_copy(picks, f2, llm=lambda p: risky, today=TODAY)
+check(not bf.compliance_hits(g["picks"][0]["sms"]) and "로봇수술" in g["picks"][0]["sms"], f"걸린 문자가 템플릿으로 안 바뀜:\n{g['picks'][0]['sms']}")
+check("장기요양" in g["picks"][1]["sms"], "문제없는 Gemini 문자까지 바뀜")
+brand = {"title": "AIG손해보험 재진단암 특약, 첫 진단이 전립선암이라면?", "summary": "재진단암 진단비는 2년 뒤부터 받을 수 있다.",
+         "link": "https://e.com/x", "category_label": "상품·시장 동향", "sales_score": 9}
+sms = bf.fallback_sms(brand, None)
+check(not bf.compliance_hits(sms) and "AIG" not in sms and sms.startswith("고객님"), f"제목이 걸리는 기사 템플릿 문자 오류:\n{sms}")
+# 제목이 걸리는 기사는 오늘의 한 건 순위에서 뒤로
+p2 = bf.select_today_picks({"product_trend": [dict(brand)], "caregiving": [dict(all_data["caregiving"][0])]}, None, n=1)
+check(p2 and "치매" in p2[0]["title"], f"상품명 기사가 오늘의 한 건 1순위로 뽑힘: {[x['title'] for x in p2]}")
+
+# 9. 약한 기사 감점·탈락
+award = {"title": "OO대병원, 보건복지부 평가 최우수 병원 선정돼", "summary": "", "sales_score": 4}
+check(bf.quality_penalty(award) > 0 and not bf.passes_min_score(award), f"병원 수상 기사 미탈락: {award}")
+fda = {"title": "루닛, AI 유방암 진단 美 FDA 허가 획득", "summary": "", "sales_score": 3}
+check(bf.quality_penalty(fda) > 0 and not bf.passes_min_score(fda), f"해외 인허가 기사 미탈락: {fda}")
+drug = {"title": "FDA 승인 항암 신약, 내년부터 건강보험 급여 적용", "summary": "", "sales_score": 4}
+check(bf.quality_penalty(drug) == 0 and bf.passes_min_score(drug), "국내 급여 연결 기사를 감점함")
+plain = {"title": "간병비 월 300만원 시대…가족 부담 커져", "summary": "", "sales_score": 4}
+check(bf.quality_penalty(plain) == 0 and bf.passes_min_score(plain), "일반 기사를 감점함")
+check(bf.QUALITY_RULES["petition_min_agree"] >= 1, "청원 최소 동의 수 기준 없음")
+
+# 10. 기사 0건 탭 숨김
+tabs = bf.build_tab_buttons([("hospital_cost", "질병·치료비 리얼리티"), ("hospital_cost", "질병·치료비 리얼리티"),
+                             ("assembly_petition", "국회청원 (중증급여화)"), ("product_trend", "상품·시장 동향")])
+check("filterCategory('reality'" in tabs and "filterCategory('market'" in tabs and "filterCategory('assembly_petition'" in tabs,
+      f"기사 있는 탭 누락: {tabs}")
+check("caregiving" not in tabs and "motivation" not in tabs and "policy" not in tabs and "youtube" not in tabs,
+      f"기사 없는 탭이 보임: {tabs}")
+check(bf.tab_counts([("hospital_cost", "질병·치료비 리얼리티")])["reality"] == 1, "탭 기사 수 오류")
 
 if fails:
     print(f"실패 {len(fails)}건")

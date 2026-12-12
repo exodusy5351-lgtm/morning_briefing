@@ -29,6 +29,10 @@ jobs:
           MAILBOX_INVITE: ${{ secrets.MAILBOX_INVITE }}  # 내 우편함 '보험마케팅' 방 뉴스봇 초대 링크 (없으면 전송 생략)
           TZ: Asia/Seoul
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 아침열기 초안 메일 (영업단장 전용, 없으면 발송 생략): 보내는 Gmail 주소 / Gmail 앱 비밀번호 / 받는 주소(선택)
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
         run: python briefing_agent.py --ci
 
       - name: Commit and Push
