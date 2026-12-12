@@ -1,0 +1,8 @@
+# 아침열기 원문·개인 키는 공개 리포에 올리지 않음
+sales_focus.local.md
+.env
+token*.json
+credentials.json
+__pycache__/
+morning_briefing_*.txt
+morning_briefing_*.html

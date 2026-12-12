@@ -15,6 +15,12 @@ import time
 import base64
 import concurrent.futures
 import threading
+import briefing_focus as bf  # 아침열기 영업 방향 · 주제 반복 차단 · 오늘의 한 건
+
+SALES_FOCUS = None        # 오늘 적용할 아침열기 영업 방향 (compile_briefing_data에서 로딩)
+_FOCUS_GENERIC = set()    # 영업 방향 키워드 (주제 반복 판별에서 제외)
+_TOPIC_HISTORY = []       # 최근 14일 게재 제목 [(날짜, 제목)]
+TODAY_PICK = None         # 오늘의 한 건 (고객 문자·아침열기 초안)
 
 # Windows 콘솔(cp949) 환경에서 제목/본문에 포함된 특수 유니코드 문자(예: ⋯, —)를
 # print()로 출력하다 UnicodeEncodeError가 발생해 해당 테마 수집 전체가 통째로 유실되는 것을 방지
@@ -1212,6 +1218,8 @@ def is_outdated_content(title):
     return False
 
 RECENT_URLS_FILE = "recent_published_urls.json"
+# 예전엔 기사 5일·유튜브 3일만 기억해 2주 전 영상이 다시 올라왔음 -> 모두 14일
+RECENT_RETENTION_DAYS = 14
 
 def load_recent_urls():
     # 최근 5일간 노출되었던 기사 URL 및 제목 목록 로드 (URL 완전일치 + 제목 유사도 이중 체크용)
@@ -1232,8 +1240,11 @@ def load_recent_urls():
                         date_str = val
                         title = ""
                     dt = datetime.strptime(date_str, "%Y-%m-%d")
-                    retention_days = 3 if "youtube.com" in u else 5
-                    if (now - dt).days <= retention_days:
+                    # 오늘 날짜 기록은 제외: 같은 날 재실행(아침열기 반영용 두 번째 실행 등)에서
+                    # 새벽 실행이 올린 기사까지 '이미 배포됨'으로 걸러져 화면이 비는 것을 막음
+                    if date_str == now.strftime("%Y-%m-%d"):
+                        continue
+                    if (now - dt).days <= RECENT_RETENTION_DAYS:
                         valid_urls.add(u)
                         if title:
                             valid_titles.append(title)
@@ -1264,8 +1275,7 @@ def save_recent_urls(new_items):
         try:
             date_str = val.get("date", "") if isinstance(val, dict) else val
             dt = datetime.strptime(date_str, "%Y-%m-%d")
-            retention_days = 3 if "youtube.com" in u else 5
-            if (now - dt).days <= retention_days:
+            if (now - dt).days <= RECENT_RETENTION_DAYS:
                 cleaned_dict[u] = val if isinstance(val, dict) else {"date": val, "title": ""}
         except Exception:
             pass
@@ -1351,12 +1361,18 @@ def fetch_category_news(cat_id, info, limit=8):
 
             # [최상단 강제 필터링] 최근 5일 이내 이미 노출되었던 기사 URL 중복 재노출 차단
             if link in recent_published_urls or source_url in recent_published_urls:
-                print(f"      [필터링] 최근 5일 이내 이미 배포된 중복 기사 제외: {clean_title}")
+                print(f"      [필터링] 최근 14일 이내 이미 배포된 중복 기사 제외: {clean_title}")
                 continue
 
             # [최상단 강제 필터링] URL이 달라도 제목이 유사하면 이미 배포된 것으로 간주 (구글뉴스 리다이렉트 토큰 변동 대응)
             if any(are_titles_similar(clean_title, rt, threshold=0.5) for rt in recent_published_titles if rt):
-                print(f"      [필터링] 최근 5일 이내 유사 제목 기사 제외(URL 상이): {clean_title}")
+                print(f"      [필터링] 최근 14일 이내 유사 제목 기사 제외(URL 상이): {clean_title}")
+                continue
+
+            # [주제 단위 반복 차단] 다른 매체가 쓴 같은 이야기 (최근 14일 게재 제목과 고유 단어 2개 이상 겹침)
+            _rep = bf.find_repeat(clean_title, _TOPIC_HISTORY, _FOCUS_GENERIC)
+            if _rep:
+                print(f"      [주제반복] {_rep[0]} '{_rep[1][:25]}'와 같은 이야기({', '.join(_rep[2])}) 제외: {clean_title}")
                 continue
 
             # [최상단 강제 필터링] 포토 전용 섹션 URL 패턴(news1.kr/photos/ 등 사진 캡션 기사) 즉시 차단
@@ -1778,6 +1794,8 @@ def fetch_youtube_trends(limit=10, recent_published_urls=None):
                         if f"https://www.youtube.com/watch?v={video_id}" in recent_published_urls:
                             continue
                         title = "".join([r.get("text", "") for r in v.get("title", {}).get("runs", [])])
+                        if bf.find_repeat(title, _TOPIC_HISTORY, _FOCUS_GENERIC):
+                            continue  # 최근 14일 안에 다룬 이야기의 영상
                         channel_name = "".join([r.get("text", "") for r in v.get("ownerText", {}).get("runs", [])])
                         published_text = v.get("publishedTimeText", {}).get("simpleText", "")
                         view_count_text = v.get("viewCountText", {}).get("simpleText", "")
@@ -1909,6 +1927,9 @@ def fetch_fss_official(recent_urls=(), limit=3):
                 continue
             FSS_TITLES.append(title)  # 이미 게재한 공식 자료도 뉴스 중복 판별 기준에 포함
             if link in recent_urls:
+                continue
+            if bf.find_repeat(title, _TOPIC_HISTORY, _FOCUS_GENERIC):
+                print(f"      [주제반복] 금감원 공식 자료도 최근 다룬 이야기라 제외: {title}")
                 continue
             found.append({
                 "title": title, "link": link, "source": f"금융감독원 {board}",
@@ -2154,16 +2175,39 @@ def attach_sales_hooks(all_data):
     print(f"[정보] 화법 생성 대상: 뉴스 {len(news)}건 + 영상 {len(videos)}건 (Gemini 쿼터 {GEMINI_QUOTA_USED}/{GEMINI_QUOTA_LIMIT} 사용)")
 
 
+def _pick_llm(prompt):
+    """오늘의 한 건용 Gemini 1회 호출 — --no-gemini·일일 안전 쿼터를 지킨다. 못 쓰면 None (템플릿으로 대체)."""
+    global GEMINI_QUOTA_USED
+    if DISABLE_GEMINI_FLAG:
+        return None
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return None
+    with _QUOTA_LOCK:
+        if GEMINI_QUOTA_USED >= GEMINI_QUOTA_LIMIT:
+            return None
+        GEMINI_QUOTA_USED += 1
+    return gemini_generate(api_key, prompt, temperature=0.4).text
+
+
 def compile_briefing_data():
     # 뉴스 및 동향 데이터 통합 수집 함수
     flat_items = []
     seen_links = set()
     seen_titles = set()
     recent_published_urls, _ = load_recent_urls()
-    
-    # 1. 뉴스 카테고리별 기사 수집 (한도 10개까지 넉넉히 수집)
+
+    # 0. 아침열기 영업 방향 + 최근 14일 다룬 주제 로딩
+    global SALES_FOCUS, _FOCUS_GENERIC, _TOPIC_HISTORY, TODAY_PICK
+    SALES_FOCUS = bf.load_sales_focus()
+    _FOCUS_GENERIC = bf.focus_generic_words(SALES_FOCUS)
+    _TOPIC_HISTORY = bf.load_topic_history(KEYWORD_HISTORY_FILE, RECENT_URLS_FILE)
+    print(f"[정보] 주제 반복 차단 기준: 최근 {bf.TOPIC_WINDOW_DAYS}일 게재 제목 {len(_TOPIC_HISTORY)}건")
+
+    # 1. 뉴스 카테고리별 기사 수집 (한도 10개까지 넉넉히 수집) + 영업 방향 주제별 추가 검색
     import concurrent.futures
     _targets = [(cid, cinfo) for cid, cinfo in CATEGORIES.items() if cid not in ("youtube", "fss_official")]
+    _targets += bf.focus_queries(SALES_FOCUS)
     _results = {}
     print(f"[정보] 테마 {len(_targets)}개 병렬 수집 시작...")
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as _ex:
@@ -2179,6 +2223,8 @@ def compile_briefing_data():
     for cat_id, info in _targets:
         raw_items = _results.get(cat_id, [])
         for item in raw_items:
+            if item.get("category_id") not in CATEGORIES:  # 영업 방향 추가 검색 기사는 CoT가 정한 테마로 들어감
+                item["category_id"] = "hospital_cost"
             norm_title = "".join(item["title"].split()).lower()
             if item["link"] in seen_links or norm_title in seen_titles:
                 continue
@@ -2247,6 +2293,10 @@ def compile_briefing_data():
     # 3. 각 뉴스 기사별 영업 유용성 스코어(sales_score) 계산
     for item in flat_items:
         calculate_sales_relevance_score(item)
+        _bonus = bf.tag_focus(item, SALES_FOCUS)
+        if _bonus:
+            item["sales_score"] += _bonus
+            item["score_details"] += f", 영업방향({'/'.join(item['focus_hits'])})(+{_bonus})"
     
     # 4. 테마별 그룹화 및 영업 유용성 스코어 기반 최상위 기사 선택 (promo cap=1 엄격 적용)
     raw_cat_groups = {cat_id: [] for cat_id in CATEGORIES.keys()}
@@ -2296,6 +2346,12 @@ def compile_briefing_data():
             print(f"      [{cat_id}] 순수 팩트 {len(pure_facts)}건 확보(쿼터 {slot}건)")
 
         all_data[cat_id] = selected
+
+    # 오늘의 한 건: Gemini 쿼터를 화법보다 먼저 배정 (1회 호출로 문자+아침열기 초안 생성, 실패 시 템플릿)
+    picks = bf.select_today_picks(all_data, SALES_FOCUS)
+    TODAY_PICK = bf.build_pick_copy(picks, SALES_FOCUS, llm=_pick_llm)
+    if TODAY_PICK:
+        print(f"[정보] 오늘의 한 건 {len(picks)}건 ({TODAY_PICK['engine']}): " + " / ".join(p['title'][:25] for p in picks))
 
     # 최종 노출 카드에만 Gemini 화법/영상 요약 생성 (후보 전체에 쿼터를 쓰던 문제 보완)
     attach_sales_hooks(all_data)
@@ -2572,6 +2628,8 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
                 hook_badge_title = "💡 경쟁사 상품 참고 메모"
                 card_bg_style = "background-color: #fffbeb; border-left: 4px solid #d97706;"
 
+            focus_badge_html = ("<span class='badge' style='background-color: rgba(14, 165, 233, 0.12); color: #0284c7; margin-left: 6px;'>🎯 영업방향</span>"
+                                if item.get("focus_hits") else "")
             news_analysis_html = ""
             threads_analysis_html = ""
             sales_hook_text = item.get('insight', '').replace('💡 현장 화법 포인트: ', '').replace('💡 현장 화법 포인트:', '').replace('💡 경쟁사 상품 참고 메모: ', '').replace('💡 경쟁사 상품 참고 메모:', '').replace('현장 화법 포인트: ', '').replace('현장 화법 포인트:', '').strip() if (not is_yt and cat_id not in ["threads_trend", "assembly_petition"]) else ""
@@ -2609,7 +2667,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
 
             card_html = (
                 f'<div class="card {yt_class}" data-category="{cat_id}" style="cursor: pointer;" onclick="window.open(\'{item["link"]}\', \'_blank\', \'noopener,noreferrer\')">'
-                f'<div class="card-header"><span class="badge" style="{badge_style}">{item["category_label"]}</span>{promo_badge_html}{source_tag_html}</div>'
+                f'<div class="card-header"><span class="badge" style="{badge_style}">{item["category_label"]}</span>{promo_badge_html}{focus_badge_html}{source_tag_html}</div>'
                 f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;"><h3 class="card-title">{item["title"]}</h3>{icon_svg}</div>'
                 f'{comp_fact_html}{yt_analysis_html}{threads_analysis_html}{news_analysis_html}'
                 f'<div class="card-footer">{date_section}{feedback_button_html(item)}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
@@ -3167,6 +3225,8 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
             </p>
         </div>
 
+        $TODAY_PICK
+
         $TREND_RADAR
 
         <!-- Categories Navigation Tabs -->
@@ -3311,6 +3371,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
     """
     return html_template.replace("$BRIEFING_TITLE", BRIEFING_TITLE)\
                         .replace("$TODAY_STR", today_str)\
+                        .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS))\
                         .replace("$TREND_RADAR", trend_html)\
                         .replace("$CARDS_GRID", cards_grid_html)\
                         .replace("$ESCAPED_MAIL_TEXT", escaped_mail_text)\
@@ -3774,6 +3835,19 @@ def post_to_mailbox(data, today_str):
         print(f"[오류] 우편함 전송 실패 — 브리핑은 정상 완료: {type(e).__name__} {getattr(e, 'code', '')}")
 
 
+SECOND_RUN_QUOTA = 3  # 같은 날 두 번째 실행: 오늘의 한 건(1회) + 여유분만 사용
+
+
+def ran_earlier_today():
+    """recent_published_urls.json에 오늘 날짜 기록이 있으면 오늘 이미 실행된 것"""
+    try:
+        with open(RECENT_URLS_FILE, "r", encoding="utf-8") as f:
+            today = datetime.now().strftime("%Y-%m-%d")
+            return any(isinstance(v, dict) and v.get("date") == today for v in json.load(f).values())
+    except Exception:
+        return False
+
+
 def main():
     import time
     start_t = time.time()
@@ -3781,6 +3855,11 @@ def main():
     today_str = today.strftime("%Y년 %m월 %d일")
     file_suffix = today.strftime("%Y%m%d")
     
+    global GEMINI_QUOTA_LIMIT
+    if ran_earlier_today():
+        GEMINI_QUOTA_LIMIT = SECOND_RUN_QUOTA
+        print(f"[정보] 오늘 이미 한 번 실행됨(아침열기 반영 재실행) -> Gemini 안전 쿼터 {SECOND_RUN_QUOTA}회로 축소")
+
     print("==================================================")
     print(f"  [시작] 고도화된 보험 아침 브리핑 수집 에이전트 ({today_str})")
     print("==================================================")
