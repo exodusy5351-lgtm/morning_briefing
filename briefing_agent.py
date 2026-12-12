@@ -912,8 +912,78 @@ def generate_smart_fact_hook(title: str, body: str, category: str, is_promo: boo
 
 
 
+_GNEWS_CACHE = {}
+_GNEWS_LOCK = threading.Lock()
+_GNEWS_STATS = {"ok": 0, "fail": 0}
+
+
+def _gnews_article_id(url):
+    m = re.search(r'news\.google\.com/(?:rss/)?articles/([^?/#]+)', url or "")
+    return m.group(1) if m else None
+
+
+def _decode_gnews_batchexecute(google_url, timeout=6):
+    """구글뉴스 RSS 링크(CBMi... 형식)를 원문 주소로 풀기.
+    요즘 구글뉴스 링크는 HTTP 리다이렉트가 없어 기존 방식으로는 본문을 하나도 못 읽었다
+    (2026-12-12 진단: 18건 중 0건). 기사 페이지의 서명값(data-n-a-sg/ts)을 받아
+    batchexecute로 원문 주소를 요청한다."""
+    aid = _gnews_article_id(google_url)
+    if not aid:
+        return None
+    ctx = ssl._create_unverified_context()
+    hdr = {"User-Agent": HEADERS["User-Agent"], "Accept-Language": "ko-KR,ko;q=0.9"}
+    sg = ts = None
+    for page in (f"https://news.google.com/rss/articles/{aid}", f"https://news.google.com/articles/{aid}"):
+        try:
+            req = urllib.request.Request(page, headers=hdr)
+            with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+                html = resp.read(300000).decode("utf-8", errors="replace")
+        except Exception:
+            continue
+        m_sg = re.search(r'data-n-a-sg="([^"]+)"', html)
+        m_ts = re.search(r'data-n-a-ts="([^"]+)"', html)
+        if m_sg and m_ts:
+            sg, ts = m_sg.group(1), m_ts.group(1)
+            break
+    if not sg:
+        return None
+    inner = json.dumps([
+        "garturlreq",
+        [["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1, None, None, None, None, None, 0, 1],
+         "X", "X", 1, [1, 1, 1], 1, 1, None, 0, 0, None, 0],
+        aid, int(ts), sg,
+    ])
+    body = urllib.parse.urlencode({"f.req": json.dumps([[["Fq9txd", inner, None, "generic"]]])}).encode()
+    req = urllib.request.Request(
+        "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+        data=body,
+        headers={**hdr, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
+    )
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+        parsed = json.loads(text.split("\n\n")[1])[:-2]
+        url = json.loads(parsed[0][2])[1]
+        return url if isinstance(url, str) and url.startswith("http") else None
+    except Exception:
+        return None
+
+
 def resolve_google_news_url(google_url, timeout=5):
-    # 구글뉴스 RSS URL을 실제 기사 원본 URL로 변환
+    """구글뉴스 링크 -> 원문 주소. 같은 기사가 여러 테마에서 반복 크롤링되므로 결과를 캐시한다."""
+    key = _gnews_article_id(google_url) or google_url
+    with _GNEWS_LOCK:
+        if key in _GNEWS_CACHE:
+            return _GNEWS_CACHE[key]
+    url = _decode_gnews_batchexecute(google_url) or _resolve_google_news_url_legacy(google_url, timeout)
+    with _GNEWS_LOCK:
+        _GNEWS_CACHE[key] = url
+        _GNEWS_STATS["ok" if url else "fail"] += 1
+    return url
+
+
+def _resolve_google_news_url_legacy(google_url, timeout=5):
+    # 구글뉴스 RSS URL을 실제 기사 원본 URL로 변환 (옛 리다이렉트 방식)
     try:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False

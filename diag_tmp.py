@@ -3,19 +3,6 @@ import json, re, ssl, urllib.request, urllib.parse, collections
 import xml.etree.ElementTree as ET
 import briefing_agent as ba
 
-print("=== 1. 국회청원 API ===")
-url = "https://petitions.assembly.go.kr/api/petits?sttusCode=AGRE_PROGRS,CMIT_FRWRD,PETIT_FORMATN&proceedAt=proceed&pageUnit=100&recordCountPerPage=100"
-items = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=20).read().decode('utf-8'))
-print("total", len(items))
-print(collections.Counter((i.get('petitRealmNm'), i.get('sttusCode')) for i in items).most_common())
-kw = ["보험", "의료", "간병", "치료", "급여", "암", "환자", "요양", "돌봄", "병원", "장애", "질환", "약", "건강", "의사", "출산", "난임"]
-for i in sorted(items, key=lambda x: -int(x.get('agreCo') or 0)):
-    t = i.get('petitSj', '')
-    obj = (i.get('petitObjet') or '')[:80].replace('\n', ' ')
-    if i.get('petitRealmNm') == '보건의료' or any(k in t for k in kw):
-        print(f"- [{i.get('petitRealmNm')}|{i.get('sttusCode')}|{int(i.get('agreCo') or 0):,}|~{(i.get('agreEndDe') or '')[:10]}] {t[:70]} // {obj}")
-print("keys sample:", sorted(items[0].keys()) if items else None)
-
 print("\n=== 2. 본문 크롤링 성공률 ===")
 ctx = ssl._create_unverified_context()
 for cat in ["silson", "caregiving", "hospital_cost"]:
@@ -44,3 +31,5 @@ ba.evaluate_article_cot = _wrap
 for cat in ["silson", "caregiving"]:
     res = ba.fetch_category_news(cat, ba.CATEGORIES[cat])
     print(f"[{cat}] 통과 {len(res) if res else 0}건")
+
+print("decode stats", ba._GNEWS_STATS)
