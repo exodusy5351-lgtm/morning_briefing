@@ -21,6 +21,7 @@ SALES_FOCUS = None        # 오늘 적용할 아침열기 영업 방향 (compile
 _FOCUS_GENERIC = set()    # 영업 방향 키워드 (주제 반복 판별에서 제외)
 _TOPIC_HISTORY = []       # 최근 14일 게재 제목 [(날짜, 제목)]
 TODAY_PICK = None         # 오늘의 한 건 (고객 문자·아침열기 초안)
+SHOW_TODAY_PICK = False   # 사이트 맨 위 '오늘의 한 건'(고객 문자 예시 포함) 표시 여부 — 2026-12-13 영업단장 요청으로 숨김. 아침열기 초안 메일은 계속 생성·발송
 
 # Windows 콘솔(cp949) 환경에서 제목/본문에 포함된 특수 유니코드 문자(예: ⋯, —)를
 # print()로 출력하다 UnicodeEncodeError가 발생해 해당 테마 수집 전체가 통째로 유실되는 것을 방지
@@ -3315,7 +3316,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
     """
     return html_template.replace("$BRIEFING_TITLE", BRIEFING_TITLE)\
                         .replace("$TODAY_STR", today_str)\
-                        .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS))\
+                        .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS) if SHOW_TODAY_PICK else "")\
                         .replace("$TREND_RADAR", trend_html)\
                         .replace("$TAB_BUTTONS", bf.build_tab_buttons(tab_cards))\
                         .replace("$CARDS_GRID", cards_grid_html)\
