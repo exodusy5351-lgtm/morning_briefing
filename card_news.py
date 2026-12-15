@@ -253,6 +253,13 @@ def sales_score(item):
     return score
 
 
+def _naive(dt):
+    """사이트 기사(시간대 있음)와 업계지 RSS(시간대 없음)를 같이 비교할 수 있게 현지 시각으로 맞춘다."""
+    if not isinstance(dt, datetime):
+        return None
+    return dt.astimezone().replace(tzinfo=None) if dt.tzinfo else dt
+
+
 def collect_candidates(data, extra_items=None, limit=12):
     """브리핑 결과(data: {category_id: [items]}) + 추가 출처에서 카드 후보를 모은다.
     같은 사안은 여러 매체를 한 후보로 묶고(출처 함께 표기), 영업 활용 점수(질병·의료비·제도·주력 담보) 높은 순, 같으면 최신 순으로 고른다."""
@@ -276,7 +283,7 @@ def collect_candidates(data, extra_items=None, limit=12):
 
     def rank(g):
         gov = any(x.get("source_kind") == "gov" for x in g)
-        latest = max((x.get("datetime") or oldest) for x in g)
+        latest = max(_naive(x.get("datetime")) or oldest for x in g)
         site = any(x.get("from_site") for x in g)
         score = max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site else 0) + (len(g) - 1)
         return (score, latest)
@@ -891,7 +898,7 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
             for other in it.get("also", []):     # 같은 사안을 다룬 다른 매체의 요약도 숫자 검증 근거로 붙임
                 if other.get("summary"):
                     body += f"\n[{other.get('source', '')}] {other['summary']}"
-            dt = it.get("datetime") or today
+            dt = _naive(it.get("datetime")) or today
             articles.append({"id": i, "title": it.get("title", ""), "source": it.get("source", ""),
                              "date": dt.strftime("%Y-%m-%d"), "date_dot": dt.strftime("%Y.%m.%d"),
                              "body": body, "link": it.get("link", ""), "tag": _short_tag(it.get("category_label", "뉴스"))})

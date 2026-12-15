@@ -161,6 +161,13 @@ check(got == "https://www.example.co.kr/news/1", f"구글뉴스 링크 해독 �
 check(cn.decode_google_news_url("https://www.insjournal.co.kr/x") == "", "구글뉴스 아닌 링크를 해독하려 함")
 check(cn._short_tag("질병·치료비 리얼리티") == "질병", "사이트 분류명을 짧은 태그로 못 바꿈")
 
+# 사이트 기사(시간대 있음) + 업계지(시간대 없음) 섞여도 후보 정렬이 돼야 함 (시험 4에서 TypeError)
+from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+mix = cn.collect_candidates(
+    {"hospital_cost": [{"title": "암 치료비 본인부담 급증", "summary": "", "source": "연합뉴스", "datetime": _dt(2026, 12, 14, 9, tzinfo=_tz(_td(hours=9)))}]},
+    [{"title": "독감 유행 6배", "summary": "", "source": "보험저널", "datetime": _dt(2026, 12, 14, 10)}])
+check(len(mix) == 2 and mix[0].get("from_site"), f"시간대 섞인 후보 정렬 실패: {[c['title'] for c in mix]}")
+
 if fails:
     print("실패:")
     for m in fails:

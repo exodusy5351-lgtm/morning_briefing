@@ -1,7 +1,7 @@
 name: Card News Test (branch only)
 
 # 카드뉴스 시험 발송용 — 이 브랜치에서만 한 번 돌고, main 반영 전에 지운다.
-# 사이트(index.html)와 이력 파일은 커밋하지 않는다. (시험 4: 사이트 질병 기사 원문)
+# 사이트(index.html)와 이력 파일은 커밋하지 않는다. (시험 5: 시간대 수정)
 on:
   push:
     branches: [feature/card-news-stage1]
