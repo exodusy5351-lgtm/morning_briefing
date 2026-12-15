@@ -25,7 +25,7 @@ CARD_W, CARD_H = 1080, 1350          # 카드 비율 4:5 (보내주신 시안 21
 CARD_SCALE = 2
 MAX_NEWS_CARDS = 4
 MAX_HEADLINES = 8
-BODY_CHARS_FOR_PROMPT = 2500
+BODY_CHARS_FOR_PROMPT = 1500
 CARD_BRAND = os.environ.get("CARD_BRAND", "삼성화재")   # 표지·카드 왼쪽 위 글자
 CARD_FOOTNOTE = "※ 내부 공유용 뉴스 요약 · 상세 내용은 원문 기사 확인"
 # 공개 사이트(GitHub Pages)에 카드 이미지를 올릴지. 기본은 올리지 않음(메일로만).
@@ -96,17 +96,22 @@ def fetch_full_article(url, max_chars=4000, timeout=8, resolver=None):
         return ""
 
 
-def load_card_sources():
+def _load_sources_file():
     try:
         with open(CARD_SOURCES_FILE, "r", encoding="utf-8") as f:
-            return [s for s in json.load(f).get("sources", []) if s.get("enabled")]
+            return json.load(f)
     except Exception:
-        return []
+        return {}
+
+
+def load_card_sources():
+    return [s for s in _load_sources_file().get("sources", []) if s.get("enabled")]
 
 
 def _parse_rss_date(text):
     text = (text or "").strip()
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S %Z"):
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S %Z",
+                "%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y.%m.%d"):
         try:
             dt = datetime.strptime(text, fmt)
             return dt.replace(tzinfo=None)
@@ -128,7 +133,8 @@ def fetch_extra_sources(now=None, max_age_hours=30, per_source=25):
         except Exception as e:
             print(f"[카드뉴스] 추가 출처 '{src.get('name')}' 읽기 실패: {type(e).__name__}")
             continue
-        drop = [w for w in src.get("drop_words", [])]
+        drop = list(src.get("drop_words", [])) + list(_load_sources_file().get("drop_words_all", []))
+        keep = src.get("keep_words") or []
         for it in root.iter("item"):
             title = html.unescape((it.findtext("title") or "").strip())
             link = (it.findtext("link") or "").strip()
@@ -138,31 +144,70 @@ def fetch_extra_sources(now=None, max_age_hours=30, per_source=25):
             if any(w in title for w in drop):
                 continue
             desc = _clean_text(it.findtext("description") or "")
+            if keep and not any(w in title + desc for w in keep):
+                continue
             out.append({"title": title, "link": link, "source": src["name"], "datetime": dt,
-                        "summary": desc, "category_id": "card_extra", "category_label": src.get("label", "업계")})
+                        "summary": desc, "category_id": "card_extra", "category_label": src.get("label", "업계"),
+                        "source_kind": src.get("kind", "press")})
             if len([o for o in out if o["source"] == src["name"]]) >= per_source:
                 break
     return out
 
 
-def collect_candidates(data, extra_items=None, limit=14):
-    """브리핑 결과(data: {category_id: [items]}) + 추가 출처에서 카드 후보를 모은다."""
-    seen, cands = set(), []
-    pools = []
-    if extra_items:
-        pools.append(extra_items)       # 업계지(원문 본문을 읽을 수 있음)를 먼저
+_STOP = {"보험", "보험사", "업계", "관련", "위해", "통해", "대한", "올해", "내년", "확대", "추진", "단독", "종합"}
+
+
+def _words(title):
+    t = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", title or "")
+    return {w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", t) if w not in _STOP}
+
+
+def same_story(t1, t2):
+    """두 제목이 같은 사안인지 (핵심어 겹침 + 글자 유사도)."""
+    import difflib
+    a, b = _words(t1), _words(t2)
+    if not a or not b:
+        return False
+    overlap = len(a & b) / min(len(a), len(b))
+    ratio = difflib.SequenceMatcher(None, re.sub(r"\s+", "", t1), re.sub(r"\s+", "", t2)).ratio()
+    return overlap >= 0.6 or (overlap >= 0.4 and ratio >= 0.5)
+
+
+def collect_candidates(data, extra_items=None, limit=12):
+    """브리핑 결과(data: {category_id: [items]}) + 추가 출처에서 카드 후보를 모은다.
+    같은 사안은 여러 매체를 한 후보로 묶고(출처 함께 표기), 정부 보도자료 > 여러 매체가 다룬 사안 > 최신 순으로 고른다."""
+    pool = list(extra_items or [])
     for cat_id, items in (data or {}).items():
         if cat_id in SKIP_CATEGORIES:
             continue
-        pools.append(items)
-    for items in pools:
-        for it in items:
-            key = re.sub(r"\W+", "", it.get("title", ""))[:30]
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            cands.append(it)
-    return cands[:limit]
+        pool.extend(items)
+    groups = []
+    for it in pool:
+        if not it.get("title"):
+            continue
+        for g in groups:
+            if same_story(g[0]["title"], it["title"]):
+                if it.get("source") not in {x.get("source") for x in g}:
+                    g.append(it)
+                break
+        else:
+            groups.append([it])
+    oldest = datetime(1970, 1, 1)
+
+    def rank(g):
+        gov = any(x.get("source_kind") == "gov" for x in g)
+        latest = max((x.get("datetime") or oldest) for x in g)
+        return (gov, len(g), latest)
+
+    groups.sort(key=rank, reverse=True)
+    cands = []
+    for g in groups[:limit]:
+        g = sorted(g, key=lambda x: (x.get("source_kind") != "gov", -len(x.get("summary") or "")))
+        lead = dict(g[0])
+        lead["also"] = g[1:]
+        lead["source"] = "·".join(dict.fromkeys(x.get("source", "") for x in g if x.get("source")))
+        cands.append(lead)
+    return cands
 
 
 # -------------------------------------------------------------------------
@@ -223,15 +268,21 @@ def parse_llm_json(text):
     t = text.strip()
     t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
     try:
-        return json.loads(t)
+        obj = json.loads(t)
     except Exception:
         m = re.search(r"\{.*\}", t, re.S)
-        if m:
-            try:
-                return json.loads(m.group(0))
-            except Exception:
-                return None
-    return None
+        try:
+            obj = json.loads(m.group(0)) if m else None
+        except Exception:
+            obj = None
+    if isinstance(obj, list):       # [{cover, cards}] 또는 카드 배열로 오는 경우
+        if len(obj) == 1 and isinstance(obj[0], dict) and ("cover" in obj[0] or "cards" in obj[0]):
+            obj = obj[0]
+        elif all(isinstance(x, dict) for x in obj):
+            obj = {"cards": obj}
+        else:
+            obj = None
+    return obj if isinstance(obj, dict) else None
 
 
 # -------------------------------------------------------------------------
@@ -391,7 +442,7 @@ def build_spec(llm, articles, today, log=print):
     else:
         sub = re.sub(r"주요 뉴스 \d+가지", f"주요 뉴스 {len(heads)}가지", sub)
 
-    srcs = sorted({h["source"] for h in heads})
+    srcs = list(dict.fromkeys(x for h in heads for x in h["source"].split("·") if x))
     dates = sorted({h["date"] for h in heads})
     date_range = dates[0] if len(dates) == 1 else f"{dates[0]}~{dates[-1][5:]}" if dates else ""
     cover_line = f"출처 · {'·'.join(srcs[:3])}{'' if len(srcs) <= 3 else ' 외'}({date_range})"
@@ -739,6 +790,9 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
             body = fetch_full_article(it.get("link"), resolver=resolver)
             if len(body) < len(it.get("summary") or ""):
                 body = it.get("summary") or ""
+            for other in it.get("also", []):     # 같은 사안을 다룬 다른 매체의 요약도 숫자 검증 근거로 붙임
+                if other.get("summary"):
+                    body += f"\n[{other.get('source', '')}] {other['summary']}"
             dt = it.get("datetime") or today
             articles.append({"id": i, "title": it.get("title", ""), "source": it.get("source", ""),
                              "date": dt.strftime("%Y-%m-%d"), "date_dot": dt.strftime("%Y.%m.%d"),

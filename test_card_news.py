@@ -94,6 +94,24 @@ check(cn.send_cards_notion(["x/00_cover.png"], spec) == 0, "토큰 없이 노션
 # 6. LLM 응답 파싱 (코드블록 감싸도 됨)
 check(cn.parse_llm_json("```json\n" + json.dumps(llm) + "\n```")["cover"]["title1"] == "4년 분급 수수료,", "JSON 파싱 실패")
 
+# 6-1. 리스트로 온 응답도 읽음
+check(cn.parse_llm_json(json.dumps([llm]))["cover"]["title1"] == "4년 분급 수수료,", "리스트 응답 파싱 실패")
+check(cn.parse_llm_json(json.dumps([card]))["cards"][0]["id"] == 1, "카드 배열 응답 파싱 실패")
+check(cn.parse_llm_json("[1, 2]") is None, "엉뚱한 응답을 통과시킴")
+
+# 6-2. 같은 사안 묶기·정부 보도자료 우선
+ext = [
+    {"title": "[단독] 4년 분급 상품별 수수료 지급률 윤곽", "source": "보험저널", "summary": "가", "link": "a"},
+    {"title": "4년 분급 수수료 상품별 지급률 윤곽 나왔다", "source": "보험신보", "summary": "나나", "link": "b"},
+    {"title": "현대해상 신임 사장 승진", "source": "한국보험신문", "summary": "", "link": "c"},
+    {"title": "보험 판매수수료 개편 시행세칙 의결", "source": "금융위원회", "source_kind": "gov", "summary": "다", "link": "d"},
+]
+cs = cn.collect_candidates({}, ext)
+check(cs[0]["source"] == "금융위원회", f"정부 보도자료가 먼저 오지 않음: {[c['source'] for c in cs]}")
+check(any(c["source"] in ("보험신보·보험저널", "보험저널·보험신보") for c in cs), f"같은 사안 묶기 실패: {[c['source'] for c in cs]}")
+check(len(cs) == 3, f"후보 수 다름: {len(cs)}")
+check(not cn.same_story("현대해상 신임 사장 승진", "4년 분급 수수료 윤곽"), "다른 사안을 같다고 봄")
+
 # 7. 공개 사이트 게시는 꺼져 있어야 함
 check(cn.CARD_PUBLISH_SITE is False, "카드 공개 게시가 켜져 있음")
 
