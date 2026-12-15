@@ -37,6 +37,9 @@ jobs:
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
+          # 카드뉴스 노션 보관함 (없으면 생략): 노션 통합 토큰 / 카드 보관함 데이터베이스 ID
+          NOTION_CARD_TOKEN: ${{ secrets.NOTION_CARD_TOKEN }}
+          NOTION_CARD_DB: ${{ secrets.NOTION_CARD_DB }}
         run: python briefing_agent.py --ci
 
       - name: Commit and Push
