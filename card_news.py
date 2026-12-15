@@ -64,23 +64,37 @@ def _clean_text(fragment):
     return t.strip()
 
 
+DECODE_NOTE = {}
+
+
 def decode_google_news_url(url, timeout=8):
     """구글뉴스 기사 링크(news.google.com/rss/articles/CBMi…)를 원문 주소로 바꾼다.
     예전처럼 리다이렉트로는 안 풀려서(사이트 기사 본문을 못 열던 원인), 구글뉴스 페이지의 서명값으로
-    원문 주소를 요청한다. 실패하면 빈 문자열."""
-    try:
-        m = re.search(r"/articles/([^?/#]+)", url or "")
-        if not m:
-            return ""
-        art_id = m.group(1)
-        ctx = ssl.create_default_context()
-        req = urllib.request.Request(f"https://news.google.com/rss/articles/{art_id}", headers=_UA)
-        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
-            page = resp.read(300000).decode("utf-8", errors="replace")
+    원문 주소를 요청한다. 실패하면 빈 문자열이고, 어디서 막혔는지는 DECODE_NOTE[url]에 남긴다."""
+    m = re.search(r"/articles/([^?/#]+)", url or "")
+    if not m:
+        DECODE_NOTE[url] = "기사 ID 없음"
+        return ""
+    art_id = m.group(1)
+    ctx = ssl.create_default_context()
+    sg = ts = None
+    for page_url in (f"https://news.google.com/articles/{art_id}",
+                     f"https://news.google.com/rss/articles/{art_id}"):
+        try:
+            req = urllib.request.Request(page_url, headers=_UA)
+            with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+                page = resp.read(600000).decode("utf-8", errors="replace")
+        except Exception as e:
+            DECODE_NOTE[url] = f"구글 페이지 열기 실패 {type(e).__name__} {getattr(e, 'code', '')}"
+            continue
         sg = re.search(r'data-n-a-sg="([^"]+)"', page)
         ts = re.search(r'data-n-a-ts="([^"]+)"', page)
-        if not (sg and ts):
-            return ""
+        if sg and ts:
+            break
+        DECODE_NOTE[url] = f"서명값 없음({len(page)}자)"
+    if not (sg and ts):
+        return ""
+    try:
         inner = ('["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],'
                  f'"X","X",1,[1,1,1],1,1,null,0,0,null,0],"{art_id}",{ts.group(1)},"{sg.group(1)}"]')
         body = "f.req=" + urllib.parse.quote(json.dumps([[["Fbv4je", inner]]]))
@@ -93,9 +107,14 @@ def decode_google_news_url(url, timeout=8):
         chunk = text.split("\n\n", 1)[1]
         data = json.loads(chunk)[:-2]
         real = json.loads(data[0][2])[1]
-        return real if isinstance(real, str) and real.startswith("http") and "google.com" not in real else ""
-    except Exception:
+    except Exception as e:
+        DECODE_NOTE[url] = f"원문 주소 요청 실패 {type(e).__name__} {getattr(e, 'code', '')}"
         return ""
+    if isinstance(real, str) and real.startswith("http") and "google.com" not in real:
+        DECODE_NOTE[url] = "풀림"
+        return real
+    DECODE_NOTE[url] = "응답에 원문 주소 없음"
+    return ""
 
 
 def fetch_full_article(url, max_chars=4000, timeout=8, resolver=None):
@@ -904,7 +923,9 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
                              "body": body, "link": it.get("link", ""), "tag": _short_tag(it.get("category_label", "뉴스"))})
         for a, it in zip(articles, cands):
             log(f"[카드뉴스] 후보 {a['id']:>2} 점수 {it.get('sales_score', 0):>3} · {'사이트' if it.get('from_site') else '업계지'} · "
-                f"본문 {len(a['body']):>4}자 · {a['source']} · {_shorten(a['title'], 36)}")
+                f"본문 {len(a['body']):>4}자 · {a['source']} · {_shorten(a['title'], 36)}"
+                + (f" · 링크 {urllib.parse.urlparse(a['link']).netloc} {DECODE_NOTE.get(a['link'], '')}"
+                   if it.get("from_site") and len(a["body"]) < 200 else ""))
         log(f"[카드뉴스] 후보 {len(articles)}건, 본문 200자 이상 {sum(len(a['body']) >= 200 for a in articles)}건")
         has_body = [a for a in articles if len(a["body"]) >= 200]
         if llm_call and not has_body:
