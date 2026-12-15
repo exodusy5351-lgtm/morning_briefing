@@ -19,6 +19,7 @@ import os
 import re
 import ssl
 import urllib.request
+import urllib.parse
 from datetime import datetime
 
 CARD_W, CARD_H = 1080, 1350          # 카드 비율 4:5 (보내주신 시안 2160x2700의 절반, 2배로 찍음)
@@ -63,14 +64,48 @@ def _clean_text(fragment):
     return t.strip()
 
 
+def decode_google_news_url(url, timeout=8):
+    """구글뉴스 기사 링크(news.google.com/rss/articles/CBMi…)를 원문 주소로 바꾼다.
+    예전처럼 리다이렉트로는 안 풀려서(사이트 기사 본문을 못 열던 원인), 구글뉴스 페이지의 서명값으로
+    원문 주소를 요청한다. 실패하면 빈 문자열."""
+    try:
+        m = re.search(r"/articles/([^?/#]+)", url or "")
+        if not m:
+            return ""
+        art_id = m.group(1)
+        ctx = ssl.create_default_context()
+        req = urllib.request.Request(f"https://news.google.com/rss/articles/{art_id}", headers=_UA)
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+            page = resp.read(300000).decode("utf-8", errors="replace")
+        sg = re.search(r'data-n-a-sg="([^"]+)"', page)
+        ts = re.search(r'data-n-a-ts="([^"]+)"', page)
+        if not (sg and ts):
+            return ""
+        inner = ('["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],'
+                 f'"X","X",1,[1,1,1],1,1,null,0,0,null,0],"{art_id}",{ts.group(1)},"{sg.group(1)}"]')
+        body = "f.req=" + urllib.parse.quote(json.dumps([[["Fbv4je", inner]]]))
+        req = urllib.request.Request(
+            "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+            data=body.encode(), method="POST",
+            headers=dict(_UA, **{"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"}))
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
+        chunk = text.split("\n\n", 1)[1]
+        data = json.loads(chunk)[:-2]
+        real = json.loads(data[0][2])[1]
+        return real if isinstance(real, str) and real.startswith("http") and "google.com" not in real else ""
+    except Exception:
+        return ""
+
+
 def fetch_full_article(url, max_chars=4000, timeout=8, resolver=None):
     """원문 본문을 길게 읽는다. 실패하면 빈 문자열."""
     if not url:
         return ""
     try:
         target = url
-        if "news.google.com" in url and resolver:
-            target = resolver(url) or ""
+        if "news.google.com" in url:
+            target = decode_google_news_url(url) or (resolver(url) if resolver else "")
             if not target:
                 return ""
         ctx = ssl.create_default_context()
@@ -171,6 +206,14 @@ def same_story(t1, t2):
     overlap = len(a & b) / min(len(a), len(b))
     ratio = difflib.SequenceMatcher(None, re.sub(r"\s+", "", t1), re.sub(r"\s+", "", t2)).ratio()
     return overlap >= 0.6 or (overlap >= 0.4 and ratio >= 0.5)
+
+
+_TAG_MAP = {"질병·치료비 리얼리티": "질병", "간병·돌봄 대란": "간병", "제도·정책 이슈": "제도",
+            "상품·시장 동향": "상품", "성공·동기부여": "현장", "금감원 공식": "제도", "국회청원 (보험·의료)": "청원"}
+
+
+def _short_tag(label):
+    return _TAG_MAP.get(label or "", (label or "뉴스")[:2])
 
 
 # RC가 고객 상담·문자에 바로 쓸 수 있는 기사를 앞으로 (2026-12-15 승현님: "영업에 도움될 기사인지 모르겠다")
@@ -851,9 +894,10 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
             dt = it.get("datetime") or today
             articles.append({"id": i, "title": it.get("title", ""), "source": it.get("source", ""),
                              "date": dt.strftime("%Y-%m-%d"), "date_dot": dt.strftime("%Y.%m.%d"),
-                             "body": body, "link": it.get("link", ""), "tag": it.get("category_label", "뉴스")[:3]})
+                             "body": body, "link": it.get("link", ""), "tag": _short_tag(it.get("category_label", "뉴스"))})
         for a, it in zip(articles, cands):
-            log(f"[카드뉴스] 후보 {a['id']:>2} 점수 {it.get('sales_score', 0):>3} · {a['source']} · {_shorten(a['title'], 40)}")
+            log(f"[카드뉴스] 후보 {a['id']:>2} 점수 {it.get('sales_score', 0):>3} · {'사이트' if it.get('from_site') else '업계지'} · "
+                f"본문 {len(a['body']):>4}자 · {a['source']} · {_shorten(a['title'], 36)}")
         log(f"[카드뉴스] 후보 {len(articles)}건, 본문 200자 이상 {sum(len(a['body']) >= 200 for a in articles)}건")
         has_body = [a for a in articles if len(a["body"]) >= 200]
         if llm_call and not has_body:
@@ -886,5 +930,14 @@ if __name__ == "__main__":
     # 카드만 따로 만들어 보는 수동 실행: python card_news.py
     # (사이트·이력 파일은 건드리지 않음. 메일·노션 설정이 있으면 그대로 보냄)
     import briefing_agent as ba
-    r = ba.make_card_news({}, datetime.now(), first_run_today=True)
+    data = {}
+    if os.environ.get("CARD_TEST_SITE", "1") != "0":
+        # 운영과 비슷하게: 사이트의 질병·치료비·간병·제도 분야 기사를 먼저 모은다 (Gemini 안 씀)
+        for cid in ("hospital_cost", "medtech", "caregiving", "silson", "reform_insurance"):
+            try:
+                data[cid] = ba.fetch_category_news(cid, ba.CATEGORIES[cid], limit=5)
+            except Exception as e:
+                print(f"[카드뉴스] 사이트 분야 '{cid}' 수집 실패: {type(e).__name__}")
+        print(f"[카드뉴스] 사이트 분야 기사 {sum(len(v) for v in data.values())}건 모음")
+    r = ba.make_card_news(data, datetime.now(), first_run_today=True)
     print(f"[카드뉴스] 수동 실행 결과: PNG {len(r['pngs']) if r else 0}장")

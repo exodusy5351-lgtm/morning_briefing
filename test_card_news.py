@@ -139,6 +139,28 @@ cs = cn.collect_candidates({}, [{"title": t, "summary": "", "source": "보험저
 check(cs[0]["title"].startswith(("독감", "실손")), f"영업 기사가 맨 앞이 아님: {cs[0]['title']}")
 check(all("고용보험" not in c["title"] and "일본" not in c["title"] for c in cs), "영업 무관 기사가 후보에 남음")
 
+# 구글뉴스 링크 → 원문 주소 (네트워크 없이 응답 흉내)
+import io, json as _json, urllib.request as _ur
+class _Resp(io.BytesIO):
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+_calls = []
+def _fake_urlopen(req, context=None, timeout=None):
+    _calls.append(req.full_url)
+    if "batchexecute" in req.full_url:
+        payload = _json.dumps([["wrb.fr", "Fbv4je", _json.dumps(["garturlres", "https://www.example.co.kr/news/1", 1]), None, None, None, "generic"], ["di", 1], ["af.httprm", 1, "x", 1]])
+        return _Resp((")]}'\n\n" + payload).encode())
+    return _Resp(b'<div data-n-a-sg="SIG123" data-n-a-ts="1765700000"></div>')
+_orig = _ur.urlopen
+_ur.urlopen = _fake_urlopen
+try:
+    got = cn.decode_google_news_url("https://news.google.com/rss/articles/CBMiABC?oc=5")
+finally:
+    _ur.urlopen = _orig
+check(got == "https://www.example.co.kr/news/1", f"구글뉴스 링크 해독 실패: {got!r}")
+check(cn.decode_google_news_url("https://www.insjournal.co.kr/x") == "", "구글뉴스 아닌 링크를 해독하려 함")
+check(cn._short_tag("질병·치료비 리얼리티") == "질병", "사이트 분류명을 짧은 태그로 못 바꿈")
+
 if fails:
     print("실패:")
     for m in fails:
