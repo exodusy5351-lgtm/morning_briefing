@@ -6,3 +6,5 @@ credentials.json
 __pycache__/
 morning_briefing_*.txt
 morning_briefing_*.html
+# 카드뉴스 PNG는 메일로만 (공개 리포에 올리지 않음)
+card_news_*/

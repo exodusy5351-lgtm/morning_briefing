@@ -261,6 +261,13 @@ CATEGORIES = {
         "badge_color": "#10B981",  # Emerald/Green
         "badge_bg": "rgba(16, 185, 129, 0.1)"
     },
+    # 신의료기술·혁신의료기술(선진입) — 비급여 비용·실손/특약 보장과 이어지는 기사 (2026-12-15 승현님 요청)
+    "new_medtech": {
+        "label": "질병·치료비 리얼리티",
+        "query": '("신의료기술" OR "혁신의료기술" OR "선진입 의료기술" OR "신의료기술평가" OR "혁신의료기기") ("비급여" OR "실손" OR "보장" OR "치료비" OR "급여" OR "환자" OR "통과" OR "평가") -MOU -협약 -주가 -실적 -상장 -투자 -채용 -인사 -개원',
+        "badge_color": "#10B981",  # Emerald/Green
+        "badge_bg": "rgba(16, 185, 129, 0.1)"
+    },
     "reform_insurance": {
         "label": "제도·정책 이슈",
         "query": '("건강보험" OR "건보 재정" OR "필수의료" OR "의료개혁" OR "건보료") ("개정" OR "급여" OR "사각지대" OR "부담") -지자체 -MOU -동정 -인사 -주가 -실적 -지사 -지부 -지역본부 -출장소 -캠페인',
@@ -473,7 +480,7 @@ def evaluate_article_cot(title, body="", hook=True):
 
     # b. 신약·신의료기술 등장 및 비급여/급여제한 고비용
     # (주의: "수술"/"진료비" 등 핵심 단어가 빠져 있어 "로봇수술 336배" 같은 수술비 기사가 1개만 적중해 탈락하던 문제 보완)
-    if any(k in text for k in ["신약", "표적", "항암", "면역항암", "로봇수술", "중입자", "비급여", "치료비", "수술비", "약제비", "치료제", "본인부담", "고액", "암", "희귀질환", "난치", "수술", "진료비", "의료비", "병원비"]):
+    if any(k in text for k in ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기", "신약", "표적", "항암", "면역항암", "로봇수술", "중입자", "비급여", "치료비", "수술비", "약제비", "치료제", "본인부담", "고액", "암", "희귀질환", "난치", "수술", "진료비", "의료비", "병원비"]):
         hits.append("b")
 
     # c. 실손보험/기존 보장의 사각지대 (보험금 청구·해지·고지의무·의료자문 등 보험금 분쟁 이슈 포함)
@@ -507,7 +514,8 @@ def evaluate_article_cot(title, body="", hook=True):
     if any(k in text for k in ["개소", "도입", "가동식", "감사패", "표창", "개원"]) and len(hits) == 0:
         exclusion = True
     # 단순 기술/기기 소개이고 비용/보장 언급 전혀 없음
-    if "기술" in text and not any(k in text for k in ["비용", "보장", "보험", "급여", "부담", "치료비", "암", "재발"]) and len(hits) < 2:
+    # (신의료기술·혁신의료기술 기사는 비급여·실손 보장으로 이어지는 소재라 이 조건에서 뺀다 — 2026-12-15 승현님 요청)
+    if "기술" in text and not any(w in text for w in ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기"]) and not any(k in text for k in ["비용", "보장", "보험", "급여", "부담", "치료비", "암", "재발"]) and len(hits) < 2:
         exclusion = True
     # 지자체/구청 방문진료 등 단체 복지 사업 기사 (민간 보험 세일즈 무관)
     if any(k in text for k in ["방문진료", "구청", "주민센터", "동사무소", "보건소 지원", "복지관", "무료 진료", "돌봄 바우처", "동대문구", "성북구"]) and not any(ik in text for ik in ["실손", "수술비", "암보험", "비급여", "담보", "약관", "특약", "손해율", "리모델링"]):
@@ -569,7 +577,8 @@ def evaluate_article_cot(title, body="", hook=True):
     # STEP 4. 최종 채택 판단 (체크리스트 2개 이상 또는 주요 질병/시즌 이슈 + 보험/치료비 맥락 키워드 필수 + 제외조건 없음)
     context_keywords = [
         "보험", "실손", "보장", "특약", "담보", "치료비", "수술비", "병원비", "비급여",
-        "본인부담", "암", "신약", "간병", "리모델링", "수술", "진료비", "의료비", "보상기준"
+        "본인부담", "암", "신약", "간병", "리모델링", "수술", "진료비", "의료비", "보상기준",
+        "신의료기술", "혁신의료기술", "선진입"
     ]
     has_context = any(k in text for k in context_keywords)
     # 본문 없이 제목만 있을 때(구글뉴스 링크는 본문을 못 읽음): 핵심 보장 단어가 제목에 있으면 체크리스트 1개로도 채택
@@ -1176,6 +1185,8 @@ def validate_theme_domain(cat_id, text):
 
     if cat_id in ["hospital_cost", "medtech"]: # 질병·치료비 리얼리티
         required = ["보험", "질병", "치료", "진료", "병원", "약", "급여", "환자", "수술", "의료", "암", "비급여", "본인부담", "치료비"]
+    elif cat_id == "new_medtech": # 신의료기술 — 제목에 기술 평가·선진입 단어가 있어야 통과
+        required = ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기", "신의료"]
     elif cat_id == "caregiving": # 간병·돌봄 대란
         required = ["간병비", "간병인", "간병파산", "간병지옥", "요양", "돌봄", "간병"]
     elif cat_id in ["silson", "fss_reform", "reform_insurance"]: # 제도·정책 이슈
@@ -1670,12 +1681,20 @@ def calculate_sales_relevance_score(item):
         "급증", "부담 증가", "제도 변경", "급여 기준", "환자 수", "폭염", "온열질환",
         "사망", "상속세", "증여세", "절세", "수술비", "비급여", "한도 축소", "절판",
         # CoT를 통과한 보험금·간병·수술 기사가 점수 0으로 최종 컷(sales_score > 0)에서 떨어지던 문제 보완
-        "수술", "간병", "실손", "보험금", "고지의무", "해지", "의료자문", "보상기준", "진료비", "신약", "암", "약가"
+        "수술", "간병", "실손", "보험금", "고지의무", "해지", "의료자문", "보상기준", "진료비", "신약", "암", "약가",
+        "신의료기술", "혁신의료기술", "선진입"
     ]
     found_impact = [ik for ik in impact_keywords if ik in text]
     if found_impact:
         score += 2
         score_details.append(f"임팩트키워드({found_impact[0]})(+2)")
+
+    # 5-1. 신의료기술이 비급여 비용·실손/특약 보장과 이어지는 기사 가점 (+3점) (2026-12-15 승현님 요청)
+    newtech_words = ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기"]
+    cover_words = ["비급여", "실손", "특약", "보장", "본인부담", "치료비"]
+    if any(w in text for w in newtech_words) and any(w in text for w in cover_words):
+        score += 3
+        score_details.append("신의료기술+보장연결(+3)")
 
     # 6. 긴박성/골든타임 가점 (+3점) - "지금이 마지막 기회" 서사를 만드는 제도 변화·마감 시한 신호
     urgency_keywords = [
@@ -2034,6 +2053,7 @@ def calculate_importance_score(item):
     cat_weights = {
         "medtech": 35,          # 암, 신약, 급여제한, 전이 킬러 기사 최우선
         "hospital_cost": 35,    # 고액 병원비, 수술비, 비급여 실태
+        "new_medtech": 30,      # 신의료기술·혁신의료기술(선진입) — 비급여·실손 연결
         "silson": 35,           # 실손 개정, 금감원, 건보 정책
         "caregiving": 30,
         "ai_semiconductor": 25, # 보험 블로그 & 담보 비교
@@ -3782,6 +3802,45 @@ def post_to_mailbox(data, today_str):
 
 
 SECOND_RUN_QUOTA = 3  # 같은 날 두 번째 실행: 오늘의 한 건(1회) + 여유분만 사용
+CARD_GEMINI_RESERVE = 1  # 카드뉴스용 Gemini 1회 — 첫 실행에서만, 기존 한도에서 떼어 둔다 (하루 총량은 그대로)
+
+
+def _card_llm(prompt):
+    """카드뉴스 문구용 Gemini 1회 호출 (떼어 둔 예비분만 사용). 못 쓰면 None → 기사 제목만으로 표지 카드."""
+    global GEMINI_QUOTA_USED
+    if DISABLE_GEMINI_FLAG:
+        return None
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return None
+    with _QUOTA_LOCK:
+        GEMINI_QUOTA_USED += 1
+    try:
+        return gemini_generate(api_key, prompt, temperature=0.2).text
+    except Exception as e:
+        print(f"[카드뉴스] Gemini 호출 실패: {type(e).__name__}")
+        return None
+
+
+def make_card_news(data, today, first_run_today=True):
+    """뉴스 카드(표지 + 기사 최대 4장) PNG를 만들어 메일로만 보낸다. 공개 사이트·리포에는 올리지 않는다."""
+    if not first_run_today:
+        print("[카드뉴스] 오늘 두 번째 실행 — 카드는 첫 실행에서만 만듦")
+        return None
+    if os.environ.get("CARD_NEWS", "1").strip() == "0":
+        print("[카드뉴스] CARD_NEWS=0 — 생략")
+        return None
+    try:
+        import card_news
+    except Exception as e:
+        print(f"[카드뉴스] 모듈 로드 실패 — 생략: {type(e).__name__}")
+        return None
+    return card_news.make_daily_cards(
+        data, today,
+        llm_call=_card_llm,
+        resolver=resolve_google_news_url,
+        dry_run=DRY_RUN,
+    )
 
 
 # =========================================================================
@@ -3864,6 +3923,8 @@ def main():
     if not first_run_today:
         GEMINI_QUOTA_LIMIT = SECOND_RUN_QUOTA
         print(f"[정보] 오늘 이미 한 번 실행됨(아침열기 반영 재실행) -> Gemini 안전 쿼터 {SECOND_RUN_QUOTA}회로 축소")
+    else:
+        GEMINI_QUOTA_LIMIT -= CARD_GEMINI_RESERVE  # 카드뉴스 몫을 미리 떼어 둠
 
     print("==================================================")
     print(f"  [시작] 고도화된 보험 아침 브리핑 수집 에이전트 ({today_str})")
@@ -3957,6 +4018,9 @@ def main():
 
     # 아침열기 초안은 영업단장 메일로만 (MAIL_USERNAME/MAIL_APP_PASSWORD 설정 시에만)
     send_private_draft(TODAY_PICK, today, first_run_today)
+
+    # 뉴스 카드 PNG (메일로만 발송 — 출처 약관·브랜드 문제로 공개 사이트에는 싣지 않음)
+    make_card_news(data, today, first_run_today)
 
     # 깃허브 자동 배포 트리거 호출 (deploy 폴더의 최신 index.html 푸시)
     # NOTE: 로컬 테스트 모드 — 원격 푸시 임시 비활성화 (요청 시 주석 해제)
