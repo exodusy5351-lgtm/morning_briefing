@@ -130,6 +130,15 @@ sp2 = cn.build_spec(llm2, arts2, __import__("datetime").datetime(2026, 12, 15), 
 check(sp2["cover"]["title1"] == "동물병원 진료비", f"표지 제목이 카드 없는 기사를 가리킴: {sp2['cover']['title1']}")
 check("분급" not in sp2["cover"]["sub"], f"표지 부제가 카드 없는 기사를 가리킴: {sp2['cover']['sub']}")
 
+# 영업 활용도: 질병·의료비 기사가 사회보험 통계·해외 동향보다 앞
+check(cn.sales_score({"title": "독감 의심환자 유행기준 6배"}) > cn.sales_score({"title": "청년 고용보험 가입자 51개월째 감소세"}), "질병 기사가 고용보험 통계보다 뒤")
+check(cn.sales_score({"title": "피지컬 AI 확산 일본 손보 전용보험"}) <= 0, "해외 업계 동향이 영업 기사로 분류됨")
+cs = cn.collect_candidates({}, [{"title": t, "summary": "", "source": "보험저널"} for t in
+     ["청년 고용보험 가입자 51개월째 감소세", "피지컬 AI 확산 일본 손보 전용보험", "독감 의심환자 유행기준 6배",
+      "암 환자 5년 생존율 73%", "실손보험 비급여 본인부담 상향", "4년 분급 수수료 상품별 윤곽"]])
+check(cs[0]["title"].startswith(("독감", "실손")), f"영업 기사가 맨 앞이 아님: {cs[0]['title']}")
+check(all("고용보험" not in c["title"] and "일본" not in c["title"] for c in cs), "영업 무관 기사가 후보에 남음")
+
 if fails:
     print("실패:")
     for m in fails:

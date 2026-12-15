@@ -173,14 +173,51 @@ def same_story(t1, t2):
     return overlap >= 0.6 or (overlap >= 0.4 and ratio >= 0.5)
 
 
+# RC가 고객 상담·문자에 바로 쓸 수 있는 기사를 앞으로 (2026-12-15 승현님: "영업에 도움될 기사인지 모르겠다")
+SALES_KEYWORDS = {
+    3: ["암", "항암", "중입자", "뇌졸중", "뇌혈관", "뇌출혈", "뇌경색", "심근경색", "심장", "심혈관", "협심증",
+        "간병", "요양", "치매", "간질환", "간암", "폐질환", "폐암", "신장", "투석", "독감", "인플루엔자", "호흡기",
+        "폐렴", "감염병", "유행", "실손", "의료비", "진료비", "치료비", "수술비", "입원", "비급여", "본인부담",
+        "유병", "환자", "발병", "사망원인", "진단", "질환", "질병", "희귀"],
+    2: ["건강보험", "국민연금", "노후", "연금", "보장", "보험금", "표준체", "간편", "고지", "약관", "개정",
+        "시행", "제도", "보험료 인상", "보험료 인하", "갱신", "비과세", "세제", "분급", "수수료", "판매",
+        "소비자", "민원", "분쟁"],
+}
+SALES_PENALTY = {
+    3: ["고용보험", "일본", "미국", "중국", "해외", "글로벌", "영국", "유럽", "베트남", "인도네시아"],
+    2: ["주가", "증시", "주주", "배당", "M/S", "점유율", "순이익", "실적", "인사", "CEO", "대표이사", "임원",
+        "AI", "디지털", "플랫폼", "투자", "펀드", "ESG", "상생", "봉사", "기부", "수상", "인증", "CCM", "릴레이"],
+}
+
+
+def sales_score(item):
+    """제목(가중 2배)·요약에서 영업 활용 키워드 점수. 클수록 RC가 고객에게 바로 쓸 만한 기사."""
+    title = item.get("title") or ""
+    text = title + " " + (item.get("summary") or "")
+    score = 0
+    for w, words in SALES_KEYWORDS.items():
+        for k in words:
+            if k in title:
+                score += w * 2
+            elif k in text:
+                score += w
+    for w, words in SALES_PENALTY.items():
+        for k in words:
+            if k in title:
+                score -= w * 2
+            elif k in text:
+                score -= w
+    return score
+
+
 def collect_candidates(data, extra_items=None, limit=12):
     """브리핑 결과(data: {category_id: [items]}) + 추가 출처에서 카드 후보를 모은다.
-    같은 사안은 여러 매체를 한 후보로 묶고(출처 함께 표기), 정부 보도자료 > 여러 매체가 다룬 사안 > 최신 순으로 고른다."""
+    같은 사안은 여러 매체를 한 후보로 묶고(출처 함께 표기), 영업 활용 점수(질병·의료비·제도·주력 담보) 높은 순, 같으면 최신 순으로 고른다."""
     pool = list(extra_items or [])
     for cat_id, items in (data or {}).items():
         if cat_id in SKIP_CATEGORIES:
             continue
-        pool.extend(items)
+        pool.extend(dict(x, from_site=True) for x in items)   # 사이트가 이미 영업관련성으로 거른 기사
     groups = []
     for it in pool:
         if not it.get("title"):
@@ -197,15 +234,20 @@ def collect_candidates(data, extra_items=None, limit=12):
     def rank(g):
         gov = any(x.get("source_kind") == "gov" for x in g)
         latest = max((x.get("datetime") or oldest) for x in g)
-        return (gov, len(g), latest)
+        site = any(x.get("from_site") for x in g)
+        score = max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site else 0) + (len(g) - 1)
+        return (score, latest)
 
     groups.sort(key=rank, reverse=True)
+    good = [g for g in groups if rank(g)[0] > 0]
+    groups = good if len(good) >= 4 else groups      # 영업과 무관한 기사(점수 0 이하)는 쓸 기사가 충분하면 뺀다
     cands = []
     for g in groups[:limit]:
         g = sorted(g, key=lambda x: (x.get("source_kind") != "gov", -len(x.get("summary") or "")))
         lead = dict(g[0])
         lead["also"] = g[1:]
         lead["source"] = "·".join(dict.fromkeys(x.get("source", "") for x in g if x.get("source")))
+        lead["sales_score"] = rank(g)[0]
         cands.append(lead)
     return cands
 
@@ -231,7 +273,12 @@ def build_prompt(articles, today):
 5. 문장은 쉬운 우리말, 존댓말 '~입니다/~합니다'. 줄임 글자 수를 지킨다(공백 포함).
 6. 한 카드 안의 숫자끼리 서로 맞아야 한다. 부제·제목·핵심에 "A~B%" 같은 범위를 쓰면 숫자 칸의 같은 단위 숫자도 그 범위 안이어야 한다. 기사 제목과 본문 숫자가 다르면 본문의 상품별·항목별 숫자를 쓰고, 범위는 쓰지 않는다.
 
-[고르는 기준] 영업 현장(설계사·GA·지점장)이 오늘 알아야 할 제도·수수료·상품·시장 변화 > 업계 동향 > 인사·행사. 단순 수상·사회공헌·신간 홍보는 빼라.
+[고르는 기준] 읽는 사람은 설계사(RC)다. RC가 오늘 고객 상담이나 고객 문자에 바로 꺼내 쓸 수 있는 기사를 카드로 고른다.
+- 1순위: 질병 통계·유행(암, 심뇌혈관, 독감·호흡기, 간·폐·신장 등), 의료비·치료비·간병비 부담, 제도 변화가 고객 보장에 주는 영향(실손, 건강보험, 국민연금, 세제 등)
+- 2순위: 보험 상품·약관·판매 제도 변화(설계사·GA가 알아야 할 것)
+- 뒤로 미루거나 빼기: 고용보험 같은 사회보험 통계, 해외 업계 동향, 회사 실적·점유율·주가, 인사·수상·인증·사회공헌·행사
+- 기사 번호가 작을수록 영업 활용도가 높게 미리 골라 둔 기사다. 비슷하면 번호 작은 기사를 고른다.
+- 시사점은 "고객에게 이렇게 말할 수 있다" 수준으로 쓰되, 기사에 없는 보장 금액·상품명은 쓰지 않는다.
 
 [출력 JSON 형식]
 {{
@@ -805,6 +852,8 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
             articles.append({"id": i, "title": it.get("title", ""), "source": it.get("source", ""),
                              "date": dt.strftime("%Y-%m-%d"), "date_dot": dt.strftime("%Y.%m.%d"),
                              "body": body, "link": it.get("link", ""), "tag": it.get("category_label", "뉴스")[:3]})
+        for a, it in zip(articles, cands):
+            log(f"[카드뉴스] 후보 {a['id']:>2} 점수 {it.get('sales_score', 0):>3} · {a['source']} · {_shorten(a['title'], 40)}")
         log(f"[카드뉴스] 후보 {len(articles)}건, 본문 200자 이상 {sum(len(a['body']) >= 200 for a in articles)}건")
         has_body = [a for a in articles if len(a["body"]) >= 200]
         if llm_call and not has_body:
