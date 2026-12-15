@@ -51,7 +51,8 @@ check(cn.range_conflicts(["700~2,390%"], [{"value": "730%"}, {"value": "11건"}]
 check(cn.range_conflicts(["25~35%"], [{"value": "70:30"}]) == [], "비율 표기를 모순으로 봄")
 RBODY = BODY + " 상품별로는 월초보험료 대비 700~2,390% 수준이다." * 2
 clash = dict(card, sub="월초보험료 대비 [[700~2,390%]] 수준", stats=card["stats"][:1])
-check(cn.verify_card(clash, RBODY, log=quiet) is None, "부제 범위와 숫자 칸이 모순인 카드가 통과")
+vc = cn.verify_card(clash, RBODY, log=quiet)
+check(vc is not None and vc["stats"] == [], f"범위와 모순인 숫자 칸만 빠져야 함: {vc and vc['stats']}")
 ok = dict(card, sub="통합건강 [[2,500%]] 수준", stats=card["stats"][:1])
 check(cn.verify_card(ok, RBODY, log=quiet) is not None, "모순 없는 카드가 제외됨")
 
@@ -114,6 +115,20 @@ check(not cn.same_story("현대해상 신임 사장 승진", "4년 분급 수수
 
 # 7. 공개 사이트 게시는 꺼져 있어야 함
 check(cn.CARD_PUBLISH_SITE is False, "카드 공개 게시가 켜져 있음")
+
+# 표지 제목 기사가 카드에서 빠지면 첫 카드 제목으로 (표지가 없는 카드를 가리키지 않게)
+arts2 = [
+    {"id": 1, "title": "4년 분급 지급률 윤곽", "body": BODY, "source": "보험저널", "date_dot": "2026.12.15", "link": "", "tag": "GA"},
+    {"id": 3, "title": "동물병원 진료비 같은 동네도 4배", "body": "동물병원 진료비가 같은 시군구 안에서도 최대 4배 차이 난다. " * 8, "source": "보험저널", "date_dot": "2026.12.15", "link": "", "tag": "시장"},
+]
+llm2 = {"cover": {"title1": "4년 분급 수수료", "title2": "윤곽 드러난 총액", "sub": "분급 윤곽부터",
+                  "headlines": [{"id": 1, "tag": "GA", "text": "4년 분급 윤곽"}, {"id": 3, "tag": "시장", "text": "진료비 [[4배]]"}]},
+        "cards": [{"id": 3, "tag": "시장", "title1": "동물병원 진료비", "title2": "같은 동네도 4배", "sub": "최대 [[4배]]",
+                   "insight": ["상담에 쓸 수 있습니다."], "stats": [{"value": "4배", "label": "격차", "note": ""}],
+                   "points": [{"head": "격차", "body": "최대 4배"}, {"head": "공개", "body": "개별 공개"}]}]}
+sp2 = cn.build_spec(llm2, arts2, __import__("datetime").datetime(2026, 12, 15), log=quiet)
+check(sp2["cover"]["title1"] == "동물병원 진료비", f"표지 제목이 카드 없는 기사를 가리킴: {sp2['cover']['title1']}")
+check("분급" not in sp2["cover"]["sub"], f"표지 부제가 카드 없는 기사를 가리킴: {sp2['cover']['sub']}")
 
 if fails:
     print("실패:")

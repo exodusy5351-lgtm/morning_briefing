@@ -131,7 +131,7 @@ def fetch_extra_sources(now=None, max_age_hours=30, per_source=25):
             with urllib.request.urlopen(req, context=ssl.create_default_context(), timeout=12) as resp:
                 root = ET.fromstring(resp.read())
         except Exception as e:
-            print(f"[카드뉴스] 추가 출처 '{src.get('name')}' 읽기 실패: {type(e).__name__}")
+            print(f"[카드뉴스] 추가 출처 '{src.get('name')}' 읽기 실패: {type(e).__name__} {getattr(e, 'code', '')}")
             continue
         drop = list(src.get("drop_words", [])) + list(_load_sources_file().get("drop_words_all", []))
         keep = src.get("keep_words") or []
@@ -370,8 +370,9 @@ def verify_card(card, source_text, log=print):
     texts += [p.get("head", "") + " " + p.get("body", "") for p in points]
     bad = range_conflicts(texts, stats)
     if bad:
-        log(f"[카드뉴스] 부제·제목의 범위와 숫자 칸이 서로 안 맞음({', '.join(map(str, bad))}) → 카드 제외: {label}")
-        return None
+        # 글의 범위와 안 맞는 숫자 칸만 뺀다 (카드 전체를 버리면 그날 가장 중요한 기사가 빠질 수 있음)
+        log(f"[카드뉴스] 부제·제목의 범위와 숫자 칸이 서로 안 맞음({', '.join(map(str, bad))}) → 그 숫자 칸만 제외: {label}")
+        stats = [st for st in stats if st.get("value") not in bad]
     benefits = []
     for b in card.get("benefits", []):          # 2단계용: 담보·금액은 원문(아침열기)에 있는 것만
         if number_ok(b.get("name", "") + " " + b.get("amount", ""), source_text):
@@ -425,6 +426,13 @@ def build_spec(llm, articles, today, log=print):
             heads.append({"tag": a.get("tag", "뉴스"), "text": _shorten(a["title"], 30), "source": a["source"], "date": a["date_dot"]})
 
     t1, t2 = cover.get("title1", ""), cover.get("title2", "")
+    lead_id = (cover.get("headlines") or [{}])[0].get("id")
+    card_ids = {c.get("id") for c in cards}
+    if cards and lead_id not in card_ids:
+        # 표지 제목이 카드로 안 나온 기사를 가리키면 안 됨 → 첫 카드 제목·기본 부제로
+        log("[카드뉴스] 표지 제목 기사가 카드에서 빠짐 → 첫 카드 제목으로 대체")
+        t1, t2 = cards[0]["title1"], cards[0]["title2"]
+        cover = dict(cover, sub="")
     top_src = by_id.get((cards[0] if cards else {}).get("id"))
     cover_src = src_text(top_src) if top_src else "\n".join(src_text(a) for a in articles)
     if not (t1 and number_ok(t1 + t2, cover_src)):
