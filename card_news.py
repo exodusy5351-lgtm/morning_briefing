@@ -769,3 +769,11 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
     except Exception as e:   # 카드뉴스 실패가 브리핑 전체를 막지 않도록
         log(f"[카드뉴스] 생성 실패: {type(e).__name__}: {e}")
         return None
+
+
+if __name__ == "__main__":
+    # 카드만 따로 만들어 보는 수동 실행: python card_news.py
+    # (사이트·이력 파일은 건드리지 않음. 메일·노션 설정이 있으면 그대로 보냄)
+    import briefing_agent as ba
+    r = ba.make_card_news({}, datetime.now(), first_run_today=True)
+    print(f"[카드뉴스] 수동 실행 결과: PNG {len(r['pngs']) if r else 0}장")
