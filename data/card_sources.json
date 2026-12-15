@@ -57,6 +57,10 @@
       "rss": "https://www.docdocdoc.co.kr/rss/allArticle.xml",
       "enabled": true,
       "keep_words": [
+        "혁신의료기기",
+        "선진입",
+        "혁신의료기술",
+        "신의료기술",
         "환자",
         "치료비",
         "진료비",
@@ -126,6 +130,10 @@
       "rss": "https://www.bosa.co.kr/rss/allArticle.xml",
       "enabled": true,
       "keep_words": [
+        "혁신의료기기",
+        "선진입",
+        "혁신의료기술",
+        "신의료기술",
         "환자",
         "치료비",
         "진료비",
@@ -195,6 +203,10 @@
       "rss": "https://www.mdtoday.co.kr/rss/allArticle.xml",
       "enabled": true,
       "keep_words": [
+        "혁신의료기기",
+        "선진입",
+        "혁신의료기술",
+        "신의료기술",
         "환자",
         "치료비",
         "진료비",
@@ -264,6 +276,10 @@
       "rss": "https://www.monews.co.kr/rss/allArticle.xml",
       "enabled": true,
       "keep_words": [
+        "혁신의료기기",
+        "선진입",
+        "혁신의료기술",
+        "신의료기술",
         "환자",
         "치료비",
         "진료비",

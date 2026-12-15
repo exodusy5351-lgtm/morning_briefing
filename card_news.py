@@ -142,7 +142,7 @@ def fetch_extra_sources(now=None, max_age_hours=30, per_source=25):
             dt = _parse_rss_date(it.findtext("pubDate"))
             if not title or not link or (dt and (now - dt).total_seconds() > max_age_hours * 3600):
                 continue
-            if any(w in title for w in drop):
+            if any(w in title for w in drop) and not any(w in title for w in NEWTECH_WORDS):   # 신의료기술 기사는 "허가" 등이 있어도 살림
                 continue
             desc = _clean_text(it.findtext("description") or "")
             if keep and not any(w in title + desc for w in keep):
@@ -152,6 +152,9 @@ def fetch_extra_sources(now=None, max_age_hours=30, per_source=25):
                         "source_kind": src.get("kind", "press")})
             if len([o for o in out if o["source"] == src["name"]]) >= per_source:
                 break
+    nt = [o for o in out if any(w in o["title"] + o["summary"] for w in NEWTECH_WORDS)]
+    print(f"[카드뉴스] 추가 출처 기사 {len(out)}건 중 신의료기술 {len(nt)}건"
+          + "".join(f"\n[카드뉴스]   신의료기술 · {o['source']} · {_shorten(o['title'], 50)}" for o in nt[:6]))
     return out
 
 
@@ -184,7 +187,7 @@ def _short_tag(label):
 
 # RC가 고객 상담·문자에 바로 쓸 수 있는 기사를 앞으로 (2026-12-15 승현님: "영업에 도움될 기사인지 모르겠다")
 SALES_KEYWORDS = {
-    3: ["암", "항암", "중입자", "뇌졸중", "뇌혈관", "뇌출혈", "뇌경색", "심근경색", "심장", "심혈관", "협심증",
+    3: ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기", "암", "항암", "중입자", "뇌졸중", "뇌혈관", "뇌출혈", "뇌경색", "심근경색", "심장", "심혈관", "협심증",
         "간병", "요양", "치매", "간질환", "간암", "폐질환", "폐암", "신장", "투석", "독감", "인플루엔자", "호흡기",
         "폐렴", "감염병", "유행", "실손", "의료비", "진료비", "치료비", "수술비", "입원", "비급여", "본인부담",
         "유병", "환자", "발병", "사망원인", "진단", "질환", "질병", "희귀"],
@@ -197,6 +200,9 @@ SALES_PENALTY = {
     2: ["주가", "증시", "주주", "배당", "M/S", "점유율", "순이익", "실적", "인사", "CEO", "대표이사", "임원",
         "AI", "디지털", "플랫폼", "투자", "펀드", "ESG", "상생", "봉사", "기부", "성금", "수상", "인증", "CCM", "소비자중심경영", "릴레이"],
 }
+
+
+NEWTECH_WORDS = ("신의료기술", "혁신의료기술", "선진입", "혁신의료기기")
 
 
 def sales_score(item):
@@ -216,6 +222,9 @@ def sales_score(item):
                 score -= w * 2
             elif k in text:
                 score -= w
+    # 신의료기술이 비급여 비용·실손/특약 보장과 이어지면 앞으로 (2026-12-15 승현님 요청)
+    if any(w in text for w in NEWTECH_WORDS) and any(w in text for w in ("비급여", "실손", "특약", "보장", "본인부담", "치료비")):
+        score += 6
     return score
 
 
@@ -907,11 +916,14 @@ if __name__ == "__main__":
     data = {}
     if os.environ.get("CARD_TEST_SITE", "1") != "0":
         # 운영과 비슷하게: 사이트의 질병·치료비·간병·제도 분야 기사를 먼저 모은다 (Gemini 안 씀)
-        for cid in ("hospital_cost", "medtech", "caregiving", "silson", "reform_insurance"):
+        for cid in ("hospital_cost", "medtech", "new_medtech", "caregiving", "silson", "reform_insurance"):
             try:
                 data[cid] = ba.fetch_category_news(cid, ba.CATEGORIES[cid], limit=5)
             except Exception as e:
                 print(f"[카드뉴스] 사이트 분야 '{cid}' 수집 실패: {type(e).__name__}")
-        print(f"[카드뉴스] 사이트 분야 기사 {sum(len(v) for v in data.values())}건 모음")
+        print(f"[카드뉴스] 사이트 분야 기사 {sum(len(v) for v in data.values())}건 모음 · "
+              + ", ".join(f"{k} {len(v)}" for k, v in data.items()))
+        for it in data.get("new_medtech", []):
+            print(f"[카드뉴스] 사이트 신의료기술 기사 · {it.get('source', '')} · {_shorten(it.get('title', ''), 50)}")
     r = ba.make_card_news(data, datetime.now(), first_run_today=True)
     print(f"[카드뉴스] 수동 실행 결과: PNG {len(r['pngs']) if r else 0}장")

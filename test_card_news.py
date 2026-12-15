@@ -157,6 +157,13 @@ import json as _j
 _src = _j.load(open("data/card_sources.json", encoding="utf-8"))
 check(all(s.get("keep_words") for s in _src["sources"] if s.get("kind") == "medical"), "의료 전문지에 keep_words 없음")
 
+# 신의료기술 + 비급여·실손 연결 기사는 일반 업계 기사보다 앞에
+nt = cn.collect_candidates({}, [
+    {"title": "4년 분급 수수료 상품별 윤곽", "summary": "", "source": "보험저널", "source_kind": "press"},
+    {"title": "혁신의료기술 선진입 3건 통과…비급여로 바로 쓴다", "summary": "실손 보장 여부 관심", "source": "청년의사", "source_kind": "medical"}])
+check(nt and "혁신의료기술" in nt[0]["title"], f"신의료기술 기사가 앞에 오지 않음: {[c['title'] for c in nt]}")
+check(cn.sales_score({"title": "신의료기술평가 통과", "summary": "비급여 진료 가능"}) > cn.sales_score({"title": "신의료기술평가 통과", "summary": ""}), "신의료기술+보장 연결 가점 없음")
+
 if fails:
     print("실패:")
     for m in fails:

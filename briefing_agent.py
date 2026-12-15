@@ -261,6 +261,13 @@ CATEGORIES = {
         "badge_color": "#10B981",  # Emerald/Green
         "badge_bg": "rgba(16, 185, 129, 0.1)"
     },
+    # 신의료기술·혁신의료기술(선진입) — 비급여 비용·실손/특약 보장과 이어지는 기사 (2026-12-15 승현님 요청)
+    "new_medtech": {
+        "label": "질병·치료비 리얼리티",
+        "query": '("신의료기술" OR "혁신의료기술" OR "선진입 의료기술" OR "신의료기술평가" OR "혁신의료기기") ("비급여" OR "실손" OR "보장" OR "치료비" OR "급여" OR "환자" OR "통과" OR "평가") -MOU -협약 -주가 -실적 -상장 -투자 -채용 -인사 -개원',
+        "badge_color": "#10B981",  # Emerald/Green
+        "badge_bg": "rgba(16, 185, 129, 0.1)"
+    },
     "reform_insurance": {
         "label": "제도·정책 이슈",
         "query": '("건강보험" OR "건보 재정" OR "필수의료" OR "의료개혁" OR "건보료") ("개정" OR "급여" OR "사각지대" OR "부담") -지자체 -MOU -동정 -인사 -주가 -실적 -지사 -지부 -지역본부 -출장소 -캠페인',
@@ -1176,6 +1183,8 @@ def validate_theme_domain(cat_id, text):
 
     if cat_id in ["hospital_cost", "medtech"]: # 질병·치료비 리얼리티
         required = ["보험", "질병", "치료", "진료", "병원", "약", "급여", "환자", "수술", "의료", "암", "비급여", "본인부담", "치료비"]
+    elif cat_id == "new_medtech": # 신의료기술 — 제목에 기술 평가·선진입 단어가 있어야 통과
+        required = ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기", "신의료"]
     elif cat_id == "caregiving": # 간병·돌봄 대란
         required = ["간병비", "간병인", "간병파산", "간병지옥", "요양", "돌봄", "간병"]
     elif cat_id in ["silson", "fss_reform", "reform_insurance"]: # 제도·정책 이슈
@@ -1677,6 +1686,13 @@ def calculate_sales_relevance_score(item):
         score += 2
         score_details.append(f"임팩트키워드({found_impact[0]})(+2)")
 
+    # 5-1. 신의료기술이 비급여 비용·실손/특약 보장과 이어지는 기사 가점 (+3점) (2026-12-15 승현님 요청)
+    newtech_words = ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기"]
+    cover_words = ["비급여", "실손", "특약", "보장", "본인부담", "치료비"]
+    if any(w in text for w in newtech_words) and any(w in text for w in cover_words):
+        score += 3
+        score_details.append("신의료기술+보장연결(+3)")
+
     # 6. 긴박성/골든타임 가점 (+3점) - "지금이 마지막 기회" 서사를 만드는 제도 변화·마감 시한 신호
     urgency_keywords = [
         "시행일 확정", "유예기간 종료", "단계적 폐지", "입법예고", "내년 시행", "개정 예고",
@@ -2034,6 +2050,7 @@ def calculate_importance_score(item):
     cat_weights = {
         "medtech": 35,          # 암, 신약, 급여제한, 전이 킬러 기사 최우선
         "hospital_cost": 35,    # 고액 병원비, 수술비, 비급여 실태
+        "new_medtech": 30,      # 신의료기술·혁신의료기술(선진입) — 비급여·실손 연결
         "silson": 35,           # 실손 개정, 금감원, 건보 정책
         "caregiving": 30,
         "ai_semiconductor": 25, # 보험 블로그 & 담보 비교
