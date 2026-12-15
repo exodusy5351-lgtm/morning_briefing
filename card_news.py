@@ -184,6 +184,7 @@ def build_prompt(articles, today):
 3. 본문이 없거나 숫자가 부족한 기사는 카드로 고르지 말고 표지 헤드라인에만 쓴다.
 4. 강조하고 싶은 핵심어는 [[ ]]로 감싼다 (한 문장에 한 번, 짧게). 예: "1월 1일 신계약부터 [[수수료 지급한도]]가 바뀝니다."
 5. 문장은 쉬운 우리말, 존댓말 '~입니다/~합니다'. 줄임 글자 수를 지킨다(공백 포함).
+6. 한 카드 안의 숫자끼리 서로 맞아야 한다. 부제·제목·핵심에 "A~B%" 같은 범위를 쓰면 숫자 칸의 같은 단위 숫자도 그 범위 안이어야 한다. 기사 제목과 본문 숫자가 다르면 본문의 상품별·항목별 숫자를 쓰고, 범위는 쓰지 않는다.
 
 [고르는 기준] 영업 현장(설계사·GA·지점장)이 오늘 알아야 할 제도·수수료·상품·시장 변화 > 업계 동향 > 인사·행사. 단순 수상·사회공헌·신간 홍보는 빼라.
 
@@ -257,6 +258,37 @@ def number_ok(text, source_text):
     return True
 
 
+_UNIT = r"(%|%p|배|만원|억원|조원|원|명|건)"
+_RANGE_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*" + _UNIT + r"?\s*[~∼～\-–]\s*(\d[\d,]*(?:\.\d+)?)\s*" + _UNIT)
+_VALUE_RE = re.compile(r"^\s*(\d[\d,]*(?:\.\d+)?)\s*" + _UNIT + r"\s*$")
+
+
+def _f(x):
+    return float(x.replace(",", ""))
+
+
+def range_conflicts(texts, stats):
+    """texts 속 'A~B단위' 범위와 같은 단위의 숫자 칸 값이 범위 밖이면 그 값들을 돌려준다 (서로 모순 검사)."""
+    ranges = []
+    for t in texts:
+        for lo, u1, hi, u2 in _RANGE_RE.findall(_plain(t or "")):
+            if u1 and u1 != u2:
+                continue
+            a, b = sorted((_f(lo), _f(hi)))
+            ranges.append((a, b, u2))
+    bad = []
+    for st in stats:
+        m = _VALUE_RE.match(_plain(str(st.get("value", ""))))
+        if not m:
+            continue
+        val, unit = _f(m.group(1)), m.group(2)
+        for a, b, u in ranges:
+            if u == unit and not (a <= val <= b):
+                bad.append(st.get("value"))
+                break
+    return bad
+
+
 def verify_card(card, source_text, log=print):
     """숫자 검증을 통과한 카드(dict)를 돌려주거나, 카드를 쓰면 안 되면 None."""
     label = (card.get("title1", "") + card.get("title2", ""))[:20]
@@ -282,6 +314,12 @@ def verify_card(card, source_text, log=print):
             log(f"[카드뉴스] 원문에 없는 숫자 → 핵심 줄 제외: {p.get('head', '')[:20]}")
     if len(points) < 2:
         log(f"[카드뉴스] 핵심 내용이 2줄 미만 → 카드 제외: {label}")
+        return None
+    texts = [card.get(k, "") for k in ("tag", "title1", "title2", "sub")] + list(card.get("insight", []))
+    texts += [p.get("head", "") + " " + p.get("body", "") for p in points]
+    bad = range_conflicts(texts, stats)
+    if bad:
+        log(f"[카드뉴스] 부제·제목의 범위와 숫자 칸이 서로 안 맞음({', '.join(map(str, bad))}) → 카드 제외: {label}")
         return None
     benefits = []
     for b in card.get("benefits", []):          # 2단계용: 담보·금액은 원문(아침열기)에 있는 것만
@@ -321,6 +359,10 @@ def build_spec(llm, articles, today, log=print):
     heads = []
     for h in cover.get("headlines", []):
         a = by_id.get(h.get("id"))
+        card_stats = next((c["stats"] for c in cards if c.get("id") == h.get("id")), [])
+        if a and h.get("text") and range_conflicts([h["text"]], card_stats):
+            log(f"[카드뉴스] 헤드라인 범위가 기사 카드 숫자와 안 맞음 → 제외: {_plain(h['text'])[:20]}")
+            continue
         if a and h.get("text") and number_ok(h["text"], src_text(a)):
             heads.append({"tag": h.get("tag", "뉴스")[:4], "text": h["text"], "source": a["source"], "date": a["date_dot"]})
         elif a:
@@ -336,7 +378,13 @@ def build_spec(llm, articles, today, log=print):
     cover_src = src_text(top_src) if top_src else "\n".join(src_text(a) for a in articles)
     if not (t1 and number_ok(t1 + t2, cover_src)):
         t1, t2 = (cards[0]["title1"], cards[0]["title2"]) if cards else ("오늘의", "보험 뉴스")
+    if cards and range_conflicts([t1, t2], cards[0]["stats"]):
+        log("[카드뉴스] 표지 제목 범위가 첫 카드 숫자와 안 맞음 → 첫 카드 제목으로 대체")
+        t1, t2 = cards[0]["title1"], cards[0]["title2"]
     sub = cover.get("sub", "")
+    if cards and range_conflicts([sub], [s for c in cards for s in c["stats"]]):
+        log("[카드뉴스] 표지 부제 범위가 카드 숫자와 안 맞음 → 기본 부제로 대체")
+        sub = ""
     sub_nums_ok = number_ok(sub.replace(str(len(heads)), ""), "\n".join(src_text(a) for a in articles))
     if not sub or not sub_nums_ok:
         sub = f"오늘 영업 현장에서 알아 둘 [[주요 뉴스 {len(heads)}가지]]."

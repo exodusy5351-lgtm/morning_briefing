@@ -44,6 +44,17 @@ if v:
 bad = dict(card, title1="지급률 3,300%,")
 check(cn.verify_card(bad, BODY, log=quiet) is None, "제목에 없는 숫자가 있는 카드가 통과")
 
+# 2-1. 부제 범위와 숫자 칸 모순 잡기 (예: 부제 700~2,390% / 숫자 칸 2,500%)
+check(cn.range_conflicts(["월초보험료 대비 [[700~2,390%]] 수준"], [{"value": "2,500%"}, {"value": "730%"}]) == ["2,500%"],
+      "범위 밖 숫자 칸을 못 잡음")
+check(cn.range_conflicts(["700~2,390%"], [{"value": "730%"}, {"value": "11건"}]) == [], "범위 안 숫자를 모순으로 봄")
+check(cn.range_conflicts(["25~35%"], [{"value": "70:30"}]) == [], "비율 표기를 모순으로 봄")
+RBODY = BODY + " 상품별로는 월초보험료 대비 700~2,390% 수준이다." * 2
+clash = dict(card, sub="월초보험료 대비 [[700~2,390%]] 수준", stats=card["stats"][:1])
+check(cn.verify_card(clash, RBODY, log=quiet) is None, "부제 범위와 숫자 칸이 모순인 카드가 통과")
+ok = dict(card, sub="통합건강 [[2,500%]] 수준", stats=card["stats"][:1])
+check(cn.verify_card(ok, RBODY, log=quiet) is not None, "모순 없는 카드가 제외됨")
+
 # 3. build_spec: 본문 없는 기사는 카드로 안 만들고, 헤드라인은 검증, 표지 문구 보정
 arts = [
     {"id": 1, "title": "4년 분급 지급률 윤곽", "body": BODY, "source": "보험저널", "date_dot": "2026.12.15", "link": "https://example.com/1", "tag": "GA"},
