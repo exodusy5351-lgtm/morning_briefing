@@ -164,6 +164,14 @@ nt = cn.collect_candidates({}, [
 check(nt and "혁신의료기술" in nt[0]["title"], f"신의료기술 기사가 앞에 오지 않음: {[c['title'] for c in nt]}")
 check(cn.sales_score({"title": "신의료기술평가 통과", "summary": "비급여 진료 가능"}) > cn.sales_score({"title": "신의료기술평가 통과", "summary": ""}), "신의료기술+보장 연결 가점 없음")
 
+# 사이트(briefing_agent): 신의료기술 기사가 제목만으로도 채택되고, 영업 점수가 0보다 커야 최종 컷을 넘는다
+import briefing_agent as _ba
+for _t in ["선진입 허용한 신의료기술, 정식 평가에 발목 잡히나", "무릎 골관절염 열응고술 등 2건 신의료기술 인정"]:
+    check(_ba.evaluate_article_cot(_t, "", hook=False)["adopted"], f"신의료기술 기사 탈락: {_t}")
+    check(_ba.calculate_sales_relevance_score({"title": _t, "summary": "", "insight": ""}) > 0, f"신의료기술 기사 점수 0: {_t}")
+check(not _ba.evaluate_article_cot("AI 반도체 기술 수출 확대", "", hook=False)["adopted"], "무관한 기술 기사가 채택됨")
+check(_ba.validate_theme_domain("new_medtech", "암 치료비 부담") is False, "신의료기술 분야에 일반 기사가 섞임")
+
 if fails:
     print("실패:")
     for m in fails:
