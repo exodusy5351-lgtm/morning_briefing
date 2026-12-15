@@ -148,6 +148,15 @@ mix = cn.collect_candidates(
     [{"title": "독감 유행 6배", "summary": "", "source": "보험저널", "datetime": _dt(2026, 12, 14, 10)}])
 check(len(mix) == 2 and mix[0].get("from_site"), f"시간대 섞인 후보 정렬 실패: {[c['title'] for c in mix]}")
 
+# 의료 전문지(kind=medical) 질병 기사가 업계지 제도 기사보다 앞에
+med = cn.collect_candidates({}, [
+    {"title": "4년 분급 수수료 상품별 윤곽", "summary": "", "source": "보험저널", "source_kind": "press"},
+    {"title": "뇌졸중 환자 10명 중 3명 재발", "summary": "", "source": "청년의사", "source_kind": "medical"}])
+check(med and med[0]["source"] == "청년의사", f"의료 전문지 질병 기사가 앞에 오지 않음: {[c['title'] for c in med]}")
+import json as _j
+_src = _j.load(open("data/card_sources.json", encoding="utf-8"))
+check(all(s.get("keep_words") for s in _src["sources"] if s.get("kind") == "medical"), "의료 전문지에 keep_words 없음")
+
 if fails:
     print("실패:")
     for m in fails:

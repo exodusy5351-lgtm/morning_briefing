@@ -251,7 +251,8 @@ def collect_candidates(data, extra_items=None, limit=12):
         gov = any(x.get("source_kind") == "gov" for x in g)
         latest = max(_naive(x.get("datetime")) or oldest for x in g)
         site = any(x.get("from_site") for x in g)
-        score = max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site else 0) + (len(g) - 1)
+        medical = any(x.get("source_kind") == "medical" for x in g)   # 의료 전문지 = 질병 카드용 (12-15 승현님 '질병 기사 먼저')
+        score = max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site or medical else 0) + (len(g) - 1)
         return (score, latest)
 
     groups.sort(key=rank, reverse=True)

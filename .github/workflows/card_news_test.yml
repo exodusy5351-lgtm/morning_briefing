@@ -1,7 +1,7 @@
 name: Card News Test (branch only)
 
 # 카드뉴스 시험 발송용 — 이 브랜치에서만 한 번 돌고, main 반영 전에 지운다.
-# 사이트(index.html)와 이력 파일은 커밋하지 않는다. (시험 6: 구글뉴스 링크 풀기 점검, 메일 없음)
+# 사이트(index.html)와 이력 파일은 커밋하지 않는다. (시험 8: 의료 전문지 추가)
 on:
   push:
     branches: [feature/card-news-stage1]
@@ -24,24 +24,7 @@ jobs:
           pip install requests google-genai python-dotenv playwright
           command -v google-chrome >/dev/null || python -m playwright install chromium || true
           sudo apt-get install -y -q fonts-noto-cjk >/dev/null 2>&1 || true
-      - name: Decode check
-        env:
-          TZ: Asia/Seoul
-        run: |
-          python - <<'PY'
-          import urllib.request, re, card_news as cn
-          q = urllib.request.quote("암 치료비")
-          xml = urllib.request.urlopen(urllib.request.Request(
-              f"https://news.google.com/rss/search?q={q}&hl=ko&gl=KR&ceid=KR:ko", headers=cn._UA), timeout=10).read().decode()
-          links = re.findall(r"<link>(https://news.google.com/[^<]+)</link>", xml)[:3]
-          for l in links:
-              real = cn.decode_google_news_url(l)
-              print("링크 점검:", cn.DECODE_NOTE.get(l), "->", real[:80])
-              if real:
-                  print("  본문", len(cn.fetch_full_article(l)), "자")
-          PY
       - name: Make and mail cards
-        if: false
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
