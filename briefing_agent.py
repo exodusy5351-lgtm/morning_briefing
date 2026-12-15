@@ -3782,6 +3782,45 @@ def post_to_mailbox(data, today_str):
 
 
 SECOND_RUN_QUOTA = 3  # 같은 날 두 번째 실행: 오늘의 한 건(1회) + 여유분만 사용
+CARD_GEMINI_RESERVE = 1  # 카드뉴스용 Gemini 1회 — 첫 실행에서만, 기존 한도에서 떼어 둔다 (하루 총량은 그대로)
+
+
+def _card_llm(prompt):
+    """카드뉴스 문구용 Gemini 1회 호출 (떼어 둔 예비분만 사용). 못 쓰면 None → 기사 제목만으로 표지 카드."""
+    global GEMINI_QUOTA_USED
+    if DISABLE_GEMINI_FLAG:
+        return None
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return None
+    with _QUOTA_LOCK:
+        GEMINI_QUOTA_USED += 1
+    try:
+        return gemini_generate(api_key, prompt, temperature=0.2).text
+    except Exception as e:
+        print(f"[카드뉴스] Gemini 호출 실패: {type(e).__name__}")
+        return None
+
+
+def make_card_news(data, today, first_run_today=True):
+    """뉴스 카드(표지 + 기사 최대 4장) PNG를 만들어 메일로만 보낸다. 공개 사이트·리포에는 올리지 않는다."""
+    if not first_run_today:
+        print("[카드뉴스] 오늘 두 번째 실행 — 카드는 첫 실행에서만 만듦")
+        return None
+    if os.environ.get("CARD_NEWS", "1").strip() == "0":
+        print("[카드뉴스] CARD_NEWS=0 — 생략")
+        return None
+    try:
+        import card_news
+    except Exception as e:
+        print(f"[카드뉴스] 모듈 로드 실패 — 생략: {type(e).__name__}")
+        return None
+    return card_news.make_daily_cards(
+        data, today,
+        llm_call=_card_llm,
+        resolver=resolve_google_news_url,
+        dry_run=DRY_RUN,
+    )
 
 
 # =========================================================================
@@ -3864,6 +3903,8 @@ def main():
     if not first_run_today:
         GEMINI_QUOTA_LIMIT = SECOND_RUN_QUOTA
         print(f"[정보] 오늘 이미 한 번 실행됨(아침열기 반영 재실행) -> Gemini 안전 쿼터 {SECOND_RUN_QUOTA}회로 축소")
+    else:
+        GEMINI_QUOTA_LIMIT -= CARD_GEMINI_RESERVE  # 카드뉴스 몫을 미리 떼어 둠
 
     print("==================================================")
     print(f"  [시작] 고도화된 보험 아침 브리핑 수집 에이전트 ({today_str})")
@@ -3957,6 +3998,9 @@ def main():
 
     # 아침열기 초안은 영업단장 메일로만 (MAIL_USERNAME/MAIL_APP_PASSWORD 설정 시에만)
     send_private_draft(TODAY_PICK, today, first_run_today)
+
+    # 뉴스 카드 PNG (메일로만 발송 — 출처 약관·브랜드 문제로 공개 사이트에는 싣지 않음)
+    make_card_news(data, today, first_run_today)
 
     # 깃허브 자동 배포 트리거 호출 (deploy 폴더의 최신 index.html 푸시)
     # NOTE: 로컬 테스트 모드 — 원격 푸시 임시 비활성화 (요청 시 주석 해제)

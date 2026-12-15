@@ -1,0 +1,642 @@
+# -*- coding: utf-8 -*-
+"""매일 카드뉴스(PNG) 자동 생성 — 1단계: 뉴스 카드(표지 + 기사 카드 최대 4장)
+
+흐름
+  1) 브리핑이 모은 기사(+ data/card_sources.json 에서 켜 둔 업계지 RSS)에서 카드 후보를 고른다
+  2) 후보 기사 본문을 읽는다 (원문 링크를 열 수 있는 경우만 길게 읽힘)
+  3) Gemini 1회 호출로 카드 칸(JSON)을 채운다  ← 디자인은 아래 HTML 틀로 고정, AI는 글만 쓴다
+  4) 숫자 검증: 카드에 들어간 숫자가 그 기사 본문(또는 제목)에 실제로 있는지 확인,
+     없으면 그 숫자 칸/줄을 빼고, 제목·부제·시사점에 없는 숫자가 있으면 카드 자체를 뺀다
+  5) 헤드리스 크롬으로 PNG(1080x1350, 2배 해상도)를 찍는다
+  6) 결과는 영업단장 메일로만 보낸다 (공개 저장소·사이트에는 올리지 않음 — CARD_PUBLISH_SITE)
+
+2단계(아침열기 → 이슈·타겟 카드) 확장을 위해 카드마다 channel(공통/전속/GA) 칸과
+benefits(담보·금액) 칸을 두었다. 금액은 아침열기 원문에 있는 것만 쓰도록 같은 숫자 검증을 거친다.
+"""
+import html
+import json
+import os
+import re
+import ssl
+import urllib.request
+from datetime import datetime
+
+CARD_W, CARD_H = 1080, 1350          # 카드 비율 4:5 (보내주신 시안 2160x2700의 절반, 2배로 찍음)
+CARD_SCALE = 2
+MAX_NEWS_CARDS = 4
+MAX_HEADLINES = 8
+BODY_CHARS_FOR_PROMPT = 2500
+CARD_BRAND = os.environ.get("CARD_BRAND", "삼성화재")   # 표지·카드 왼쪽 위 글자
+CARD_FOOTNOTE = "※ 내부 공유용 뉴스 요약 · 상세 내용은 원문 기사 확인"
+# 공개 사이트(GitHub Pages)에 카드 이미지를 올릴지. 기본은 올리지 않음(메일로만).
+CARD_PUBLISH_SITE = False
+CARD_SOURCES_FILE = os.path.join("data", "card_sources.json")
+WEEKDAYS = "월화수목금토일"
+SKIP_CATEGORIES = ("youtube", "threads_trend")
+CHANNELS = ("공통", "전속", "GA")
+
+
+# -------------------------------------------------------------------------
+# 1. 후보 기사 · 본문
+# -------------------------------------------------------------------------
+_UA = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9",
+}
+_BODY_PATTERNS = [
+    r'<article[^>]+id=["\']article-view-content-div["\'][^>]*>(.*?)</article>',   # ndsoft 계열(보험저널 등 다수 업계지)
+    r'<div[^>]+id=["\']article-view-content-div["\'][^>]*>(.*?)</div>\s*<',
+    r'<[^>]+itemprop=["\']articleBody["\'][^>]*>(.*?)</(?:div|section|article)>',
+    r'<div[^>]+id=["\'](?:articleBody|article_body|articeBody|newsct_article|dic_area)["\'][^>]*>(.*?)</div>',
+    r'<div[^>]+class=["\'][^"\']*(?:article_body|article-body|news_body|view_con)[^"\']*["\'][^>]*>(.*?)</div>',
+]
+
+
+def _clean_text(fragment):
+    t = re.sub(r"<(script|style|figure|figcaption|table)[^>]*>.*?</\1>", " ", fragment, flags=re.S | re.I)
+    t = re.sub(r"<br\s*/?>|</p>", "\n", t, flags=re.I)
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = html.unescape(t)
+    t = re.sub(r"[ \t\r\f\v]+", " ", t)
+    t = re.sub(r"\n\s*\n+", "\n", t)
+    return t.strip()
+
+
+def fetch_full_article(url, max_chars=4000, timeout=8, resolver=None):
+    """원문 본문을 길게 읽는다. 실패하면 빈 문자열."""
+    if not url:
+        return ""
+    try:
+        target = url
+        if "news.google.com" in url and resolver:
+            target = resolver(url) or ""
+            if not target:
+                return ""
+        ctx = ssl.create_default_context()
+        req = urllib.request.Request(target, headers=_UA)
+        with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
+            raw = resp.read(600000)
+        for enc in ("utf-8", "euc-kr"):
+            try:
+                page = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                page = raw.decode("utf-8", errors="replace")
+        for pat in _BODY_PATTERNS:
+            m = re.search(pat, page, re.S | re.I)
+            if m:
+                text = _clean_text(m.group(1))
+                if len(text) > 200:
+                    return text[:max_chars]
+        paras = [_clean_text(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", page, re.S | re.I)]
+        paras = [p for p in paras if len(p) > 30]
+        return "\n".join(paras)[:max_chars]
+    except Exception:
+        return ""
+
+
+def load_card_sources():
+    try:
+        with open(CARD_SOURCES_FILE, "r", encoding="utf-8") as f:
+            return [s for s in json.load(f).get("sources", []) if s.get("enabled")]
+    except Exception:
+        return []
+
+
+def _parse_rss_date(text):
+    text = (text or "").strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S %Z"):
+        try:
+            dt = datetime.strptime(text, fmt)
+            return dt.replace(tzinfo=None)
+        except ValueError:
+            continue
+    return None
+
+
+def fetch_extra_sources(now=None, max_age_hours=30, per_source=25):
+    """data/card_sources.json 에서 켜 둔 RSS(원문 링크가 바로 오는 업계지)를 읽는다."""
+    import xml.etree.ElementTree as ET
+    now = now or datetime.now()
+    out = []
+    for src in load_card_sources():
+        try:
+            req = urllib.request.Request(src["rss"], headers=_UA)
+            with urllib.request.urlopen(req, context=ssl.create_default_context(), timeout=12) as resp:
+                root = ET.fromstring(resp.read())
+        except Exception as e:
+            print(f"[카드뉴스] 추가 출처 '{src.get('name')}' 읽기 실패: {type(e).__name__}")
+            continue
+        drop = [w for w in src.get("drop_words", [])]
+        for it in root.iter("item"):
+            title = html.unescape((it.findtext("title") or "").strip())
+            link = (it.findtext("link") or "").strip()
+            dt = _parse_rss_date(it.findtext("pubDate"))
+            if not title or not link or (dt and (now - dt).total_seconds() > max_age_hours * 3600):
+                continue
+            if any(w in title for w in drop):
+                continue
+            desc = _clean_text(it.findtext("description") or "")
+            out.append({"title": title, "link": link, "source": src["name"], "datetime": dt,
+                        "summary": desc, "category_id": "card_extra", "category_label": src.get("label", "업계")})
+            if len([o for o in out if o["source"] == src["name"]]) >= per_source:
+                break
+    return out
+
+
+def collect_candidates(data, extra_items=None, limit=14):
+    """브리핑 결과(data: {category_id: [items]}) + 추가 출처에서 카드 후보를 모은다."""
+    seen, cands = set(), []
+    pools = []
+    if extra_items:
+        pools.append(extra_items)       # 업계지(원문 본문을 읽을 수 있음)를 먼저
+    for cat_id, items in (data or {}).items():
+        if cat_id in SKIP_CATEGORIES:
+            continue
+        pools.append(items)
+    for items in pools:
+        for it in items:
+            key = re.sub(r"\W+", "", it.get("title", ""))[:30]
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            cands.append(it)
+    return cands[:limit]
+
+
+# -------------------------------------------------------------------------
+# 2. Gemini 프롬프트 · 응답 정리
+# -------------------------------------------------------------------------
+def build_prompt(articles, today):
+    """articles: [{"id", "title", "source", "date", "body"}]"""
+    blocks = []
+    for a in articles:
+        body = (a.get("body") or "")[:BODY_CHARS_FOR_PROMPT] or "(본문 없음 — 제목만 사용 가능)"
+        blocks.append(f"[기사 {a['id']}] 출처: {a['source']} | 날짜: {a['date']}\n제목: {a['title']}\n본문:\n{body}")
+    wd = WEEKDAYS[today.weekday()]
+    return f"""너는 보험 영업 조직(설계사·지점장)에게 매일 아침 보내는 '보험 뉴스 카드뉴스'의 편집자다.
+아래 기사들만 근거로 카드 문구를 JSON으로 써라. 디자인은 정해져 있고 너는 칸만 채운다.
+
+[절대 규칙]
+1. 기사에 없는 사실·숫자·회사명·상품명·보장 금액을 쓰지 않는다. 숫자는 기사 본문(또는 제목)에 적힌 그대로 옮긴다.
+2. 보험료·보장 금액·수수료율 같은 판매 조건을 지어내거나 계산하지 않는다. 권유·과장 표현(최고, 무조건, 꼭 가입) 금지.
+3. 본문이 없거나 숫자가 부족한 기사는 카드로 고르지 말고 표지 헤드라인에만 쓴다.
+4. 강조하고 싶은 핵심어는 [[ ]]로 감싼다 (한 문장에 한 번, 짧게). 예: "1월 1일 신계약부터 [[수수료 지급한도]]가 바뀝니다."
+5. 문장은 쉬운 우리말, 존댓말 '~입니다/~합니다'. 줄임 글자 수를 지킨다(공백 포함).
+
+[고르는 기준] 영업 현장(설계사·GA·지점장)이 오늘 알아야 할 제도·수수료·상품·시장 변화 > 업계 동향 > 인사·행사. 단순 수상·사회공헌·신간 홍보는 빼라.
+
+[출력 JSON 형식]
+{{
+  "cover": {{
+    "title1": "표지 큰 제목 첫 줄 (12자 이내, 검정)",
+    "title2": "표지 큰 제목 둘째 줄 (14자 이내, 파랑)",
+    "sub": "표지 부제 (34자 이내, 예: 수수료 한도 개편부터 새 상품설명서까지, [[주요 뉴스 8가지]].)",
+    "headlines": [{{"id": 기사번호, "tag": "분야 2~3자(GA·제도·상품·시장·인사·연금·증시·질병 등)", "text": "헤드라인 (24자 이내, 핵심어 [[ ]])"}}]
+  }},
+  "cards": [{{
+    "id": 기사번호,
+    "tag": "분야 · 시점이나 핵심 (14자 이내, 예: GA · 4년 분급 D-1개월)",
+    "title1": "큰 제목 첫 줄 (11자 이내)",
+    "title2": "큰 제목 둘째 줄 (12자 이내, 파랑)",
+    "sub": "부제 한 줄 (30자 이내, 핵심어 [[ ]])",
+    "stats": [{{"value": "숫자 (8자 이내, 예: 70:30, 25~35%, 11건)", "label": "무슨 숫자인지 (12자 이내)", "note": "보충 (20자 이내)"}}],
+    "points": [{{"head": "키워드 — 핵심 한 줄 (26자 이내)", "body": "보충 한 줄 (28자 이내)"}}],
+    "insight": ["시사점 첫 줄 (28자 이내, 핵심어 [[ ]])", "시사점 둘째 줄 (30자 이내)"]
+  }}]
+}}
+- headlines: 기사 중 영업에 의미 있는 것 최대 {MAX_HEADLINES}개, 중요한 순.
+- cards: 본문이 충분한 기사 최대 {MAX_NEWS_CARDS}개. stats는 정확히 3개(본문 숫자가 모자라면 2개), points는 정확히 3개.
+- 표지 제목은 가장 중요한 카드 기사의 제목을 쓴다.
+
+오늘: {today.year}.{today.month:02d}.{today.day:02d} ({wd})
+
+{chr(10).join(blocks)}
+"""
+
+
+def parse_llm_json(text):
+    if not text:
+        return None
+    t = text.strip()
+    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
+    try:
+        return json.loads(t)
+    except Exception:
+        m = re.search(r"\{.*\}", t, re.S)
+        if m:
+            try:
+                return json.loads(m.group(0))
+            except Exception:
+                return None
+    return None
+
+
+# -------------------------------------------------------------------------
+# 3. 숫자 검증
+# -------------------------------------------------------------------------
+_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _nums(text):
+    return _NUM_RE.findall((text or "").replace(",", ""))
+
+
+def number_ok(text, source_text):
+    """text 속 숫자가 모두 source_text에 있으면 True.
+    '2027.4'처럼 원문에 '2027년 4월'로 적힌 경우를 위해, 소수점 숫자는 정수 조각이 모두 있으면 통과."""
+    src_tokens = set(_nums(source_text))
+    src_ints = set(_NUM_RE.findall(re.sub(r"[.,]", " ", source_text or "")))
+    for tok in _nums(text):
+        if tok in src_tokens:
+            continue
+        if "." in tok and all(p in src_ints for p in tok.split(".")):
+            continue
+        return False
+    return True
+
+
+def verify_card(card, source_text, log=print):
+    """숫자 검증을 통과한 카드(dict)를 돌려주거나, 카드를 쓰면 안 되면 None."""
+    label = (card.get("title1", "") + card.get("title2", ""))[:20]
+    for key in ("tag", "title1", "title2", "sub"):
+        if not number_ok(card.get(key, ""), source_text):
+            log(f"[카드뉴스] 숫자 검증 실패({key}) → 카드 제외: {label}")
+            return None
+    if not all(number_ok(line, source_text) for line in card.get("insight", [])):
+        log(f"[카드뉴스] 숫자 검증 실패(시사점) → 카드 제외: {label}")
+        return None
+    stats = []
+    for s in card.get("stats", [])[:3]:
+        joined = " ".join(str(s.get(k, "")) for k in ("value", "label", "note"))
+        if s.get("value") and number_ok(joined, source_text):
+            stats.append(s)
+        else:
+            log(f"[카드뉴스] 원문에 없는 숫자 → 숫자 칸 제외: {s.get('value')} ({label})")
+    points = []
+    for p in card.get("points", [])[:3]:
+        if number_ok(p.get("head", "") + " " + p.get("body", ""), source_text):
+            points.append(p)
+        else:
+            log(f"[카드뉴스] 원문에 없는 숫자 → 핵심 줄 제외: {p.get('head', '')[:20]}")
+    if len(points) < 2:
+        log(f"[카드뉴스] 핵심 내용이 2줄 미만 → 카드 제외: {label}")
+        return None
+    benefits = []
+    for b in card.get("benefits", []):          # 2단계용: 담보·금액은 원문(아침열기)에 있는 것만
+        if number_ok(b.get("name", "") + " " + b.get("amount", ""), source_text):
+            benefits.append(b)
+        else:
+            log(f"[카드뉴스] 원문에 없는 금액 → 담보 줄 제외: {b.get('name', '')}")
+    out = dict(card)
+    out["stats"], out["points"], out["benefits"] = stats, points, benefits
+    out["channel"] = card.get("channel") if card.get("channel") in CHANNELS else "공통"
+    return out
+
+
+def build_spec(llm, articles, today, log=print):
+    """LLM 응답 + 기사 → 검증된 렌더링 명세. 카드가 하나도 없어도 표지는 만든다."""
+    by_id = {a["id"]: a for a in articles}
+
+    def src_text(a):
+        return f"{a['title']}\n{a.get('body') or ''}"
+
+    cards = []
+    used = set()
+    for c in (llm or {}).get("cards", []):
+        a = by_id.get(c.get("id"))
+        if not a or a["id"] in used or len(a.get("body") or "") < 200:
+            continue
+        v = verify_card(c, src_text(a), log=log)
+        if v:
+            v["source_line"] = f"출처 · {a['source']}({a['date_dot']})"
+            v["link"] = a.get("link", "")
+            cards.append(v)
+            used.add(a["id"])
+        if len(cards) >= MAX_NEWS_CARDS:
+            break
+
+    cover = (llm or {}).get("cover") or {}
+    heads = []
+    for h in cover.get("headlines", []):
+        a = by_id.get(h.get("id"))
+        if a and h.get("text") and number_ok(h["text"], src_text(a)):
+            heads.append({"tag": h.get("tag", "뉴스")[:4], "text": h["text"], "source": a["source"], "date": a["date_dot"]})
+        elif a:
+            log(f"[카드뉴스] 헤드라인 숫자 검증 실패 → 제외: {h.get('text', '')[:20]}")
+        if len(heads) >= MAX_HEADLINES:
+            break
+    if not heads:   # Gemini를 못 쓴 날: 기사 제목 그대로
+        for a in articles[:MAX_HEADLINES]:
+            heads.append({"tag": a.get("tag", "뉴스"), "text": _shorten(a["title"], 30), "source": a["source"], "date": a["date_dot"]})
+
+    t1, t2 = cover.get("title1", ""), cover.get("title2", "")
+    top_src = by_id.get((cards[0] if cards else {}).get("id"))
+    cover_src = src_text(top_src) if top_src else "\n".join(src_text(a) for a in articles)
+    if not (t1 and number_ok(t1 + t2, cover_src)):
+        t1, t2 = (cards[0]["title1"], cards[0]["title2"]) if cards else ("오늘의", "보험 뉴스")
+    sub = cover.get("sub", "")
+    sub_nums_ok = number_ok(sub.replace(str(len(heads)), ""), "\n".join(src_text(a) for a in articles))
+    if not sub or not sub_nums_ok:
+        sub = f"오늘 영업 현장에서 알아 둘 [[주요 뉴스 {len(heads)}가지]]."
+    else:
+        sub = re.sub(r"주요 뉴스 \d+가지", f"주요 뉴스 {len(heads)}가지", sub)
+
+    srcs = sorted({h["source"] for h in heads})
+    dates = sorted({h["date"] for h in heads})
+    date_range = dates[0] if len(dates) == 1 else f"{dates[0]}~{dates[-1][5:]}" if dates else ""
+    cover_line = f"출처 · {'·'.join(srcs[:3])}{'' if len(srcs) <= 3 else ' 외'}({date_range})"
+    return {
+        "date": today.strftime("%Y-%m-%d"),
+        "date_label": f"{today.year}.{today.month:02d}.{today.day:02d} ({WEEKDAYS[today.weekday()]})",
+        "cover": {"title1": t1, "title2": t2, "sub": sub, "headlines": heads, "source_line": cover_line},
+        "cards": cards,
+    }
+
+
+def _shorten(s, n):
+    s = re.sub(r"\s+", " ", s or "").strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+# -------------------------------------------------------------------------
+# 4. HTML 틀 (보내주신 시안 디자인 고정)
+# -------------------------------------------------------------------------
+def _hl(text, cls="hl"):
+    """[[강조]] → 파란 글자. 나머지는 HTML 이스케이프."""
+    out, pos = [], 0
+    for m in re.finditer(r"\[\[(.+?)\]\]", text or ""):
+        out.append(html.escape(text[pos:m.start()]))
+        out.append(f'<span class="{cls}">{html.escape(m.group(1))}</span>')
+        pos = m.end()
+    out.append(html.escape((text or "")[pos:]))
+    return "".join(out)
+
+
+def _plain(text):
+    return html.escape(re.sub(r"\[\[(.+?)\]\]", r"\1", text or ""))
+
+
+CSS = """
+@font-face{font-family:'PretendardCard';font-weight:400;src:local('Pretendard Regular'),local('Pretendard-Regular'),url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/public/static/Pretendard-Regular.otf')}
+@font-face{font-family:'PretendardCard';font-weight:500;src:local('Pretendard Medium'),local('Pretendard-Medium'),url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/public/static/Pretendard-Medium.otf')}
+@font-face{font-family:'PretendardCard';font-weight:600;src:local('Pretendard SemiBold'),local('Pretendard-SemiBold'),url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/public/static/Pretendard-SemiBold.otf')}
+@font-face{font-family:'PretendardCard';font-weight:700;src:local('Pretendard Bold'),local('Pretendard-Bold'),url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/public/static/Pretendard-Bold.otf')}
+@font-face{font-family:'PretendardCard';font-weight:800;src:local('Pretendard ExtraBold'),local('Pretendard-ExtraBold'),url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/public/static/Pretendard-ExtraBold.otf')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1350px;background:#fff}
+body{font-family:'PretendardCard','Pretendard',sans-serif;color:#111827;letter-spacing:-0.02em;-webkit-font-smoothing:antialiased;word-break:keep-all}
+.card{position:relative;width:1080px;height:1350px;overflow:hidden;background:#fff}
+.top{background:#eef2ff;padding:46px 72px 30px}
+.brand-row{display:flex;justify-content:space-between;align-items:baseline}
+.brand{font-size:40px;font-weight:800;color:#0b3fd8;letter-spacing:-0.04em}
+.meta{font-size:21px;font-weight:600;color:#4b5563}
+.pill{display:inline-block;margin-top:30px;background:#0b3fd8;color:#fff;font-size:23px;font-weight:700;padding:11px 22px;border-radius:9px}
+.chan{display:inline-block;margin-left:10px;background:#fff;color:#0b3fd8;border:2px solid #0b3fd8;font-size:20px;font-weight:700;padding:8px 16px;border-radius:9px}
+.t1,.t2{font-size:64px;font-weight:800;line-height:1.2;letter-spacing:-0.045em;white-space:nowrap}
+.t1{margin-top:22px;color:#111827}
+.t2{color:#0b3fd8}
+.sub{margin-top:18px;font-size:25px;font-weight:500;color:#1f2937}
+.hl{color:#0b3fd8}
+.body{padding:28px 72px 0}
+.sec{display:flex;align-items:center;font-size:26px;font-weight:700;color:#0b3fd8;padding-bottom:16px;border-bottom:2px solid #e5e7eb}
+.sec:before{content:'';width:7px;height:27px;background:#0b3fd8;margin-right:14px}
+.stats{display:flex;padding:20px 0 4px}
+.stat{flex:1 1 0;min-width:0;padding-right:20px}
+.stat+.stat{border-left:2px solid #e5e7eb;padding-left:28px}
+.sv{font-size:58px;font-weight:800;letter-spacing:-0.04em;line-height:1.1;white-space:nowrap;overflow:hidden}
+.stat:first-child .sv{color:#0b3fd8}
+.sl{margin-top:12px;font-size:22px;font-weight:700}
+.sn{margin-top:8px;font-size:19px;font-weight:500;color:#4b5563;line-height:1.4}
+.points{margin-top:24px}
+.pt{display:flex;align-items:center;padding:17px 0;border-bottom:2px solid #e5e7eb}
+.pn{width:86px;font-size:36px;font-weight:800;color:#0b3fd8}
+.ph{font-size:25px;font-weight:700;white-space:nowrap;overflow:hidden}
+.pb{margin-top:8px;font-size:21px;font-weight:500;color:#4b5563;white-space:nowrap;overflow:hidden}
+.ins{position:absolute;left:72px;right:72px;bottom:110px;background:#0d1b4c;border-radius:22px;padding:26px 36px 30px;color:#fff}
+.ins .lab{display:inline-block;background:#0b3fd8;font-size:20px;font-weight:700;padding:7px 16px;border-radius:7px}
+.ins p{margin-top:14px;font-size:26px;font-weight:700;line-height:1.55}
+.ins .hl{color:#7fb2ff}
+.foot{position:absolute;left:72px;bottom:42px;font-size:15px;color:#9ca3af;line-height:1.75}
+.hlines{margin-top:6px}
+.hrow{display:flex;align-items:center;padding:15px 0;border-bottom:2px solid #e5e7eb}
+.htag{width:94px;text-align:center;background:#eef2ff;color:#0b3fd8;font-size:20px;font-weight:700;padding:9px 0;border-radius:8px;margin-right:26px;flex:none}
+.htxt{font-size:25px;font-weight:700;white-space:nowrap;overflow:hidden}
+"""
+
+FIT_JS = """
+() => {
+  // 1) 한 줄짜리 글이 폭을 넘으면 글자를 줄인다 (줄바꿈 없이 한 줄 유지)
+  const fitW = (sel, min) => document.querySelectorAll(sel).forEach(el => {
+    let fs = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && fs > min) { fs -= 1; el.style.fontSize = fs + 'px'; }
+  });
+  document.querySelectorAll('.t1,.t2,.htxt').forEach(el => { el.style.display = 'block'; el.style.overflow = 'hidden'; });
+  fitW('.t1', 40); fitW('.t2', 40); fitW('.htxt', 18); fitW('.sv', 30); fitW('.ph', 19); fitW('.pb', 16);
+  // 숫자 칸은 셋 다 같은 크기로 (가장 작은 값에 맞춤)
+  const svs = [...document.querySelectorAll('.sv')];
+  if (svs.length) { const m = Math.min(...svs.map(e => parseFloat(e.style.fontSize || getComputedStyle(e).fontSize))); svs.forEach(e => e.style.fontSize = m + 'px'); }
+  // 2) 핵심 내용이 시사점 상자와 겹치면 줄 간격 → 글자 크기 순으로 줄인다
+  const pts = [...document.querySelectorAll('.pt')], ins = document.querySelector('.ins');
+  const over = () => (pts.length && ins) ? pts[pts.length - 1].getBoundingClientRect().bottom + 18 - ins.getBoundingClientRect().top : 0;
+  let pad = 17, guard = 0;
+  while (over() > 0 && guard++ < 40) {
+    if (pad > 8) { pad -= 1; pts.forEach(e => { e.style.paddingTop = pad + 'px'; e.style.paddingBottom = pad + 'px'; }); }
+    else { document.querySelectorAll('.ph,.pb,.sn,.sl').forEach(e => e.style.fontSize = (parseFloat(getComputedStyle(e).fontSize) - 1) + 'px'); }
+  }
+  const hl = [...document.querySelectorAll('.hrow')], foot = document.querySelector('.foot');
+  let hpad = 15; guard = 0;
+  while (hl.length && foot && hl[hl.length - 1].getBoundingClientRect().bottom + 20 > foot.getBoundingClientRect().top && hpad > 6 && guard++ < 20) {
+    hpad -= 1; hl.forEach(e => { e.style.paddingTop = hpad + 'px'; e.style.paddingBottom = hpad + 'px'; });
+  }
+  return { font: document.fonts.check('800 40px PretendardCard'), overlap: over() > 0 };
+}
+"""
+
+
+def _page(inner):
+    return f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>{CSS}</style></head><body>{inner}</body></html>'
+
+
+def _top(brand, meta, pill, t1, t2, sub, channel="공통"):
+    chan = f'<span class="chan">{html.escape(channel)}</span>' if channel in ("전속", "GA") else ""
+    return (f'<div class="top"><div class="brand-row"><div class="brand">{html.escape(brand)}</div>'
+            f'<div class="meta">{html.escape(meta)}</div></div>'
+            f'<div><span class="pill">{_plain(pill)}</span>{chan}</div>'
+            f'<div class="t1">{_hl(t1)}</div><div class="t2">{_plain(t2)}</div>'
+            f'<div class="sub">{_hl(sub)}</div></div>')
+
+
+def render_cover_html(spec, brand=CARD_BRAND):
+    c = spec["cover"]
+    rows = "".join(f'<div class="hrow"><div class="htag">{_plain(h["tag"])}</div><div class="htxt">{_hl(h["text"])}</div></div>'
+                   for h in c["headlines"])
+    inner = (f'<div class="card">{_top(brand, spec["date_label"] + " · 보험 뉴스 브리핑", "오늘의 보험 뉴스", c["title1"], c["title2"], c["sub"])}'
+             f'<div class="body"><div class="sec">오늘의 헤드라인</div><div class="hlines">{rows}</div></div>'
+             f'<div class="foot">{html.escape(c["source_line"])}<br>{html.escape(CARD_FOOTNOTE)}</div></div>')
+    return _page(inner)
+
+
+def render_news_card_html(card, idx, total, brand=CARD_BRAND):
+    stats = card.get("stats", [])
+    stats_html = ""
+    if stats:
+        cols = "".join(f'<div class="stat"><div class="sv">{_plain(s.get("value"))}</div>'
+                       f'<div class="sl">{_plain(s.get("label"))}</div><div class="sn">{_plain(s.get("note"))}</div></div>'
+                       for s in stats)
+        stats_html = f'<div class="sec">숫자로 보기</div><div class="stats">{cols}</div>'
+    pts = "".join(f'<div class="pt"><div class="pn">{i:02d}</div><div style="min-width:0;flex:1"><div class="ph">{_plain(p.get("head"))}</div>'
+                  f'<div class="pb">{_plain(p.get("body"))}</div></div></div>'
+                  for i, p in enumerate(card.get("points", []), 1))
+    ins = "<br>".join(_hl(line) for line in card.get("insight", [])[:2])
+    sec_gap = ' style="margin-top:26px"' if stats else ""
+    inner = (f'<div class="card">{_top(brand, f"카드뉴스 {idx} / {total}", card.get("tag", ""), card.get("title1", ""), card.get("title2", ""), card.get("sub", ""), card.get("channel", "공통"))}'
+             f'<div class="body">{stats_html}<div class="sec"{sec_gap}>핵심 내용</div><div class="points" style="margin-top:0">{pts}</div></div>'
+             f'<div class="ins"><span class="lab">시사점</span><p>{ins}</p></div>'
+             f'<div class="foot">{html.escape(card.get("source_line", ""))}<br>{html.escape(CARD_FOOTNOTE)}</div></div>')
+    return _page(inner)
+
+
+def render_html_pages(spec, brand=CARD_BRAND):
+    pages = [("00_cover", render_cover_html(spec, brand))]
+    n = len(spec["cards"])
+    for i, c in enumerate(spec["cards"], 1):
+        pages.append((f"{i:02d}_news", render_news_card_html(c, i, n, brand)))
+    return pages
+
+
+# -------------------------------------------------------------------------
+# 5. PNG 찍기 (헤드리스 크롬)
+# -------------------------------------------------------------------------
+def screenshot_pages(pages, out_dir, chrome_path=None):
+    """pages: [(이름, html)] → out_dir/이름.png. 실패하면 [] (브리핑 전체를 막지 않음)."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("[카드뉴스] playwright 미설치 → PNG 생략 (HTML만 저장)")
+        return []
+    os.makedirs(out_dir, exist_ok=True)
+    chrome_path = chrome_path or os.environ.get("CARD_CHROME_PATH")
+    args = ["--no-sandbox", "--font-render-hinting=none"]
+    paths = []
+    with sync_playwright() as p:
+        browser = None
+        tries = ([{"executable_path": chrome_path}] if chrome_path else []) + [{"channel": "chrome"}, {}]
+        for kw in tries:
+            try:
+                browser = p.chromium.launch(args=args, **kw)
+                break
+            except Exception as e:
+                print(f"[카드뉴스] 브라우저 실행 실패({kw or 'chromium'}): {type(e).__name__}")
+        if not browser:
+            return []
+        try:
+            page = browser.new_page(viewport={"width": CARD_W, "height": CARD_H}, device_scale_factor=CARD_SCALE)
+            for name, doc in pages:
+                page.set_content(doc, wait_until="networkidle")
+                page.evaluate("document.fonts.ready.then(() => true)")
+                res = page.evaluate(FIT_JS) or {}
+                if not res.get("font"):
+                    print("[카드뉴스] 경고: Pretendard 글꼴을 못 불러와 기본 글꼴로 찍힘")
+                if res.get("overlap"):
+                    print(f"[카드뉴스] 경고: {name} 글이 길어 시사점 상자와 겹침")
+                path = os.path.join(out_dir, f"{name}.png")
+                page.screenshot(path=path, clip={"x": 0, "y": 0, "width": CARD_W, "height": CARD_H})
+                paths.append(path)
+        finally:
+            browser.close()
+    return paths
+
+
+# -------------------------------------------------------------------------
+# 6. 전달 (메일 — 공개 저장소·사이트에는 올리지 않음)
+# -------------------------------------------------------------------------
+def send_cards_mail(png_paths, spec, dry_run=False):
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    to = os.environ.get("MAIL_TO", "").strip() or user
+    if not png_paths:
+        return False
+    if not (user and pw):
+        print("[카드뉴스] MAIL_USERNAME/MAIL_APP_PASSWORD 미설정 — 카드 메일 발송 생략")
+        return False
+    if dry_run:
+        print("[DRY-RUN] 카드 메일 발송 생략")
+        return False
+    import smtplib
+    from email.header import Header
+    from email.mime.image import MIMEImage
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    msg = MIMEMultipart()
+    msg["Subject"] = Header(f"[모닝브리핑] {spec['date_label']} 보험 뉴스 카드 {len(png_paths)}장", "utf-8")
+    msg["From"], msg["To"] = user, to
+    lines = ["오늘의 보험 뉴스 카드입니다. 원문 링크:"]
+    lines += [f"· {_plain(c.get('title1'))} {_plain(c.get('title2'))}\n  {c.get('link', '')}" for c in spec["cards"]]
+    lines += ["", "카드의 숫자는 모두 원문 기사에 있는 숫자만 남겼습니다. 공유 전 한 번 확인해 주세요.",
+              "이 이미지는 공개 사이트에 올라가지 않고 이 메일로만 보내집니다."]
+    msg.attach(MIMEText("\n".join(lines), "plain", "utf-8"))
+    for pth in png_paths:
+        with open(pth, "rb") as f:
+            img = MIMEImage(f.read(), _subtype="png")
+        img.add_header("Content-Disposition", "attachment", filename=f"card_{spec['date']}_{os.path.basename(pth)}")
+        msg.attach(img)
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
+            smtp.login(user, pw)
+            smtp.sendmail(user, [to], msg.as_string())
+        print(f"[카드뉴스] 카드 메일 발송 성공 ({len(png_paths)}장)")
+        return True
+    except Exception as e:
+        print(f"[카드뉴스] 카드 메일 발송 실패: {type(e).__name__}")
+        return False
+
+
+# -------------------------------------------------------------------------
+# 7. 한 번에 돌리기 (briefing_agent.main 에서 호출)
+# -------------------------------------------------------------------------
+def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dry_run=False, send=True,
+                     extra_items=None, log=print):
+    """llm_call(prompt) -> str|None. None이면 표지(기사 제목)만 만든다."""
+    try:
+        if extra_items is None:
+            extra_items = fetch_extra_sources(now=today)
+        cands = collect_candidates(data, extra_items)
+        if not cands:
+            log("[카드뉴스] 후보 기사 없음 → 생략")
+            return None
+        articles = []
+        for i, it in enumerate(cands, 1):
+            body = fetch_full_article(it.get("link"), resolver=resolver)
+            if len(body) < len(it.get("summary") or ""):
+                body = it.get("summary") or ""
+            dt = it.get("datetime") or today
+            articles.append({"id": i, "title": it.get("title", ""), "source": it.get("source", ""),
+                             "date": dt.strftime("%Y-%m-%d"), "date_dot": dt.strftime("%Y.%m.%d"),
+                             "body": body, "link": it.get("link", ""), "tag": it.get("category_label", "뉴스")[:3]})
+        log(f"[카드뉴스] 후보 {len(articles)}건, 본문 200자 이상 {sum(len(a['body']) >= 200 for a in articles)}건")
+        has_body = [a for a in articles if len(a["body"]) >= 200]
+        if llm_call and not has_body:
+            log("[카드뉴스] 본문을 연 기사가 없어 Gemini 호출 생략 → 표지(기사 제목)만 생성")
+            llm_call = None
+        llm = parse_llm_json(llm_call(build_prompt(articles, today))) if llm_call else None
+        if llm_call and llm is None:
+            log("[카드뉴스] Gemini 응답을 못 읽음 → 표지(기사 제목)만 생성")
+        spec = build_spec(llm, articles, today, log=log)
+        out_dir = out_dir or f"card_news_{today.strftime('%Y%m%d')}"
+        os.makedirs(out_dir, exist_ok=True)
+        pages = render_html_pages(spec)
+        for name, doc in pages:
+            with open(os.path.join(out_dir, f"{name}.html"), "w", encoding="utf-8") as f:
+                f.write(doc)
+        with open(os.path.join(out_dir, "spec.json"), "w", encoding="utf-8") as f:
+            json.dump(spec, f, ensure_ascii=False, indent=2)
+        pngs = screenshot_pages(pages, out_dir)
+        log(f"[카드뉴스] 표지 1장 + 기사 카드 {len(spec['cards'])}장, PNG {len(pngs)}장 → {out_dir}")
+        if send:
+            send_cards_mail(pngs, spec, dry_run=dry_run)
+        return {"spec": spec, "pngs": pngs, "dir": out_dir}
+    except Exception as e:   # 카드뉴스 실패가 브리핑 전체를 막지 않도록
+        log(f"[카드뉴스] 생성 실패: {type(e).__name__}: {e}")
+        return None

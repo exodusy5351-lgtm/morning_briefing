@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -21,7 +21,11 @@ jobs:
           python-version: '3.11'
 
       - name: Install Dependencies
-        run: pip install requests google-genai python-dotenv
+        run: |
+          pip install requests google-genai python-dotenv playwright
+          # 카드뉴스 PNG용 브라우저 (러너에 깔린 Chrome을 먼저 쓰고, 없으면 내려받음 — 실패해도 브리핑은 계속)
+          command -v google-chrome >/dev/null || python -m playwright install chromium || true
+          sudo apt-get install -y -q fonts-noto-cjk >/dev/null 2>&1 || true
 
       - name: Run Daily Briefing Agent
         env:

@@ -1,0 +1,88 @@
+"""카드뉴스(1단계) 테스트 — 네트워크·Gemini·브라우저 호출 없음
+실행: python test_card_news.py
+"""
+import json
+from datetime import datetime
+
+import card_news as cn
+
+fails = []
+
+
+def check(cond, msg):
+    if not cond:
+        fails.append(msg)
+
+
+quiet = lambda *_: None
+TODAY = datetime(2026, 12, 15, 6, 0)
+BODY = ("금융당국은 내년 1월부터 판매수수료를 4년에 나눠 지급하는 분급제를 시행한다. "
+        "30년납 통합건강보험은 4년 누적 지급률이 월초보험료 대비 2,500% 수준으로 추정된다. "
+        "20년납 상속종신은 2,090%, 5년납 단기납종신은 730%로 가장 낮다. "
+        "환수 한도는 체결비용과 해약공제액 중 작은 금액으로 정해지며 2027년 1월 1일 신계약부터 적용된다. ") * 2
+
+# 1. 숫자 검증
+check(cn.number_ok("지급률 2,500%", BODY), "원문에 있는 숫자(2,500%)가 탈락")
+check(not cn.number_ok("지급률 3,100%", BODY), "원문에 없는 숫자(3,100%)가 통과")
+check(cn.number_ok("2027.1 시행", BODY), "2027년 1월 → 2027.1 표기가 탈락")
+check(cn.number_ok("숫자 없는 문장", BODY), "숫자 없는 문장이 탈락")
+
+# 2. 카드 검증: 없는 숫자 칸·줄은 빠지고, 제목에 없는 숫자가 있으면 카드째 제외
+card = {"id": 1, "tag": "GA", "title1": "4년 분급 수수료,", "title2": "[[상품별 지급률]] 윤곽",
+        "sub": "2,500% 수준", "insight": ["받는 시점이 달라집니다."],
+        "stats": [{"value": "2,500%", "label": "통합건강", "note": "30년납"},
+                  {"value": "9,999%", "label": "가짜", "note": ""}],
+        "points": [{"head": "한도", "body": "2027년 1월 1일 신계약부터"},
+                   {"head": "가짜", "body": "4,444억원 절감"},
+                   {"head": "낮은 상품", "body": "단기납종신 730%"}]}
+v = cn.verify_card(card, BODY, log=quiet)
+check(v is not None, "정상 카드가 통째로 제외됨")
+if v:
+    check([s["value"] for s in v["stats"]] == ["2,500%"], f"가짜 숫자 칸이 남음: {v['stats']}")
+    check(len(v["points"]) == 2, f"가짜 숫자 줄이 남음: {v['points']}")
+    check(v["channel"] == "공통", "채널 기본값이 공통이 아님")
+bad = dict(card, title1="지급률 3,300%,")
+check(cn.verify_card(bad, BODY, log=quiet) is None, "제목에 없는 숫자가 있는 카드가 통과")
+
+# 3. build_spec: 본문 없는 기사는 카드로 안 만들고, 헤드라인은 검증, 표지 문구 보정
+arts = [
+    {"id": 1, "title": "4년 분급 지급률 윤곽", "body": BODY, "source": "보험저널", "date_dot": "2026.12.15", "link": "https://example.com/1", "tag": "GA"},
+    {"id": 2, "title": "보장한도 가이드라인 2차 내년 1월", "body": "", "source": "보험저널", "date_dot": "2026.12.14", "link": "https://example.com/2", "tag": "제도"},
+]
+llm = {"cover": {"title1": "4년 분급 수수료,", "title2": "[[지급률]] 윤곽", "sub": "[[주요 뉴스 5가지]]",
+                 "headlines": [{"id": 1, "tag": "GA", "text": "지급률 [[2,500%]]"},
+                               {"id": 2, "tag": "제도", "text": "가이드라인 [[7차]]"},
+                               {"id": 2, "tag": "제도", "text": "가이드라인 [[2차]], 내년 1월"}]},
+       "cards": [card, dict(card, id=2)]}
+spec = cn.build_spec(llm, arts, TODAY, log=quiet)
+check(len(spec["cards"]) == 1, f"본문 없는 기사로 카드가 만들어짐: {len(spec['cards'])}")
+texts = [h["text"] for h in spec["cover"]["headlines"]]
+check(not any("7차" in t for t in texts), f"원문에 없는 헤드라인 숫자가 남음: {texts}")
+check("주요 뉴스 2가지" in spec["cover"]["sub"], f"표지 기사 수 보정 안 됨: {spec['cover']['sub']}")
+check(spec["cards"] and spec["cards"][0]["source_line"] == "출처 · 보험저널(2026.12.15)", "출처 줄 형식 다름")
+
+# 4. Gemini를 못 쓴 날: 표지만, 기사 제목으로
+spec2 = cn.build_spec(None, arts, TODAY, log=quiet)
+check(not spec2["cards"] and len(spec2["cover"]["headlines"]) == 2, "Gemini 없을 때 표지 대체 실패")
+
+# 5. HTML: 하이라이트·각주·브랜드, 숫자 칸 없으면 숫자 섹션 숨김
+pages = cn.render_html_pages(spec)
+check([n for n, _ in pages] == ["00_cover", "01_news"], f"페이지 이름 다름: {[n for n, _ in pages]}")
+html_all = "".join(h for _, h in pages)
+check(cn.CARD_FOOTNOTE in html_all, "내부 공유용 각주 누락")
+check('class="hl"' in html_all and "[[" not in html_all, "[[강조]] 변환 실패")
+no_stats = dict(spec["cards"][0], stats=[])
+check("숫자로 보기" not in cn.render_news_card_html(no_stats, 1, 1), "숫자 칸이 없는데 섹션이 보임")
+
+# 6. LLM 응답 파싱 (코드블록 감싸도 됨)
+check(cn.parse_llm_json("```json\n" + json.dumps(llm) + "\n```")["cover"]["title1"] == "4년 분급 수수료,", "JSON 파싱 실패")
+
+# 7. 공개 사이트 게시는 꺼져 있어야 함
+check(cn.CARD_PUBLISH_SITE is False, "카드 공개 게시가 켜져 있음")
+
+if fails:
+    print("실패:")
+    for m in fails:
+        print(" -", m)
+    raise SystemExit(1)
+print("카드뉴스 테스트 통과")
