@@ -172,6 +172,31 @@ for _t in ["선진입 허용한 신의료기술, 정식 평가에 발목 잡히�
 check(not _ba.evaluate_article_cot("AI 반도체 기술 수출 확대", "", hook=False)["adopted"], "무관한 기술 기사가 채택됨")
 check(_ba.validate_theme_domain("new_medtech", "암 치료비 부담") is False, "신의료기술 분야에 일반 기사가 섞임")
 
+# 카드 0장인 날: 표지 PNG를 만들지 않고 실패 안내 메일(이유·후보 링크)만 보내며, 기사 줄여 한 번 더 요청한다
+_calls = []
+def _fail_llm(prompt):
+    _calls.append(len(prompt))
+    return None
+_fail_llm.last_error = "구글 AI 서버 응답 지연(504)"
+_sent = {}
+_orig_fail, _orig_cards, _orig_shot, _orig_fetch = cn.send_failure_mail, cn.send_cards_mail, cn.screenshot_pages, cn.fetch_full_article
+cn.send_failure_mail = lambda spec, arts, reason, retry_note="", dry_run=False: _sent.update(reason=reason, n=len(arts), note=retry_note,
+                                                                                         text=cn.failure_mail_text(spec, arts, reason, retry_note))
+cn.send_cards_mail = lambda *a, **k: _sent.update(cover=True)
+cn.screenshot_pages = lambda pages, out: _sent.update(png=True) or []
+cn.fetch_full_article = lambda url, resolver=None: BODY * 4
+_topics = ["암 치료비 부담", "뇌졸중 환자 증가", "치매 간병비", "독감 유행 경보", "실손 청구 간소화", "심근경색 사망률", "투석 환자 의료비", "폐렴 입원 증가"]
+_extra = [{"title": f"{_topics[i]} 통계 발표", "summary": BODY, "link": f"https://example.com/{i}", "source": "보험저널",
+           "datetime": TODAY, "category_label": "질병", "source_kind": "press"} for i in range(8)]
+_r = cn.make_daily_cards({}, TODAY, llm_call=_fail_llm, extra_items=_extra, out_dir="/tmp/_cn_fail", log=quiet,
+                         retry_note="다음 실행 때 다시")
+check(_r is not None and _r["pngs"] == [] and not _r["spec"]["cards"], "카드 0장인데 결과가 PNG를 가짐")
+check("cover" not in _sent and "png" not in _sent, "카드 0장인데 표지 메일·PNG를 만듦")
+check(_sent.get("reason") == "구글 AI 서버 응답 지연(504)", f"실패 이유가 메일에 안 들어감: {_sent.get('reason')}")
+check(len(_calls) == 2 and _calls[1] < _calls[0], f"실패 후 기사 줄인 재요청이 없음: {_calls}")
+check("https://example.com/0" in _sent.get("text", "") and "다음 실행 때 다시" in _sent.get("text", ""), "실패 메일에 링크·재시도 안내 없음")
+cn.send_failure_mail, cn.send_cards_mail, cn.screenshot_pages, cn.fetch_full_article = _orig_fail, _orig_cards, _orig_shot, _orig_fetch
+
 if fails:
     print("실패:")
     for m in fails:

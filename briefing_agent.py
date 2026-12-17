@@ -45,16 +45,18 @@ GEMINI_MAX_ATTEMPTS = 3
 GEMINI_BREAKER_LIMIT = 4
 
 
-def gemini_generate(api_key, prompt, temperature=0.2):
+def gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=None, attempts=None, use_breaker=True):
     """Gemini 공용 호출: 동시성 제한 + 요청 타임아웃 + 429/503/타임아웃 재시도 + 서킷 브레이커.
-    최종 실패 시 예외를 그대로 올려 호출부의 폴백 로직이 동작하게 한다."""
-    if _GEMINI_FAIL_STREAK[0] >= GEMINI_BREAKER_LIMIT:
+    최종 실패 시 예외를 그대로 올려 호출부의 폴백 로직이 동작하게 한다.
+    카드뉴스처럼 긴 요청은 timeout_ms·attempts를 늘리고 use_breaker=False로 화법 쪽 연속 실패와 분리한다."""
+    if use_breaker and _GEMINI_FAIL_STREAK[0] >= GEMINI_BREAKER_LIMIT:
         raise RuntimeError("Gemini 연속 실패로 이번 실행에서 호출 중단(서킷 브레이커)")
     from google import genai
     from google.genai import types
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_ms or GEMINI_TIMEOUT_MS))
+    max_attempts = attempts or GEMINI_MAX_ATTEMPTS
     last_err = None
-    for attempt in range(GEMINI_MAX_ATTEMPTS):
+    for attempt in range(max_attempts):
         try:
             with _GEMINI_SEM:
                 response = client.models.generate_content(
@@ -75,14 +77,15 @@ def gemini_generate(api_key, prompt, temperature=0.2):
             msg = f"{type(e).__name__}: {e}"
             retryable = any(k in msg for k in ["429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "504", "DEADLINE_EXCEEDED",
                                                "500", "INTERNAL", "Timeout", "timed out"])
-            if not retryable or attempt == GEMINI_MAX_ATTEMPTS - 1:
+            if not retryable or attempt == max_attempts - 1:
                 break
             # 서버가 알려준 대기 시간(retryDelay)이 있으면 따르고, 없으면 3초 → 6초 지수 백오프 (최대 20초)
             m = re.search(r"retry(?:Delay)?\D{0,6}(\d+(?:\.\d+)?)s", msg, re.I)
             wait = min(float(m.group(1)), 20.0) if m else 3.0 * (2 ** attempt)
-            print(f"      [Gemini 재시도 {attempt + 1}/{GEMINI_MAX_ATTEMPTS - 1}] {msg[:50]} -> {wait:.1f}초 대기")
+            print(f"      [Gemini 재시도 {attempt + 1}/{max_attempts - 1}] {msg[:50]} -> {wait:.1f}초 대기")
             time.sleep(wait)
-    _GEMINI_FAIL_STREAK[0] += 1
+    if use_breaker:
+        _GEMINI_FAIL_STREAK[0] += 1
     raise last_err
 # =========================================================================
 # Gmail API 연동 함수 (지점장 아침열기 메일 연동 모듈)
@@ -3802,31 +3805,86 @@ def post_to_mailbox(data, today_str):
 
 
 SECOND_RUN_QUOTA = 3  # 같은 날 두 번째 실행: 오늘의 한 건(1회) + 여유분만 사용
-CARD_GEMINI_RESERVE = 1  # 카드뉴스용 Gemini 1회 — 첫 실행에서만, 기존 한도에서 떼어 둔다 (하루 총량은 그대로)
+CARD_GEMINI_RESERVE = 2  # 카드뉴스용 Gemini 최대 2회(전체 1회 + 기사 줄여 1회), 기존 한도에서 떼어 둔다 (하루 총량은 그대로)
+
+
+CARD_GEMINI_TIMEOUT_MS = 120000  # 카드 문구는 기사 여러 건을 한 번에 넣어 길다 → 화법(30초)보다 넉넉히
+CARD_GEMINI_MAX_CALLS = 2        # 카드용 요청 최대 횟수(전체 기사 1회 + 실패 시 기사 줄여 1회)
+CARD_STATUS_FILE = os.path.join("data", "card_status.json")  # 날짜·카드 장수만 기록(기사 내용 없음)
+
+
+def _gemini_error_label(e):
+    """메일·로그에 남길 짧은 실패 이유(본문·키 없이 오류 종류만)."""
+    msg = f"{type(e).__name__}: {e}"
+    for key, label in (("DEADLINE_EXCEEDED", "구글 AI 서버 응답 지연(504)"), ("504", "구글 AI 서버 응답 지연(504)"),
+                       ("RESOURCE_EXHAUSTED", "구글 AI 사용 한도 초과(429)"), ("429", "구글 AI 사용 한도 초과(429)"),
+                       ("UNAVAILABLE", "구글 AI 서버 과부하(503)"), ("503", "구글 AI 서버 과부하(503)"),
+                       ("INTERNAL", "구글 AI 서버 오류(500)"), ("timed out", "구글 AI 응답 시간 초과"),
+                       ("Timeout", "구글 AI 응답 시간 초과")):
+        if key in msg:
+            return label
+    return f"구글 AI 호출 실패({type(e).__name__})"
 
 
 def _card_llm(prompt):
-    """카드뉴스 문구용 Gemini 1회 호출 (떼어 둔 예비분만 사용). 못 쓰면 None → 기사 제목만으로 표지 카드."""
+    """카드뉴스 문구용 Gemini 호출. 화법 쪽 서킷 브레이커와 분리하고 더 오래 기다린다.
+    못 쓰면 None을 돌려주고, 이유는 _card_llm.last_error에 남긴다(카드 실패 메일 본문용)."""
     global GEMINI_QUOTA_USED
     if DISABLE_GEMINI_FLAG:
+        _card_llm.last_error = "구글 AI 사용 꺼짐"
         return None
     api_key = get_gemini_api_key()
     if not api_key:
+        _card_llm.last_error = "구글 AI 키 없음"
         return None
+    if _card_llm.calls >= CARD_GEMINI_MAX_CALLS:
+        _card_llm.last_error = _card_llm.last_error or "카드용 구글 AI 요청 횟수 소진"
+        return None
+    _card_llm.calls += 1
     with _QUOTA_LOCK:
         GEMINI_QUOTA_USED += 1
     try:
-        return gemini_generate(api_key, prompt, temperature=0.2).text
+        text = gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=CARD_GEMINI_TIMEOUT_MS,
+                               attempts=2, use_breaker=False).text
+        _card_llm.last_error = ""
+        return text
     except Exception as e:
-        print(f"[카드뉴스] Gemini 호출 실패: {type(e).__name__}")
+        _card_llm.last_error = _gemini_error_label(e)
+        print(f"[카드뉴스] Gemini 호출 실패: {type(e).__name__} → {_card_llm.last_error}")
         return None
+
+
+_card_llm.calls = 0
+_card_llm.last_error = ""
+
+
+def _read_card_status():
+    try:
+        with open(CARD_STATUS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _write_card_status(today, cards):
+    try:
+        os.makedirs(os.path.dirname(CARD_STATUS_FILE), exist_ok=True)
+        with open(CARD_STATUS_FILE, "w", encoding="utf-8") as f:
+            json.dump({"date": today.strftime("%Y-%m-%d"), "cards": int(cards)}, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"[카드뉴스] 상태 기록 실패: {type(e).__name__}")
 
 
 def make_card_news(data, today, first_run_today=True):
-    """뉴스 카드(표지 + 기사 최대 4장) PNG를 만들어 메일로만 보낸다. 공개 사이트·리포에는 올리지 않는다."""
+    """뉴스 카드(표지 + 기사 최대 4장) PNG를 만들어 메일로만 보낸다. 공개 사이트·리포에는 올리지 않는다.
+    첫 실행에서 기사 카드를 못 만들었으면(0장) 같은 날 다음 실행에서 한 번 더 만든다."""
+    status = _read_card_status()
+    made_today = status.get("date") == today.strftime("%Y-%m-%d")
     if not first_run_today:
-        print("[카드뉴스] 오늘 두 번째 실행 — 카드는 첫 실행에서만 만듦")
-        return None
+        if not made_today or status.get("cards", 0) > 0:
+            print("[카드뉴스] 오늘 두 번째 실행 — 카드는 첫 실행에서 만듦(생략)")
+            return None
+        print("[카드뉴스] 첫 실행에서 기사 카드를 못 만들어 이번 실행에서 다시 시도")
     if os.environ.get("CARD_NEWS", "1").strip() == "0":
         print("[카드뉴스] CARD_NEWS=0 — 생략")
         return None
@@ -3835,12 +3893,17 @@ def make_card_news(data, today, first_run_today=True):
     except Exception as e:
         print(f"[카드뉴스] 모듈 로드 실패 — 생략: {type(e).__name__}")
         return None
-    return card_news.make_daily_cards(
+    result = card_news.make_daily_cards(
         data, today,
         llm_call=_card_llm,
         resolver=resolve_google_news_url,
         dry_run=DRY_RUN,
+        retry_note=("오늘 다음 자동 실행 때 한 번 더 만들어 봅니다." if first_run_today
+                    else "오늘 두 번째 시도였습니다. 내일 새벽 실행에서 다시 만듭니다."),
     )
+    if result is not None and not DRY_RUN:
+        _write_card_status(today, len(result.get("spec", {}).get("cards", [])))
+    return result
 
 
 # =========================================================================
