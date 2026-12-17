@@ -25,6 +25,8 @@ from datetime import datetime
 CARD_W, CARD_H = 1080, 1350          # 카드 비율 4:5 (보내주신 시안 2160x2700의 절반, 2배로 찍음)
 CARD_SCALE = 2
 MAX_NEWS_CARDS = 4
+RETRY_ARTICLES = 6       # 첫 요청 실패 시 다시 보낼 기사 수(본문 있는 기사 중 상위)
+RETRY_BODY_CHARS = 900   # 그때 기사당 본문 글자 수
 MAX_HEADLINES = 8
 BODY_CHARS_FOR_PROMPT = 1500
 CARD_BRAND = os.environ.get("CARD_BRAND", "삼성화재")   # 표지·카드 왼쪽 위 글자
@@ -281,11 +283,11 @@ def collect_candidates(data, extra_items=None, limit=12):
 # -------------------------------------------------------------------------
 # 2. Gemini 프롬프트 · 응답 정리
 # -------------------------------------------------------------------------
-def build_prompt(articles, today):
+def build_prompt(articles, today, body_chars=BODY_CHARS_FOR_PROMPT):
     """articles: [{"id", "title", "source", "date", "body"}]"""
     blocks = []
     for a in articles:
-        body = (a.get("body") or "")[:BODY_CHARS_FOR_PROMPT] or "(본문 없음 — 제목만 사용 가능)"
+        body = (a.get("body") or "")[:body_chars] or "(본문 없음 — 제목만 사용 가능)"
         blocks.append(f"[기사 {a['id']}] 출처: {a['source']} | 날짜: {a['date']}\n제목: {a['title']}\n본문:\n{body}")
     wd = WEEKDAYS[today.weekday()]
     return f"""너는 보험 영업 조직(설계사·지점장)에게 매일 아침 보내는 '보험 뉴스 카드뉴스'의 편집자다.
@@ -821,6 +823,47 @@ def notion_rows(spec, png_paths):
     return rows
 
 
+def failure_mail_text(spec, articles, reason, retry_note=""):
+    """기사 카드를 못 만든 날 보내는 안내 메일(본문만, 첨부 없음)."""
+    lines = [f"오늘({spec['date_label']}) 기사 카드를 만들지 못했습니다.",
+             f"이유: {reason}"]
+    if retry_note:
+        lines.append(retry_note)
+    picked = [a for a in articles if len(a.get("body") or "") >= 200][:6] or articles[:6]
+    if picked:
+        lines += ["", "오늘 카드 후보로 고른 기사(원문 링크):"]
+        lines += [f"· {a['title']} ({a['source']})\n  {a.get('link', '')}" for a in picked]
+    lines += ["", "표지 한 장만 보내던 방식은 없앴습니다. 카드가 만들어지면 평소처럼 이미지로 보내 드립니다."]
+    return "\n".join(lines)
+
+
+def send_failure_mail(spec, articles, reason, retry_note="", dry_run=False):
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    to = os.environ.get("MAIL_TO", "").strip() or user
+    if not (user and pw):
+        print("[카드뉴스] MAIL_USERNAME/MAIL_APP_PASSWORD 미설정 — 실패 안내 메일 생략")
+        return False
+    if dry_run:
+        print("[DRY-RUN] 실패 안내 메일 생략")
+        return False
+    import smtplib
+    from email.header import Header
+    from email.mime.text import MIMEText
+    msg = MIMEText(failure_mail_text(spec, articles, reason, retry_note), "plain", "utf-8")
+    msg["Subject"] = Header(f"[모닝브리핑] {spec['date_label']} 카드 생성 실패 — {reason}", "utf-8")
+    msg["From"], msg["To"] = user, to
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
+            smtp.login(user, pw)
+            smtp.sendmail(user, [to], msg.as_string())
+        print("[카드뉴스] 실패 안내 메일 발송 성공")
+        return True
+    except Exception as e:
+        print(f"[카드뉴스] 실패 안내 메일 발송 실패: {type(e).__name__}")
+        return False
+
+
 def send_cards_notion(png_paths, spec, dry_run=False):
     import requests
     token = os.environ.get("NOTION_CARD_TOKEN", "").strip()
@@ -857,7 +900,7 @@ def send_cards_notion(png_paths, spec, dry_run=False):
 
 
 def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dry_run=False, send=True,
-                     extra_items=None, log=print):
+                     extra_items=None, log=print, retry_note=""):
     """llm_call(prompt) -> str|None. None이면 표지(기사 제목)만 만든다."""
     try:
         if extra_items is None:
@@ -883,13 +926,31 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
                 f"본문 {len(a['body']):>4}자 · {a['source']} · {_shorten(a['title'], 36)}")
         log(f"[카드뉴스] 후보 {len(articles)}건, 본문 200자 이상 {sum(len(a['body']) >= 200 for a in articles)}건")
         has_body = [a for a in articles if len(a["body"]) >= 200]
-        if llm_call and not has_body:
-            log("[카드뉴스] 본문을 연 기사가 없어 Gemini 호출 생략 → 표지(기사 제목)만 생성")
-            llm_call = None
-        llm = parse_llm_json(llm_call(build_prompt(articles, today))) if llm_call else None
-        if llm_call and llm is None:
-            log("[카드뉴스] Gemini 응답을 못 읽음 → 표지(기사 제목)만 생성")
+        reason = ""
+        llm = None
+        if not llm_call:
+            reason = "구글 AI 연결 없음"
+        elif not has_body:
+            reason = "기사 원문을 열지 못함(본문 200자 이상 기사 0건)"
+            log("[카드뉴스] 본문을 연 기사가 없어 Gemini 호출 생략")
+        else:
+            llm = parse_llm_json(llm_call(build_prompt(articles, today)))
+            if llm is None:
+                # 긴 요청이 서버에서 시간 초과(504)되는 날이 있어, 본문 있는 기사만 줄여서 한 번 더
+                small = has_body[:RETRY_ARTICLES]
+                log(f"[카드뉴스] Gemini 응답을 못 읽음 → 기사 {len(small)}건·본문 {RETRY_BODY_CHARS}자로 줄여 다시 요청")
+                llm = parse_llm_json(llm_call(build_prompt(small, today, body_chars=RETRY_BODY_CHARS)))
+            if llm is None:
+                reason = getattr(llm_call, "last_error", "") or "구글 AI 응답을 읽지 못함"
+                log(f"[카드뉴스] Gemini 응답 최종 실패: {reason}")
         spec = build_spec(llm, articles, today, log=log)
+        if not spec["cards"]:
+            # 기사 카드가 0장이면 표지만 보내지 않고, 실패 이유와 후보 기사 링크를 메일 본문으로 보낸다
+            reason = reason or "카드 문구가 원문 숫자 확인을 통과하지 못함"
+            log(f"[카드뉴스] 기사 카드 0장 → 표지 생략, 실패 안내 메일: {reason}")
+            if send:
+                send_failure_mail(spec, articles, reason, retry_note=retry_note, dry_run=dry_run)
+            return {"spec": spec, "pngs": [], "dir": None, "reason": reason}
         out_dir = out_dir or f"card_news_{today.strftime('%Y%m%d')}"
         os.makedirs(out_dir, exist_ok=True)
         pages = render_html_pages(spec)
