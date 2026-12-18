@@ -40,7 +40,7 @@ jobs:
           # 카드뉴스 노션 보관함 (없으면 생략): 노션 통합 토큰 / 카드 보관함 데이터베이스 ID
           NOTION_CARD_TOKEN: ${{ secrets.NOTION_CARD_TOKEN }}
           NOTION_CARD_DB: ${{ secrets.NOTION_CARD_DB }}
-          # 앱 카드 보관함(비공개 Cloudflare R2, 없으면 생략): 계정 ID / API 토큰(R2 편집 권한)
+          # 앱 카드 보관함(비공개 Cloudflare Workers KV, 없으면 생략): 계정 ID / API 토큰(Workers 편집 템플릿)
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: python briefing_agent.py --ci

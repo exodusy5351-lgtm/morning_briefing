@@ -2,12 +2,23 @@ name: Deploy card worker
 
 # 앱 카드 보관함(비공개)을 만들거나 고칠 때 승현님이 직접 한 번 누르는 작업.
 # 필요한 Secrets: CF_ACCOUNT_ID, CF_API_TOKEN, CARD_OWNER_CODE, CARD_RC_CODE(비우면 RC 접속 꺼짐)
+#   (오늘 카드 올리기에는 카드 메일과 같은 GEMINI_API_KEY도 씀)
 # 접속 코드를 바꾸려면 Secrets 값을 바꾸고 이 작업을 다시 실행하면 된다(예전 코드는 즉시 막힘).
+# 저장소는 Workers KV(카드 등록 없이 무료). KV·주소는 이 작업이 알아서 찾거나 만든다.
 on:
   workflow_dispatch:
+    inputs:
+      today_cards:
+        description: "오늘 카드도 앱 보관함에 올리기 (메일은 다시 안 보냄)"
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write   # 카드 보관함 주소(card_api.json)를 사이트에 적어 두기 위해
+
+env:
+  CF_API: https://api.cloudflare.com/client/v4
+  KV_TITLE: achim-cards
 
 jobs:
   deploy:
@@ -33,9 +44,33 @@ jobs:
           if [ ${#OWNER_CODE} -lt 6 ]; then echo "::error::CARD_OWNER_CODE는 6자 이상으로 넣어 주세요"; exit 1; fi
           if [ -n "$RC_CODE" ] && [ ${#RC_CODE} -lt 6 ]; then echo "::error::CARD_RC_CODE는 6자 이상으로 넣어 주세요"; exit 1; fi
 
-      - name: Create private bucket (first time only)
-        working-directory: worker
-        run: npx --yes wrangler@3 r2 bucket create achim-cards || echo "이미 있음 — 그대로 사용"
+      - name: Find or create private KV
+        run: |
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          list=$(curl -s -H "$auth" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces?per_page=100")
+          if [ "$(echo "$list" | jq -r '.success')" != "true" ]; then
+            echo "::error::Cloudflare에 접속하지 못했어요. 토큰(Workers 편집 템플릿)과 계정 ID를 확인해 주세요: $(echo "$list" | jq -c '.errors')"; exit 1
+          fi
+          id=$(echo "$list" | jq -r --arg t "$KV_TITLE" '.result[] | select(.title==$t) | .id' | head -1)
+          if [ -z "$id" ]; then
+            made=$(curl -s -X POST -H "$auth" -H "Content-Type: application/json" \
+              --data "{\"title\":\"$KV_TITLE\"}" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces")
+            id=$(echo "$made" | jq -r '.result.id // empty')
+            [ -n "$id" ] || { echo "::error::KV를 만들지 못했어요: $(echo "$made" | jq -c '.errors')"; exit 1; }
+            echo "새 KV 만듦"
+          else
+            echo "기존 KV 사용"
+          fi
+          sed -i "s/__KV_ID__/$id/" worker/wrangler.toml
+
+      - name: Find workers.dev address
+        run: |
+          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          if [ -z "$sub" ]; then
+            echo "::error::Cloudflare에서 'Workers & Pages' 화면을 한 번 열어 workers.dev 주소를 만든 뒤 다시 실행해 주세요"; exit 1
+          fi
+          echo "CARD_URL=https://achim-cards.$sub.workers.dev" >> "$GITHUB_ENV"
 
       - name: Deploy worker
         working-directory: worker
@@ -50,5 +85,41 @@ jobs:
 
       - name: Smoke test
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Card-Code: $OWNER_CODE" https://achim-cards.exodusy5351.workers.dev/api/check || true)
+          sleep 10
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Card-Code: $OWNER_CODE" "$CARD_URL/api/check" || true)
           echo "### 카드 보관함 확인: HTTP $code (200이면 정상)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save address for the app
+        run: |
+          git checkout -- worker/wrangler.toml   # KV id는 리포에 남기지 않음
+          printf '{"url": "%s"}\n' "$CARD_URL" > card_api.json
+          git add card_api.json
+          if git diff --staged --quiet; then echo "주소 그대로"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: 앱 카드 보관함 주소"
+          git pull --rebase -q && git push
+
+  today_cards:
+    needs: deploy
+    if: ${{ inputs.today_cards }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Dependencies
+        run: |
+          pip install requests google-genai python-dotenv playwright
+          command -v google-chrome >/dev/null || python -m playwright install chromium || true
+          sudo apt-get install -y -q fonts-noto-cjk >/dev/null 2>&1 || true
+      - name: Make today's cards for the app only
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CARD_APP_ONLY: "1"
+          TZ: Asia/Seoul
+        run: python card_news.py

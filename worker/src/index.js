@@ -1,6 +1,7 @@
 // 아침열기 카드 보관함 Worker
 //
 // GET /api/check          접속 코드 확인 → {role: "owner" | "rc"}
+// 카드는 비공개 Workers KV(CARDS)에 둔다(카드 등록 없이 쓰는 무료 저장소).
 // GET /api/index          날짜별 카드 목록(cards/index.json)
 // GET /api/day/YYYY-MM-DD 그날 카드 정보(cards/날짜/day.json): 카드별 제목·분야·원문 링크
 // GET /api/img/YYYY-MM-DD/파일.png  카드 이미지
@@ -66,26 +67,26 @@ export default {
     if (path === "/api/check") return json({ role }, 200, cors);
 
     if (path === "/api/index") {
-      const obj = await env.CARDS.get("cards/index.json");
+      const obj = await env.CARDS.get("cards/index.json", "arrayBuffer");
       if (!obj) return json({ days: [] }, 200, cors);
-      return new Response(obj.body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
+      return new Response(obj, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
     }
 
     let m = path.match(/^\/api\/day\/([^/]+)$/);
     if (m) {
       if (!DATE_RE.test(m[1])) return json({ error: "date" }, 400, cors);
-      const obj = await env.CARDS.get(`cards/${m[1]}/day.json`);
+      const obj = await env.CARDS.get(`cards/${m[1]}/day.json`, "arrayBuffer");
       if (!obj) return json({ error: "none" }, 404, cors);
-      return new Response(obj.body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
+      return new Response(obj, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
     }
 
     m = path.match(/^\/api\/img\/([^/]+)\/([^/]+)$/);
     if (m) {
       if (!DATE_RE.test(m[1]) || !FILE_RE.test(m[2])) return json({ error: "file" }, 400, cors);
-      const obj = await env.CARDS.get(`cards/${m[1]}/${m[2]}`);
+      const obj = await env.CARDS.get(`cards/${m[1]}/${m[2]}`, "arrayBuffer");
       if (!obj) return json({ error: "none" }, 404, cors);
       // 기기 안에서만 하루 보관(공용 캐시 금지)
-      return new Response(obj.body, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", ...cors } });
+      return new Response(obj, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", ...cors } });
     }
 
     return json({ error: "path" }, 404, cors);

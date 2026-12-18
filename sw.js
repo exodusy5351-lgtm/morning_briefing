@@ -1,5 +1,5 @@
 // 아침열기 앱 서비스워커: 기사 화면은 항상 새것 먼저(매일 새벽 갱신), 안 되면 마지막으로 본 화면.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = 'achim-' + VERSION;
 const CORE = ['./', './index.html', './app.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
@@ -29,6 +29,9 @@ self.addEventListener('fetch', (e) => {
     }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./'))));
     return;
   }
+
+  // 카드 보관함 주소는 늘 새로 받음
+  if (sameOrigin && url.pathname.endsWith('/card_api.json')) return;
 
   // 앱 파일(같은 주소)·글꼴: 저장본을 먼저 쓰고 뒤에서 새로 받아 둠
   const isFont = url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/pretendard');
