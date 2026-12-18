@@ -1,7 +1,9 @@
 # 아침열기 카드 보관함 Worker
-# - 카드 이미지는 비공개 R2 버킷(achim-cards)에만 둔다. 공개 리포·공개 사이트에는 올리지 않는다.
+# - 카드 이미지는 비공개 Workers KV(achim-cards)에만 둔다. 공개 리포·공개 사이트에는 올리지 않는다.
+#   (KV는 카드 등록 없이 무료: 저장 1GB·쓰기 하루 1,000번. 카드 1년치 약 0.5GB, 하루 쓰기 약 7번)
 # - 접속 코드는 Worker 비밀값(OWNER_CODE, RC_CODE)으로만 넣는다. 이 파일에 적지 않는다.
 # - 배포는 GitHub Actions의 'Deploy card worker' 워크플로(수동 실행)로 한다.
+#   KV id는 배포 때 워크플로가 찾아(없으면 만들어) 아래 자리에 넣는다.
 name = "achim-cards"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
@@ -11,6 +13,6 @@ workers_dev = true
 # 카드 화면을 열 수 있는 사이트 주소(쉼표로 여러 개)
 ALLOWED_ORIGINS = "https://exodusy5351-lgtm.github.io"
 
-[[r2_buckets]]
+[[kv_namespaces]]
 binding = "CARDS"
-bucket_name = "achim-cards"
+id = "__KV_ID__"

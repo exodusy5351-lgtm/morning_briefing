@@ -16,6 +16,7 @@ benefits(담보·금액) 칸을 두었다. 금액은 아침열기 원문에 있�
 import html
 import json
 import os
+import sys
 import re
 import ssl
 import urllib.request
@@ -900,12 +901,13 @@ def send_cards_notion(png_paths, spec, dry_run=False):
 
 
 # -------------------------------------------------------------------------
-# 7. 앱 카드 보관함(비공개 Cloudflare R2) 올리기
+# 7. 앱 카드 보관함(비공개 Cloudflare Workers KV) 올리기
 #    공개 리포·공개 사이트에는 카드 이미지를 두지 않는다. 앱은 접속 코드로 Worker를 거쳐서만 본다.
 #    CF_ACCOUNT_ID / CF_API_TOKEN 이 없으면 조용히 건너뛴다(메일은 그대로).
 # -------------------------------------------------------------------------
 CF_API = "https://api.cloudflare.com/client/v4"
-CARD_BUCKET = os.environ.get("CARD_BUCKET", "achim-cards")
+CARD_KV_TITLE = os.environ.get("CARD_KV_TITLE", "achim-cards")   # 비공개 Workers KV 이름
+CARD_TTL_SECONDS = 400 * 86400   # 카드 이미지·그날 정보는 400일 뒤 자동 삭제(무료 1GB 안에 머물게)
 INDEX_KEEP_DAYS = 400
 
 
@@ -953,7 +955,26 @@ def merge_index(index, day):
     return {"days": days[:INDEX_KEEP_DAYS]}
 
 
-def upload_cards_r2(png_paths, spec, dry_run=False, log=print):
+def _kv_namespace_id(requests, acct, auth):
+    """이름이 CARD_KV_TITLE인 KV id를 찾는다(배포 워크플로가 만들어 둠)."""
+    page = 1
+    while page <= 10:
+        r = requests.get(f"{CF_API}/accounts/{acct}/storage/kv/namespaces",
+                         params={"per_page": 100, "page": page}, headers=auth, timeout=30)
+        if r.status_code != 200:
+            raise RuntimeError(f"KV 목록 HTTP {r.status_code}")
+        items = r.json().get("result") or []
+        for ns in items:
+            if ns.get("title") == CARD_KV_TITLE:
+                return ns.get("id")
+        if len(items) < 100:
+            break
+        page += 1
+    return None
+
+
+def upload_cards_kv(png_paths, spec, dry_run=False, log=print):
+    """카드 PNG·그날 정보·날짜 목록을 비공개 Workers KV에 올린다(앱 카드 탭용)."""
     acct, token = os.environ.get("CF_ACCOUNT_ID", ""), os.environ.get("CF_API_TOKEN", "")
     if not (acct and token):
         log("[카드뉴스] 앱 보관함 설정 없음(CF_ACCOUNT_ID/CF_API_TOKEN) → 앱 업로드 생략")
@@ -965,33 +986,41 @@ def upload_cards_r2(png_paths, spec, dry_run=False, log=print):
         log(f"[카드뉴스] (시험) 앱 보관함에 {len(png_paths)}장 올릴 예정: {day['date']}")
         return True
     import requests
-    base = f"{CF_API}/accounts/{acct}/r2/buckets/{CARD_BUCKET}/objects"
     auth = {"Authorization": f"Bearer {token}"}
-
-    def put(key, data, ctype):
-        r = requests.put(f"{base}/{urllib.parse.quote(key, safe='/')}", headers={**auth, "Content-Type": ctype},
-                         data=data, timeout=60)
-        if r.status_code >= 300:
-            raise RuntimeError(f"{key} 업로드 실패 HTTP {r.status_code}")
-
     try:
+        ns = _kv_namespace_id(requests, acct, auth)
+        if not ns:
+            log("[카드뉴스] 앱 보관함(KV)이 아직 없음 → 'Deploy card worker'를 먼저 실행해 주세요. 업로드 생략")
+            return False
+        base = f"{CF_API}/accounts/{acct}/storage/kv/namespaces/{ns}/values"
+
+        def put(key, data, ttl=None):
+            params = {"expiration_ttl": ttl} if ttl else None
+            r = requests.put(f"{base}/{urllib.parse.quote(key, safe='')}", headers={**auth, "Content-Type": "application/octet-stream"},
+                             params=params, data=data, timeout=60)
+            if r.status_code >= 300:
+                raise RuntimeError(f"{key} 업로드 실패 HTTP {r.status_code}")
+
         for p in png_paths:
             with open(p, "rb") as f:
-                put(f"cards/{day['date']}/{os.path.basename(p)}", f.read(), "image/png")
-        put(f"cards/{day['date']}/day.json", json.dumps(day, ensure_ascii=False).encode("utf-8"), "application/json")
+                put(f"cards/{day['date']}/{os.path.basename(p)}", f.read(), CARD_TTL_SECONDS)
+        put(f"cards/{day['date']}/day.json", json.dumps(day, ensure_ascii=False).encode("utf-8"), CARD_TTL_SECONDS)
         index = {}
-        r = requests.get(f"{base}/cards/index.json", headers=auth, timeout=30)
+        r = requests.get(f"{base}/{urllib.parse.quote('cards/index.json', safe='')}", headers=auth, timeout=30)
         if r.status_code == 200:
             try:
-                index = r.json()
+                index = json.loads(r.content.decode("utf-8"))
             except ValueError:
                 index = {}
-        put("cards/index.json", json.dumps(merge_index(index, day), ensure_ascii=False).encode("utf-8"), "application/json")
+        put("cards/index.json", json.dumps(merge_index(index, day), ensure_ascii=False).encode("utf-8"))
         log(f"[카드뉴스] 앱 보관함 업로드 완료: {day['date']} {len(png_paths)}장")
         return True
     except Exception as e:   # 앱 업로드 실패가 메일·브리핑을 막지 않도록
         log(f"[카드뉴스] 앱 보관함 업로드 실패: {type(e).__name__}: {e}")
         return False
+
+
+upload_cards_r2 = upload_cards_kv   # 예전 이름
 
 
 def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dry_run=False, send=True,
@@ -1059,7 +1088,7 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
         if send:
             send_cards_mail(pngs, spec, dry_run=dry_run)
             send_cards_notion(pngs, spec, dry_run=dry_run)
-            upload_cards_r2(pngs, spec, dry_run=dry_run, log=log)
+            upload_cards_kv(pngs, spec, dry_run=dry_run, log=log)
         return {"spec": spec, "pngs": pngs, "dir": out_dir}
     except Exception as e:   # 카드뉴스 실패가 브리핑 전체를 막지 않도록
         log(f"[카드뉴스] 생성 실패: {type(e).__name__}: {e}")
@@ -1082,5 +1111,11 @@ if __name__ == "__main__":
               + ", ".join(f"{k} {len(v)}" for k, v in data.items()))
         for it in data.get("new_medtech", []):
             print(f"[카드뉴스] 사이트 신의료기술 기사 · {it.get('source', '')} · {_shorten(it.get('title', ''), 50)}")
+    if os.environ.get("CARD_APP_ONLY") == "1":
+        # 앱 보관함에만 올리기(메일·노션 안 보냄): 'Deploy card worker'의 오늘 카드 올리기 단계
+        r = make_daily_cards(data, datetime.now(), llm_call=ba._card_llm, resolver=ba.resolve_google_news_url, send=False)
+        ok = bool(r and r.get("pngs")) and upload_cards_kv(r["pngs"], r["spec"])
+        print(f"[카드뉴스] 앱 보관함 올리기: {'완료' if ok else '실패'} (PNG {len(r['pngs']) if r and r.get('pngs') else 0}장)")
+        sys.exit(0 if ok else 1)
     r = ba.make_card_news(data, datetime.now(), first_run_today=True)
     print(f"[카드뉴스] 수동 실행 결과: PNG {len(r['pngs']) if r else 0}장")

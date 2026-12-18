@@ -137,6 +137,15 @@
 (function () {
   'use strict';
   var CARD_API = 'https://achim-cards.exodusy5351.workers.dev';
+  // 실제 보관함 주소는 배포 작업이 card_api.json에 적어 둔다(Cloudflare 계정마다 주소가 다름)
+  var apiReady = null;
+  function whenApi() {
+    if (!apiReady) apiReady = fetch('card_api.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && /^https:\/\/achim-cards\.[a-z0-9-]+\.workers\.dev$/.test(j.url || '')) CARD_API = j.url; })
+      .catch(function () {});
+    return apiReady;
+  }
   var KEY_CODE = 'achim_card_code', KEY_VIEW = 'achim_view';
   var MOCK = window.ACHIM_CARD_MOCK || null;   // 시험판 미리보기용
   var state = { code: '', index: [], day: null, pos: 0, tag: '전체', q: '' };
@@ -173,7 +182,7 @@
       var d = path.replace('/api/day/', '');
       return MOCK.days[d] ? Promise.resolve(MOCK.days[d]) : Promise.reject({ status: 404 });
     }
-    return fetch(CARD_API + path, { headers: { 'X-Card-Code': state.code } }).then(function (r) {
+    return whenApi().then(function () { return fetch(CARD_API + path, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
       if (!r.ok) throw { status: r.status };
       return r.json();
     });
@@ -187,7 +196,7 @@
       for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       ok(new Blob([arr], { type: 'image/png' }));
     });
-    else p = fetch(CARD_API + '/api/img/' + k, { headers: { 'X-Card-Code': state.code } }).then(function (r) {
+    else p = whenApi().then(function () { return fetch(CARD_API + '/api/img/' + k, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
       if (!r.ok) throw { status: r.status };
       return r.blob();
     });

@@ -36,6 +36,8 @@ def test_card_tab_and_worker():
     assert "OWNER_CODE" in w and "RC_CODE" in w and "ALLOWED_ORIGINS" in w
     toml = open("worker/wrangler.toml", encoding="utf-8").read()
     assert "OWNER_CODE =" not in toml and "RC_CODE =" not in toml   # 코드는 비밀값으로만
+    assert "kv_namespaces" in toml and "__KV_ID__" in toml and "r2_buckets" not in toml   # 카드 등록 없는 KV
+    assert "card_api.json" in js   # 계정마다 다른 보관함 주소
 
 
 def test_day_record_keeps_links():
@@ -50,11 +52,47 @@ def test_day_record_keeps_links():
     assert [x["date"] for x in ix["days"]] == ["2026-12-18", "2026-12-17"]
 
 
+def test_kv_upload_calls():
+    import os, json as _j, tempfile, card_news as c
+    calls = []
+    class R:
+        def __init__(self, code=200, body=None, content=b""):
+            self.status_code, self._b, self.content = code, body, content
+        def json(self): return self._b
+    class Req:
+        def get(self, url, **kw):
+            calls.append(("GET", url, kw.get("params")))
+            if url.endswith("/namespaces"):
+                return R(body={"result": [{"title": "other", "id": "x"}, {"title": "achim-cards", "id": "NS1"}]})
+            return R(code=404)
+        def put(self, url, **kw):
+            calls.append(("PUT", url, kw.get("params"))); return R()
+    import sys, types
+    sys.modules["requests"] = Req()
+    os.environ["CF_ACCOUNT_ID"], os.environ["CF_API_TOKEN"] = "A", "T"
+    d = tempfile.mkdtemp()
+    paths = []
+    for n in ("00_cover.png", "01_news.png"):
+        p = os.path.join(d, n); open(p, "wb").write(b"png"); paths.append(p)
+    spec = {"date": "2026-12-18", "date_label": "", "cover": {"title1": "a", "title2": "b", "headlines": []},
+            "cards": [{"tag": "질병", "title1": "x", "title2": "y", "link": "https://e.x/1"}]}
+    try:
+        assert c.upload_cards_kv(paths, spec, log=lambda *_: None) is True
+    finally:
+        del sys.modules["requests"]
+        for k in ("CF_ACCOUNT_ID", "CF_API_TOKEN"): os.environ.pop(k, None)
+    puts = [u for m, u, _ in calls if m == "PUT"]
+    assert all("/storage/kv/namespaces/NS1/values/" in u for u in puts)
+    assert puts[0].endswith("cards%2F2026-12-18%2F00_cover.png") and puts[-1].endswith("cards%2Findex.json")
+    ttl = [p for m, _, p in calls if m == "PUT"]
+    assert ttl[0] == {"expiration_ttl": 400 * 86400} and ttl[-1] is None   # 목록은 지우지 않음
+
+
 def test_upload_skips_without_keys(monkeypatch=None):
     import os, card_news as c
     for k in ("CF_ACCOUNT_ID", "CF_API_TOKEN"):
         os.environ.pop(k, None)
-    assert c.upload_cards_r2(["x.png"], {"cover": {}, "cards": []}, log=lambda *_: None) is False
+    assert c.upload_cards_kv(["x.png"], {"cover": {}, "cards": []}, log=lambda *_: None) is False
 
 
 if __name__ == "__main__":
@@ -62,4 +100,5 @@ if __name__ == "__main__":
     test_card_tab_and_worker()
     test_day_record_keeps_links()
     test_upload_skips_without_keys()
+    test_kv_upload_calls()
     print("카드 탭·보관함 테스트 통과")
