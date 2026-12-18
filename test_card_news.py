@@ -86,12 +86,6 @@ check('class="hl"' in html_all and "[[" not in html_all, "[[강조]] 변환 실�
 no_stats = dict(spec["cards"][0], stats=[])
 check("숫자로 보기" not in cn.render_news_card_html(no_stats, 1, 1), "숫자 칸이 없는데 섹션이 보임")
 
-# 5-1. 노션 보관함 줄: 표지 + 카드, 채널·종류·원문 링크
-rows = cn.notion_rows(spec, ["x/00_cover.png", "x/01_news.png"])
-check([r[0]["종류"] for r in rows] == ["표지", "뉴스"], f"노션 줄 종류 다름: {[r[0]['종류'] for r in rows]}")
-check(rows[1][0]["채널"] == "공통" and rows[1][0]["원문"] == "https://example.com/1", "노션 줄 채널·원문 다름")
-check(cn.send_cards_notion(["x/00_cover.png"], spec) == 0, "토큰 없이 노션 보관을 시도함")
-
 # 6. LLM 응답 파싱 (코드블록 감싸도 됨)
 check(cn.parse_llm_json("```json\n" + json.dumps(llm) + "\n```")["cover"]["title1"] == "4년 분급 수수료,", "JSON 파싱 실패")
 

@@ -109,88 +109,6 @@ def gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=None, attempts=
 # =========================================================================
 # Gmail API 연동 함수 (지점장 아침열기 메일 연동 모듈)
 # =========================================================================
-def fetch_latest_morning_email():
-    """
-    Gmail API를 이용해 가장 최근 '아침열기' 또는 '영업방향' 메일을 읽어와 본문을 반환합니다.
-    최초 1회 실행 시 웹 브라우저가 열리며 구글 계정 인증(token.json 생성)이 진행됩니다.
-    """
-    if CI_MODE:
-        print("[CI] Gmail 연동 생략")
-        return None
-    creds = None
-    token_path = 'token_gmail.json'
-    credentials_path = 'credentials.json'
-
-    if not os.path.exists(credentials_path):
-        return None
-
-    try:
-        from google.auth.transport.requests import Request
-        from google.oauth2.credentials import Credentials
-        from google_auth_oauthlib.flow import InstalledAppFlow
-        from googleapiclient.discovery import build
-
-        SCOPES = ['https://www.googleapis.com/auth/gmail.readonly']
-
-        if os.path.exists(token_path):
-            creds = Credentials.from_authorized_user_file(token_path, SCOPES)
-            
-        if not creds or not creds.valid:
-            if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
-                print("\n[Gmail 인증] 최초 1회 브라우저 구글 인증을 진행합니다...")
-                flow = InstalledAppFlow.from_client_secrets_file(credentials_path, SCOPES)
-                creds = flow.run_local_server(port=0)
-            with open(token_path, 'w') as token:
-                token.write(creds.to_json())
-
-        service = build('gmail', 'v1', credentials=creds)
-
-        # '아침열기' 또는 '영업' 키워드가 들어간 최신 메일 1건 검색
-        query = 'subject:(아침열기 OR 영업방향 OR 절판 OR 6월 OR 7월)'
-        results = service.users().messages().list(userId='me', q=query, maxResults=3).execute()
-        messages = results.get('messages', [])
-
-        if not messages:
-            # 검색어가 마땅치 않은 경우 최근 수신/발신 메일 조회
-            results = service.users().messages().list(userId='me', maxResults=5).execute()
-            messages = results.get('messages', [])
-
-        if not messages:
-            return None
-
-        # 가장 최신 메일 본문 추출
-        msg_id = messages[0]['id']
-        message = service.users().messages().get(userId='me', id=msg_id, format='full').execute()
-        
-        snippet = message.get('snippet', '')
-        payload = message.get('payload', {})
-        body_text = ""
-
-        def extract_text(part):
-            if part.get('mimeType') == 'text/plain':
-                data = part.get('body', {}).get('data', '')
-                if data:
-                    return base64.urlsafe_b64decode(data.encode('ASCII')).decode('utf-8', errors='ignore')
-            elif 'parts' in part:
-                for subpart in part['parts']:
-                    res = extract_text(subpart)
-                    if res:
-                        return res
-            return ""
-
-        body_text = extract_text(payload)
-        if not body_text:
-            body_text = snippet
-
-        print(f"      [Gmail 연동 성공] 아침열기 메일 본문 수집 완료 ({len(body_text)}자)")
-        return body_text
-
-    except Exception as e:
-        print(f"      [Gmail 연동 참고] 메일 수집 중 건너뜀: {e}")
-        return None
-
 # =========================================================================
 # .env 파일 즉시 로딩 (모든 환경변수 설정보다 가장 먼저 실행)
 # =========================================================================
@@ -215,18 +133,6 @@ _load_dotenv_early()  # ← 모듈 로드 즉시 실행
 # 브리핑 기본 타이틀 정의
 # =========================================================================
 BRIEFING_TITLE = "북부영업단 아침열기 News"
-# Notion 토큰/DB ID: 함수 내부에서 동적으로 읽음 (publish_to_notion_db 참고)
-# → 모듈 초기화 시점이 아니라 실제 호출 직전에 os.environ 참조
-NOTION_TOKEN = ""        # 하위 호환용 더미 — 실제값은 publish_to_notion_db() 내부에서 로딩
-NOTION_DATABASE_ID = "" # 하위 호환용 더미 — 실제값은 publish_to_notion_db() 내부에서 로딩
-
-
-# =========================================================================
-# 구글 스프레드시트 & 글라이드 연동 설정
-# =========================================================================
-# 구글 스프레드시트 ID 입력 (URL의 d/ 와 /edit 사이의 32자리 이상 키값)
-GOOGLE_SPREADSHEET_ID = ""
-
 
 # =========================================================================
 # 뉴스 카테고리 구성 (8대 실전 테마 + 2대 신규 테마 = 총 10대 실전 테마)
@@ -380,24 +286,6 @@ def _generate_daily_insight_impl(data):
     오늘 수집된 10대 실전 테마의 최신 기사 제목과 팩트를 종합하여
     Gemini 3.5 Flash가 매일 아침 가장 임팩트 있는 시장 이슈를 반영한 100% 동적 Market Insight 한마디를 생성
     """
-    # 1순위: Gmail 아침열기 메일 연동 검사
-    email_body = fetch_latest_morning_email()
-    if email_body:
-        eb_lower = email_body.lower()
-        phrases = []
-        if "절판" in eb_lower:
-            phrases.append("'절판'과 '조기 진도관리'")
-        if "인상" in eb_lower or "보험료" in eb_lower:
-            phrases.append("7월 예정된 보험료 인상 이슈")
-        if "수술비" in eb_lower or "종수술비" in eb_lower:
-            phrases.append("회당지급 종수술비 및 5대수술비 절판")
-        if "순통치" in eb_lower or "비통치" in eb_lower:
-            phrases.append("업계 최고 순통치(MRI/CT/재활) 플랜")
-
-        if phrases:
-            focus_str = ", ".join(phrases)
-            return f"★ [오늘의 한마디 (북부영업단 핵심 영업방향)] {focus_str}를 명확한 소구점으로 삼아, 고객 의사결정을 선제적으로 앞당기는 타이밍 세일즈를 전개하십시오!"
-
     # 2순위: 오늘 수집된 실제 팩트 기사들을 모아서 Gemini 3.5 Flash 기반 동적 Market Insight 생성
     top_facts = []
     for cat_id, items in data.items():
@@ -463,24 +351,6 @@ def _generate_daily_insight_impl(data):
     
     day_idx = datetime.now().day % len(fallback_pool)
     return fallback_pool[day_idx]
-
-def generate_news_summary(title, cat_id, summary_text=""):
-    """
-    [전속 & GA 공용 high-credibility 팩트 중심 요약 시스템]
-    억지 셀링 인사이트 및 겉도는 멘트 100% 제거!
-    기사의 실제 원문/요약 팩트만을 정갈하고 명확하게 1~2줄로 전달하여
-    전속 및 GA 모든 설계사들이 100% 신뢰할 수 있는 팩트 브리핑으로 구성합니다.
-    """
-    clean_title = re.sub(r'\[.*?\]|\(.*?\)', '', title).strip()
-    
-    if summary_text and len(summary_text) > 20:
-        # 실제 추출된 og:description / 메타태그 기사 팩트 요약 텍스트 사용
-        fact_summary = summary_text.strip()
-    else:
-        # 제목 기반의 정갈한 팩트 설명
-        fact_summary = f"본 기사는 '{clean_title}' 관련 최신 시장 및 정책 동향의 핵심 팩트를 담고 있습니다."
-
-    return fact_summary
 
 def evaluate_article_cot(title, body="", hook=True):
     """
@@ -2154,92 +2024,7 @@ def fetch_assembly_petitions():
     return petitions
 
 
-def fetch_threads_hot_issues():
-    # 스레드 핫이슈 수집 함수
-    print("[정보] '스레드(Threads) 핫이슈' 실시간 데이터 수집 중...")
-    try:
-        import fetch_threads
-        posts = fetch_threads.fetch_real_threads_rss()
-        items = []
-        for p in posts:
-            items.append({
-                "title": p["title"],
-                "link": p["url"],
-                "pub_date_str": "최근 24시간 내",
-                "source": p["tag"],
-                "category_id": "threads_trend",
-                "category_label": "스레드 핫이슈",
-                "badge_color": "#000000",
-                "badge_bg": "rgba(0,0,0,0.08)",
-                "insight": p["selling_point"]
-            })
-        return items
-    except Exception as e:
-        print(f"    [스레드 수집 예외] {e}")
-        return []
-
-def calculate_importance_score(item):
-    # 영업 실질 도움 중요도 점수화 함수
-    score = 0
-    title = item.get("title", "").lower()
-    cat_id = item.get("category_id", "")
-    source = item.get("source", "").lower()
-    
-    # 1. 카테고리별 기본 가중치 (실손, 병원비실태, 암/신약/치료비 리얼리티 최우선 1순위)
-    cat_weights = {
-        "medtech": 35,          # 암, 신약, 급여제한, 전이 킬러 기사 최우선
-        "hospital_cost": 35,    # 고액 병원비, 수술비, 비급여 실태
-        "new_medtech": 30,      # 신의료기술·혁신의료기술(선진입) — 비급여·실손 연결
-        "silson": 35,           # 실손 개정, 금감원, 건보 정책
-        "caregiving": 30,
-        "ai_semiconductor": 25, # 보험 블로그 & 담보 비교
-        "youtube": 20,           # 유튜브 실전 영업 화법
-        "product_trend": 20,
-        "reform_insurance": 10,
-        "motivation": 5
-    }
-    score += cat_weights.get(cat_id, 0)
-    
-    # 2. 제목의 핵심 키워드 매칭 가중치 (세일즈 현장 반응이 가장 뜨거운 킬러 키워드에 최고 가산점 부여)
-    keywords_weights = {
-        "실손": 20, "실비": 20,
-        "암": 15, "대장암": 20, "폐암": 20, "유방암": 20,
-        "전이": 25, "급여 제한": 25, "쓸 약": 25, "유병자": 20,
-        "표적": 15, "항암": 15, "중입자": 15, "치료비": 15,
-        "수술비": 15, "수술": 10, "입원 난민": 25, "양극화": 20,
-        "간병": 15, "요양": 10, "간병인": 15,
-        "비교": 15, "분석": 10,
-        "삼성화재": 10,
-        "리모델링": 10, "고지의무": 10
-    }
-    for kw, val in keywords_weights.items():
-        if kw in title:
-            score += val
-            
-    # 3. 유튜브인 경우 조회수에 따른 소폭 보너스 (조회수가 보증된 대중적 콘텐츠 가치)
-    if cat_id == "youtube":
-        views = item.get("views", 0)
-        score += min(15, views // 3000)
-        
-    # 4. 공신력 있는 언론사 우선 노출 로직 (메이저 경제지, 종합지, 지상파 등 가산점 부여)
-    reputable_media = [
-        "조선일보", "중앙일보", "동아일보", "매일경제", "한국경제", "서울경제", 
-        "머니투데이", "파이낸셜뉴스", "헤럴드경제", "아시아경제", "데일리안", 
-        "연합뉴스", "뉴시스", "뉴스1", "sbs biz", "kbs", "mbc", "sbs", "jtbc", 
-        "한겨레", "경향신문", "국민일보", "문화일보", "한국일보", "경향"
-    ]
-    is_reputable = False
-    for rep in reputable_media:
-        if rep in source:
-            is_reputable = True
-            break
-            
-    if is_reputable:
-        score += 30  # 공신력 있는 언론사에 보너스 점수 가산
-        
-    return score
-
-HOOK_SKIP_CATEGORIES = ("youtube", "threads_trend", "assembly_petition", "fss_official")
+HOOK_SKIP_CATEGORIES = ("youtube", "assembly_petition", "fss_official")
 
 
 def attach_sales_hooks(all_data):
@@ -2405,7 +2190,6 @@ def compile_briefing_data():
 
     all_data = {cat_id: [] for cat_id in CATEGORIES.keys()}
     all_data["youtube"] = top_youtube  # 유튜브 전용 독립 보장 노출 (실전 영상 최대 3건)
-    all_data["threads_trend"] = fetch_threads_hot_issues()  # 스레드 핫이슈 수집 데이터 바인딩
     all_data["assembly_petition"] = fetch_assembly_petitions()  # 국회청원: 건수는 data/quality_rules.json petition.max_items
     all_data["fss_official"] = fetch_fss_official(recent_published_urls)  # 금감원 공식 자료 최대 3건 (1면 최우선)
 
@@ -2419,7 +2203,7 @@ def compile_briefing_data():
     }
 
     for cat_id, cat_items in raw_cat_groups.items():
-        if cat_id in ["youtube", "threads_trend", "assembly_petition", "fss_official"]:
+        if cat_id in ["youtube", "assembly_petition", "fss_official"]:
             continue
 
         # 영업 유용성 스코어(sales_score) 내림차순 정렬 (동점 시 최신순)
@@ -2500,7 +2284,7 @@ def update_keyword_history(data):
     except Exception:
         history = {}
     titles = [it["title"] for cid, items in data.items()
-              if cid not in ("youtube", "threads_trend", "assembly_petition") for it in items]
+              if cid not in ("youtube", "assembly_petition") for it in items]
     key = today.isoformat()
     history[key] = sorted(set(history.get(key, [])) | set(titles))
     keep_since = (today - timedelta(days=KEYWORD_HISTORY_DAYS)).isoformat()
@@ -2618,7 +2402,7 @@ def feedback_blocked(item, blocklist):
     return None
 
 
-def build_mail_text(data, today_str, notion_url=None):
+def build_mail_text(data, today_str):
     # 메일 발송용 텍스트 브리핑 템플릿 가공
     insight = generate_daily_insight(data)
     lines = []
@@ -2630,10 +2414,6 @@ def build_mail_text(data, today_str, notion_url=None):
     lines.append("☞ 모바일 웹 카드뉴스 리포트: https://exodusy5351-lgtm.github.io/morning_briefing/")
     lines.append("============================================================")
     
-    if notion_url:
-        lines.append(f"☞ 노션 백업 데이터베이스: {notion_url}")
-        lines.append("============================================================")
-        
     lines.append(insight)
     lines.append("============================================================")
     lines.append("\n오늘 아침 수집된 8대 실전 테마별 팩트 요약 리포트입니다.\n")
@@ -2687,7 +2467,7 @@ def build_mail_text(data, today_str, notion_url=None):
     
     return "\n".join(lines)
 
-def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=None):
+def build_html_card_news(data, today_str, mail_text, trend_top=None):
     # HTML 카드뉴스 빌드 함수
     trend_html = build_trend_html(trend_top)
     card_elements = []
@@ -2717,9 +2497,6 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
             else:
                 icon_svg = '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>'
                 
-            # 상품 동향 카드의 비교우위 정보 삽입
-            comp_fact_html = ""
-                
             # 유튜브 상세 카드 뉴스 블록 (개별 영상 고유 요약 및 키워드)
             yt_analysis_html = ""
             if is_yt and item.get('analysis'):
@@ -2741,8 +2518,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
             focus_badge_html = ("<span class='badge' style='background-color: rgba(14, 165, 233, 0.12); color: #0284c7; margin-left: 6px;'>🎯 영업방향</span>"
                                 if item.get("focus_hits") else "")
             news_analysis_html = ""
-            threads_analysis_html = ""
-            sales_hook_text = item.get('insight', '').replace('💡 현장 화법 포인트: ', '').replace('💡 현장 화법 포인트:', '').replace('💡 경쟁사 상품 참고 메모: ', '').replace('💡 경쟁사 상품 참고 메모:', '').replace('현장 화법 포인트: ', '').replace('현장 화법 포인트:', '').strip() if (not is_yt and cat_id not in ["threads_trend", "assembly_petition"]) else ""
+            sales_hook_text = item.get('insight', '').replace('💡 현장 화법 포인트: ', '').replace('💡 현장 화법 포인트:', '').replace('💡 경쟁사 상품 참고 메모: ', '').replace('💡 경쟁사 상품 참고 메모:', '').replace('현장 화법 포인트: ', '').replace('현장 화법 포인트:', '').strip() if (not is_yt and cat_id != "assembly_petition") else ""
             
             if sales_hook_text:
                 badge_style_promo = 'background-color: #fef3c7; color: #b45309;' if item.get('is_promo') else ''
@@ -2751,10 +2527,6 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
             else:
                 news_analysis_html = ""
 
-            if cat_id == "threads_trend":
-                insight_str = item.get('insight', '최근 24시간 스레드에서 가장 높은 반응도를 보인 실전 영업 포인트입니다.')
-                threads_analysis_html = f'<div class="selling-insight" style="margin-top: 10px; padding: 10px; background-color: rgba(0, 0, 0, 0.04); border-left: 3px solid #000; border-radius: 6px; font-size: 0.83rem; line-height: 1.5; color: var(--text-main);"><strong>[24시간 핵심 셀링 포인트]:</strong> {insight_str}</div>'
-                
             if cat_id == "assembly_petition":
                 clean_pet_title = _html_escape(item['title'].replace('[청원] ', ''))  # 청원 원문은 누구나 쓰는 글이라 이스케이프
                 clean_source = item['source'].replace('국민동의청원', '국회청원')
@@ -2779,7 +2551,7 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
                 f'<div class="card {yt_class}" data-category="{cat_id}" style="cursor: pointer;" onclick="window.open(\'{item["link"]}\', \'_blank\', \'noopener,noreferrer\')">'
                 f'<div class="card-header"><span class="badge" style="{badge_style}">{item["category_label"]}</span>{promo_badge_html}{focus_badge_html}{source_tag_html}</div>'
                 f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;"><h3 class="card-title">{item["title"]}</h3>{icon_svg}</div>'
-                f'{comp_fact_html}{yt_analysis_html}{threads_analysis_html}{news_analysis_html}'
+                f'{yt_analysis_html}{news_analysis_html}'
                 f'<div class="card-footer">{date_section}{feedback_button_html(item)}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
             )
             card_elements.append(card_html)
@@ -2790,11 +2562,6 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
     # textarea 안에 들어가므로 JS 문자열 이스케이프(\n → "\\n")가 아니라 HTML 이스케이프만 한다
     # (기존 방식은 복사된 메일에 줄바꿈 대신 "\n" 글자가 그대로 찍혀 한 줄로 뭉쳤음)
     escaped_mail_text = _html_escape(mail_text.replace('\r', ''), quote=False)
-
-    if notion_url:
-        notion_badge_html = f'<a href="{notion_url}" target="_blank" class="btn btn-primary" style="text-decoration: none;">모바일 노션뷰</a>'
-    else:
-        notion_badge_html = ""
 
     html_template = """<!DOCTYPE html>
 <html lang="ko">
@@ -3319,7 +3086,6 @@ $PWA_HEAD
                     </svg>
                     <span>테마 변경</span>
                 </button>
-                $NOTION_BADGE
                 <button class="btn btn-primary" onclick="copyMailText()">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -3489,386 +3255,7 @@ $PWA_HEAD
                         .replace("$TAB_BUTTONS", bf.build_tab_buttons(tab_cards))\
                         .replace("$CARDS_GRID", cards_grid_html)\
                         .replace("$ESCAPED_MAIL_TEXT", escaped_mail_text)\
-                        .replace("$DAILY_INSIGHT", generate_daily_insight(data).replace('★ [오늘의 한마디] ', ''))\
-                        .replace("$NOTION_BADGE", notion_badge_html)
-
-def build_notion_blocks(data):
-    """Notion API 규격에 맞는 페이지 내 블록 리스트 생성.
-    - 동일 라벨 카테고리(예: 제도·정책 이슈 x3)를 하나의 섹션으로 병합
-    - 기사별 callout 블록 (카드형 UI) 복원
-    - YouTube 항목: link를 rich_text inline으로 처리 → 모바일 대형 플레이어 자동임베드 차단
-    """
-    insight = generate_daily_insight(data)
-    blocks = []
-
-    # ── 인트로 단락 ──────────────────────────────────────────
-    blocks.append({
-        "object": "block",
-        "type": "paragraph",
-        "paragraph": {
-            "rich_text": [{
-                "type": "text",
-                "text": { "content": "오늘 아침 주요 실전 테마 뉴스 브리핑 및 유튜브 영업 소구점 분석입니다. (제목 클릭 시 링크 이동)" }
-            }]
-        }
-    })
-
-    # ── 오늘의 Market Insight callout ────────────────────────
-    blocks.append({
-        "object": "block",
-        "type": "callout",
-        "callout": {
-            "rich_text": [{
-                "type": "text",
-                "text": { "content": insight }
-            }],
-            "icon": { "type": "emoji", "emoji": "💡" },
-            "color": "blue_background"
-        }
-    })
-
-    # ── 동일 라벨 카테고리 병합: label 기준으로 items 합산 ──────
-    label_order = []       # CATEGORIES 정의 순서 유지
-    label_items_map = {}   # label → merged item list
-
-    for cat_id, info in CATEGORIES.items():
-        items = data.get(cat_id, [])
-        label = info["label"]
-        if label not in label_items_map:
-            label_items_map[label] = []
-            label_order.append(label)
-        label_items_map[label].extend(items)
-
-    # 카테고리별 이모지 및 callout 색상 매핑
-    label_emoji = {
-        "제도·정책 이슈":          "📋",
-        "질병·치료비 리얼리티":    "💊",
-        "상품·시장 동향":          "📊",
-        "성공·동기부여":           "⭐",
-        "유튜브 핫이슈":           "▶️",
-        "보험 블로그 & 담보 비교": "🔍",
-        "국회청원 (보험·의료)":"📜",
-        "스레드 핫이슈":           "🧵",
-    }
-    label_color = {
-        "제도·정책 이슈":          "blue_background",
-        "질병·치료비 리얼리티":    "green_background",
-        "상품·시장 동향":          "default",
-        "성공·동기부여":           "purple_background",
-        "유튜브 핫이슈":           "red_background",
-        "보험 블로그 & 담보 비교": "default",
-        "국회청원 (보험·의료)":"pink_background",
-        "스레드 핫이슈":           "default",
-    }
-
-    # ── 섹션별 블록 생성 (아이템 없는 섹션은 헤더 포함 통째 생략) ──
-    for label in label_order:
-        items = label_items_map[label]
-
-        # 기사 0건 섹션: 헤더 자체를 생성하지 않고 건너뜀
-        if not items:
-            continue
-
-        # 섹션 헤딩: 순수 라벨명만 (괄호 부연설명 제거)
-        header_text = f"■ {label}"
-
-        blocks.append({
-            "object": "block",
-            "type": "heading_2",
-            "heading_2": {
-                "rich_text": [{
-                    "type": "text",
-                    "text": { "content": header_text }
-                }]
-            }
-        })
-
-        emoji = label_emoji.get(label, "📰")
-        color = label_color.get(label, "default")
-        is_youtube_section = (label == "유튜브 핫이슈")
-
-        for idx, item in enumerate(items, 1):
-            # ── callout rich_text 구성 ──
-            title_str = f"{idx}. {item['title']}"
-
-            if is_youtube_section:
-                # YouTube: 제목을 plain text로 (link 없음) → Notion 자동 임베드 방지
-                title_rt = {
-                    "type": "text",
-                    "text": { "content": title_str },
-                    "annotations": { "bold": True }
-                }
-            else:
-                title_rt = {
-                    "type": "text",
-                    "text": {
-                        "content": title_str,
-                        "link": { "url": item["link"] }
-                    },
-                    "annotations": { "bold": True }
-                }
-
-            rich_text = [title_rt]
-
-            # 영업 인사이트/화법 삽입
-            hook = item.get("insight", "").strip()
-            if hook:
-                rich_text.append({
-                    "type": "text",
-                    "text": { "content": f"\n💡 {hook}" }
-                })
-
-            # 메타 정보 (출처/채널, 날짜/조회수)
-            if is_youtube_section:
-                meta = f"\n   채널: {item.get('source', '')} | {item.get('view_count_str', '')} | {item.get('pub_date_str', '')}"
-            else:
-                meta = f"\n   출처: {item.get('source', '')} | 등록일: {item.get('pub_date_str', '')}"
-
-            rich_text.append({
-                "type": "text",
-                "text": { "content": meta },
-                "annotations": { "color": "gray", "italic": True }
-            })
-
-            # callout 블록으로 카드형 UI 구성
-            blocks.append({
-                "object": "block",
-                "type": "callout",
-                "callout": {
-                    "rich_text": rich_text,
-                    "icon": { "type": "emoji", "emoji": emoji },
-                    "color": color
-                }
-            })
-
-            # YouTube 전용: 링크 단독 paragraph (작은 크기, 임베드 없음)
-            if is_youtube_section:
-                blocks.append({
-                    "object": "block",
-                    "type": "paragraph",
-                    "paragraph": {
-                        "rich_text": [{
-                            "type": "text",
-                            "text": {
-                                "content": "▶ 영상 바로 보기",
-                                "link": { "url": item["link"] }
-                            },
-                            "annotations": { "color": "red", "bold": True }
-                        }]
-                    }
-                })
-
-    return blocks
-
-def publish_to_notion_db(blocks, today_str):
-    """Notion API를 활용해 노션 데이터베이스에 새로운 행(페이지)을 생성하고 콘텐츠 블록을 추가한 뒤 공유 주소 반환"""
-    if not NOTION_TOKEN or NOTION_TOKEN == "secret_..." or not NOTION_DATABASE_ID or NOTION_DATABASE_ID == "...":
-        print("[정보] Notion API 설정(토큰 또는 데이터베이스 ID)이 비어 있습니다. 노션 페이지 생성을 생략합니다.")
-        return None
-        
-    url = "https://api.notion.com/v1/pages"
-    headers = {
-        "Authorization": f"Bearer {NOTION_TOKEN}",
-        "Content-Type": "application/json",
-        "Notion-Version": "2022-06-28"
-    }
-    
-    title_text = f"보험 & 건강 아침 브리핑 ({today_str})"
-    date_str = datetime.now().strftime("%Y-%m-%d")
-    
-    # 노션 데이터베이스 테이블 컬럼 속성명 대응 (Name/이름, Date/날짜 등 다양한 조합 시도)
-    properties_variants = [
-        {"Name": {"title": [{"text": {"content": title_text}}]}, "날짜": {"date": {"start": date_str}}},
-        {"Name": {"title": [{"text": {"content": title_text}}]}, "Date": {"date": {"start": date_str}}},
-        {"이름": {"title": [{"text": {"content": title_text}}]}, "날짜": {"date": {"start": date_str}}},
-        {"이름": {"title": [{"text": {"content": title_text}}]}, "Date": {"date": {"start": date_str}}},
-        {"Name": {"title": [{"text": {"content": title_text}}]}},
-        {"이름": {"title": [{"text": {"content": title_text}}]}}
-    ]
-    
-    page_id = None
-    context = ssl._create_unverified_context()
-    
-    for idx, props in enumerate(properties_variants):
-        payload = {
-            "parent": { "database_id": NOTION_DATABASE_ID },
-            "properties": props
-        }
-        try:
-            data_bytes = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(url, data=data_bytes, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=15, context=context) as response:
-                res_data = json.loads(response.read().decode("utf-8"))
-            page_id = res_data.get("id")
-            if page_id:
-                break
-        except Exception as e:
-            if idx == len(properties_variants) - 1:
-                print(f"[오류] 노션 데이터베이스 페이지 생성 최종 실패: {e}")
-                return None
-                
-    if page_id:
-        clean_page_id = page_id.replace("-", "")
-        notion_url = f"https://notion.so/{clean_page_id}"
-        print(f"[완료] Notion 데이터베이스 페이지 생성 성공! ID: {page_id}")
-        
-        try:
-            append_notion_children(page_id, blocks, headers)
-            print("[완료] 노션 페이지 내 카드뉴스 상세 블록(자식 블록) 일괄 기입 완료.")
-        except Exception as e:
-            print(f"[경고] 노션 자식 블록 기입 실패 (페이지는 생성됨): {e}")
-            
-        return notion_url
-        
-    return None
-
-def append_notion_children(page_id, blocks, headers):
-    """노션 페이지에 자식 블록들을 100개씩 청크 단위로 나누어 추가"""
-    url = f"https://api.notion.com/v1/blocks/{page_id}/children"
-    context = ssl._create_unverified_context()
-    chunk_size = 80
-    
-    for i in range(0, len(blocks), chunk_size):
-        chunk = blocks[i:i+chunk_size]
-        payload = { "children": chunk }
-        data_bytes = json.dumps(payload).encode("utf-8")
-        
-        req = urllib.request.Request(url, data=data_bytes, headers=headers, method="PATCH")
-        with urllib.request.urlopen(req, timeout=15, context=context) as response:
-            response.read()
-
-def push_to_github():
-    """deploy 폴더의 index.html 파일을 깃허브 레포지토리에 자동으로 커밋 및 푸시하여 웹 주소 자동 갱신"""
-    if CI_MODE:
-        print("[CI] push_to_github 생략 (Actions 가 직접 커밋)")
-        return
-    import subprocess
-    # deploy/ 저장소 안에서 직접 스크립트를 실행하는 경우(cwd 자체가 이미 deploy repo)와
-    # 상위 폴더에서 실행하는 경우(deploy/ 하위 폴더로 접근) 모두 지원
-    # 바깥 폴더(deploy/.git 보유)에서 실행하면 deploy/, deploy 저장소 내부에서 실행하면 현재 폴더
-    # (".git 존재 여부"만 보면 바깥 폴더도 git 저장소라 잘못 판별됨)
-    deploy_dir = "deploy" if os.path.isdir(os.path.join("deploy", ".git")) else "."
-    if not os.path.exists(os.path.join(deploy_dir, ".git")):
-        print("[정보] deploy 폴더 내에 Git 저장소가 초기화되지 않았습니다. 업로드를 생략합니다.")
-        return
-        
-    print("[정보] 깃허브(GitHub Pages)에 최신 리포트 자동 업로드 중...")
-    try:
-        # 1. git add index.html data/threads_hot.json
-        subprocess.run(["git", "add", "index.html", "data/threads_hot.json"], cwd=deploy_dir, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # 2. git commit -m "Auto-update briefing"
-        subprocess.run(["git", "commit", "-m", "Auto-update briefing"], cwd=deploy_dir, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # 3. git push
-        subprocess.run(["git", "push", "origin", "main"], cwd=deploy_dir, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print("[완료] 깃허브 페이지 자동 배포 완료! 주소: https://exodusy5351-lgtm.github.io/morning_briefing/")
-    except Exception as e:
-        print(f"[경고] 깃허브 자동 배포 중 오류 발생: {e}")
-
-def save_to_google_sheet(data, spreadsheet_id):
-    """수집된 데이터를 구글 스프레드시트에 행(Row) 단위로 깔끔하게 누적 저장 (중복 배제)"""
-    if CI_MODE:
-        print("[CI] Google Sheet 저장 생략")
-        return
-    if not spreadsheet_id:
-        print("[정보] GOOGLE_SPREADSHEET_ID 설정이 비어 있습니다. 구글 시트 연동을 건너뜁니다.")
-        return
-        
-    credentials_path = "credentials.json"
-    if not os.path.exists(credentials_path):
-        print(f"[경고] 구글 시트 연동을 위한 '{credentials_path}' 파일이 폴더 내에 없습니다.")
-        print("  - 가이드 문서(glide_credentials_guide.md)를 확인하여 서비스 계정 키를 배치해 주세요.")
-        return
-        
-    try:
-        import gspread
-        from google.oauth2.service_account import Credentials
-        import hashlib
-        
-        scopes = [
-            "https://www.googleapis.com/auth/spreadsheets",
-            "https://www.googleapis.com/auth/drive"
-        ]
-        
-        creds = Credentials.from_service_account_file(credentials_path, scopes=scopes)
-        client = gspread.authorize(creds)
-        
-        # 스프레드시트 열기
-        sheet = client.open_by_key(spreadsheet_id).get_worksheet(0)
-        
-        # 헤더 확인 및 생성
-        headers = ["ID", "Date", "Category", "Title", "Source", "PubDate", "Link", "Summary", "Hashtags", "ComparisonFact", "MotivationQuote", "CreatedAt"]
-        
-        try:
-            row_one = sheet.row_values(1)
-            if not row_one:
-                sheet.append_row(headers)
-            else:
-                if "ID" not in row_one:
-                    sheet.insert_row(headers, 1)
-        except Exception:
-            sheet.append_row(headers)
-            
-        # 기존 ID 목록 불러와 중복 확인용 리스트 빌드
-        all_rows = sheet.get_all_records()
-        existing_ids = {str(r.get("ID", "")) for r in all_rows if r.get("ID")}
-        
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        created_at_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
-        rows_to_append = []
-        
-        for cat_id, items in data.items():
-            for item in items:
-                title = item.get("title", "")
-                link = item.get("link", "")
-                
-                # 고유 ID 및 메타데이터 맵 빌드
-                category_label = item.get("category_label", "")
-                source = item.get("source", "")
-                pub_date = item.get("pub_date_str", "")
-                summary = item.get("summary", "")
-                hashtags_str = ""
-                comp_fact = ""
-                motivation_quote = ""
-                
-                unique_hash = hashlib.md5(f"{title}{link}".encode("utf-8")).hexdigest()
-                if unique_hash in existing_ids:
-                    continue
-                    
-                if cat_id == "youtube" and "analysis" in item:
-                    hashtags_str = ", ".join(item["analysis"].get("hashtags", []))
-                    summary = item["analysis"].get("summary", "")
-                elif cat_id == "product_trend":
-                    comp_fact = f"{title[:60]} 관련 삼성화재 상품 대비 보장 우위 점검 필요" if title else ""
-                elif cat_id == "motivation":
-                    motivation_quote = "우리의 가치는 고객의 약속을 지키는 힘입니다. 자부심을 가지고 힘차게 나아갑시다!"
-                        
-                row_data = [
-                    unique_hash,
-                    today_str,
-                    category_label,
-                    title,
-                    source,
-                    pub_date,
-                    link,
-                    summary,
-                    hashtags_str,
-                    comp_fact,
-                    motivation_quote,
-                    created_at_str
-                ]
-                rows_to_append.append(row_data)
-                existing_ids.add(unique_hash)
-                
-        if rows_to_append:
-            sheet.append_rows(rows_to_append)
-            print(f"[완료] 구글 스프레드시트에 새로운 데이터 {len(rows_to_append)}행 누적 추가 완료.")
-        else:
-            print("[정보] 구글 스프레드시트에 추가할 중복되지 않은 새로운 뉴스가 없습니다.")
-            
-    except Exception as e:
-        print(f"[경고] 구글 스프레드시트 연동 중 에러 발생: {e}")
-        print("  - 가이드 문서(glide_credentials_guide.md)의 세부 설정(스프레드시트 ID 확인, 공유 권한 등)을 다시 점검해 주세요.")
+                        .replace("$DAILY_INSIGHT", generate_daily_insight(data).replace('★ [오늘의 한마디] ', ''))
 
 # =========================================================================
 # 내 우편함(arsen-mailbox) 연동: 브리핑 요약을 '보험마케팅' 방에 올리고 비서들을 부른다
@@ -4139,7 +3526,6 @@ def main():
     start_t = time.time()
     today = datetime.now()
     today_str = today.strftime("%Y년 %m월 %d일")
-    file_suffix = today.strftime("%Y%m%d")
     
     global GEMINI_QUOTA_LIMIT
     first_run_today = not ran_earlier_today()
@@ -4171,72 +3557,15 @@ def main():
     # 1.3. 이달의 빈출 키워드 랭킹 (기사 제목 이력 누적 -> 최근 30일 TOP 5)
     trend_top = update_keyword_history(data)
 
-    # 1.5. 구글 스프레드시트 누적 저장 연동
-    if not DRY_RUN:
-        save_to_google_sheet(data, GOOGLE_SPREADSHEET_ID)
-    else:
-        print("[DRY-RUN] 구글 스프레드시트 저장 생략")
-
-    # 2. 노션용 블록 생성 및 노션 데이터베이스 페이지 발행
-    notion_blocks = build_notion_blocks(data)
-    if not DRY_RUN:
-        notion_url = publish_to_notion_db(notion_blocks, today_str)
-    else:
-        print("[DRY-RUN] 노션 페이지 발행 생략")
-        notion_url = None
-
-    # 3. 결과 포맷 빌드 (노션 링크 연동 포함)
+    # 2. 사이트(index.html) 만들기
     print("[정보] 메일용 텍스트 브리핑 렌더링 중...")
-    mail_text = build_mail_text(data, today_str, notion_url)
-    
+    mail_text = build_mail_text(data, today_str)
     print("[정보] HTML 카드뉴스 브리핑 렌더링 중...")
-    html_card_news = build_html_card_news(data, today_str, mail_text, notion_url, trend_top=trend_top)
-    
-    # 4. 파일 입출력 저장
-    txt_filename = f"morning_briefing_{file_suffix}.txt"
-    html_filename = f"morning_briefing_{file_suffix}.html"
-    
-    # 넷리파이(Netlify) 업로드용 deploy 폴더 자동 구성
-    # (CI 환경이거나, deploy repo 내부에서 직접 실행 중이면 현재 폴더를 그대로 사용)
-    deploy_dir = "deploy" if (not CI_MODE and os.path.isdir(os.path.join("deploy", ".git"))) else "."
-    if not os.path.exists(deploy_dir):
-        os.makedirs(deploy_dir)
-    deploy_html_path = os.path.join(deploy_dir, "index.html")
-    
-    # deploy/data/threads_hot.json 복사 동기화 (웹 카드뉴스 Threads 데이터 로드 보장)
-    deploy_data_dir = os.path.join(deploy_dir, "data")
-    os.makedirs(deploy_data_dir, exist_ok=True)
-    src_threads = os.path.join("data", "threads_hot.json")
-    dst_threads = os.path.join(deploy_data_dir, "threads_hot.json")
-    if os.path.exists(src_threads):
-        import shutil
-        if os.path.abspath(src_threads) == os.path.abspath(dst_threads):
-            print(f"[정보] 원본과 대상 경로가 동일하여 복사를 생략합니다.")
-        else:
-            shutil.copy(src_threads, dst_threads)
-            print(f"[완료] deploy/data/threads_hot.json 복사 완료.")
+    html_card_news = build_html_card_news(data, today_str, mail_text, trend_top=trend_top)
+    with open("index.html", "w", encoding="utf-8") as f:
+        f.write(html_card_news)
+    print("[완료] index.html 저장")
 
-    try:
-        with open(txt_filename, "w", encoding="utf-8") as f:
-            f.write(mail_text)
-        print(f"[완료] 텍스트 파일 저장 성공: {txt_filename}")
-    except Exception as e:
-        print(f"[오류] 텍스트 파일 저장 실패: {e}")
-        
-    try:
-        with open(html_filename, "w", encoding="utf-8") as f:
-            f.write(html_card_news)
-        print(f"[완료] HTML 카드뉴스 파일 저장 성공: {html_filename}")
-    except Exception as e:
-        print(f"[오류] HTML 카드뉴스 파일 저장 실패: {e}")
-        
-    try:
-        with open(deploy_html_path, "w", encoding="utf-8") as f:
-            f.write(html_card_news)
-        print(f"[완료] 넷리파이 배포용 파일 생성 성공: {deploy_html_path}")
-    except Exception as e:
-        print(f"[오류] 넷리파이 배포용 파일 생성 실패: {e}")
-        
     # 내 우편함 '보험마케팅' 방에 요약 전송 (MAILBOX_INVITE 설정 시에만)
     post_to_mailbox(data, today_str)
 
@@ -4246,14 +3575,6 @@ def main():
     # 뉴스 카드 PNG (메일로만 발송 — 출처 약관·브랜드 문제로 공개 사이트에는 싣지 않음)
     make_card_news(data, today, first_run_today)
 
-    # 깃허브 자동 배포 트리거 호출 (deploy 폴더의 최신 index.html 푸시)
-    # NOTE: 로컬 테스트 모드 — 원격 푸시 임시 비활성화 (요청 시 주석 해제)
-    # if not DRY_RUN:
-    #     push_to_github()
-    # else:
-    #     print("[DRY-RUN] 깃허브 자동 배포 생략")
-    print("[로컬 테스트 모드] 깃허브 자동 배포 건너뜀 (push_to_github 비활성화됨)")
-    
     elapsed = time.time() - start_t
     tot = GEMINI_STATS["total_articles"]
     succ = GEMINI_STATS["gemini_success"]

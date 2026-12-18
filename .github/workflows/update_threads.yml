@@ -39,9 +39,6 @@ jobs:
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
-          # 카드뉴스 노션 보관함 (없으면 생략): 노션 통합 토큰 / 카드 보관함 데이터베이스 ID
-          NOTION_CARD_TOKEN: ${{ secrets.NOTION_CARD_TOKEN }}
-          NOTION_CARD_DB: ${{ secrets.NOTION_CARD_DB }}
           # 앱 카드 보관함(비공개 Cloudflare Workers KV, 없으면 생략): 계정 ID / API 토큰(Workers 편집 템플릿)
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -53,7 +50,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html data/threads_hot.json data/keyword_history.json recent_published_urls.json
+          git add index.html data/keyword_history.json recent_published_urls.json
           git add data/card_status.json 2>/dev/null || true  # 카드 날짜·장수만(내용 없음): 첫 실행 실패 시 재시도 판단용
           if git diff --staged --quiet; then
             echo "### 변경사항 없음 — 커밋 생략" >> "$GITHUB_STEP_SUMMARY"

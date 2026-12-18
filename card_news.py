@@ -36,7 +36,7 @@ CARD_FOOTNOTE = "※ 내부 공유용 뉴스 요약 · 상세 내용은 원문 �
 CARD_PUBLISH_SITE = False
 CARD_SOURCES_FILE = os.path.join("data", "card_sources.json")
 WEEKDAYS = "월화수목금토일"
-SKIP_CATEGORIES = ("youtube", "threads_trend")
+SKIP_CATEGORIES = ("youtube",)
 CHANNELS = ("공통", "전속", "GA")
 
 
@@ -777,53 +777,8 @@ def send_cards_mail(png_paths, spec, dry_run=False):
 
 
 # -------------------------------------------------------------------------
-# 7. 한 번에 돌리기 (briefing_agent.main 에서 호출)
+# 카드를 못 만든 날 보내는 안내 메일
 # -------------------------------------------------------------------------
-# =========================================================================
-# 노션 보관함 (선택): 카드 1장 = 데이터베이스 한 줄. 토큰·DB ID가 없으면 조용히 건너뜀.
-# GitHub Secrets: NOTION_CARD_TOKEN(노션 통합 토큰), NOTION_CARD_DB(카드 보관함 데이터베이스 ID)
-# 보관함 속성 이름(메인 채팅에서 만들 때 맞춤): 이름(제목) · 날짜(날짜) · 채널(선택: 공통/전속/GA)
-#   · 종류(선택: 표지/뉴스/이슈/타겟/질병) · 태그(다중 선택) · 카드(파일) · 원문(URL)
-# 로그는 공개 리포에서 보이므로 토큰·ID·카드 내용은 찍지 않는다.
-# =========================================================================
-NOTION_API = "https://api.notion.com/v1"
-NOTION_VERSION = os.environ.get("NOTION_CARD_VERSION", "2026-03-11")
-
-
-def _notion_upload_png(token, path):
-    import requests
-    h = {"Authorization": f"Bearer {token}", "Notion-Version": NOTION_VERSION}
-    r = requests.post(f"{NOTION_API}/file_uploads", headers={**h, "Content-Type": "application/json"},
-                      json={"filename": os.path.basename(path), "content_type": "image/png"}, timeout=20)
-    r.raise_for_status()
-    fid = r.json()["id"]
-    with open(path, "rb") as f:
-        r = requests.post(f"{NOTION_API}/file_uploads/{fid}/send", headers=h,
-                          files={"file": (os.path.basename(path), f, "image/png")}, timeout=60)
-    r.raise_for_status()
-    return fid
-
-
-def notion_rows(spec, png_paths):
-    """카드 → 보관함 줄 목록 [(속성 dict, png 경로)]. png 이름 순서 = 표지, 뉴스 1..n"""
-    by_name = {os.path.splitext(os.path.basename(p))[0]: p for p in png_paths}
-    rows = []
-    cov = spec["cover"]
-    if "00_cover" in by_name:
-        rows.append(({"이름": f"{spec['date']} 표지 · {_plain(cov['title1'])} {_plain(cov['title2'])}".strip(),
-                      "날짜": spec["date"], "채널": "공통", "종류": "표지",
-                      "태그": sorted({h["tag"] for h in cov["headlines"]})[:10], "원문": None}, by_name["00_cover"]))
-    for i, c in enumerate(spec["cards"], 1):
-        key = f"{i:02d}_news"
-        if key not in by_name:
-            continue
-        tag = _plain(c.get("tag", "")).split("·")[0].strip()
-        rows.append(({"이름": f"{spec['date']} {_plain(c.get('title1'))} {_plain(c.get('title2'))}".strip(),
-                      "날짜": spec["date"], "채널": c.get("channel", "공통"), "종류": c.get("kind", "뉴스"),
-                      "태그": [tag] if tag else [], "원문": c.get("link") or None}, by_name[key]))
-    return rows
-
-
 def failure_mail_text(spec, articles, reason, retry_note=""):
     """기사 카드를 못 만든 날 보내는 안내 메일(본문만, 첨부 없음)."""
     lines = [f"오늘({spec['date_label']}) 기사 카드를 만들지 못했습니다.",
@@ -863,41 +818,6 @@ def send_failure_mail(spec, articles, reason, retry_note="", dry_run=False):
     except Exception as e:
         print(f"[카드뉴스] 실패 안내 메일 발송 실패: {type(e).__name__}")
         return False
-
-
-def send_cards_notion(png_paths, spec, dry_run=False):
-    import requests
-    token = os.environ.get("NOTION_CARD_TOKEN", "").strip()
-    db = os.environ.get("NOTION_CARD_DB", "").strip().replace("-", "")
-    if not (token and db and png_paths):
-        print("[카드뉴스] NOTION_CARD_TOKEN/NOTION_CARD_DB 미설정 — 노션 보관 생략")
-        return 0
-    if dry_run:
-        print("[DRY-RUN] 노션 보관 생략")
-        return 0
-    h = {"Authorization": f"Bearer {token}", "Notion-Version": NOTION_VERSION, "Content-Type": "application/json"}
-    done = 0
-    for props, path in notion_rows(spec, png_paths):
-        try:
-            fid = _notion_upload_png(token, path)
-            p = {"이름": {"title": [{"text": {"content": props["이름"][:200]}}]},
-                 "날짜": {"date": {"start": props["날짜"]}},
-                 "채널": {"select": {"name": props["채널"]}},
-                 "종류": {"select": {"name": props["종류"]}},
-                 "태그": {"multi_select": [{"name": t[:50]} for t in props["태그"]]},
-                 "카드": {"files": [{"type": "file_upload", "file_upload": {"id": fid}, "name": os.path.basename(path)}]}}
-            if props["원문"]:
-                p["원문"] = {"url": props["원문"]}
-            body = {"parent": {"database_id": db}, "properties": p,
-                    "children": [{"type": "image", "image": {"type": "file_upload", "file_upload": {"id": fid}}}]}
-            r = requests.post(f"{NOTION_API}/pages", headers=h, json=body, timeout=30)
-            r.raise_for_status()
-            done += 1
-        except Exception as e:
-            code = getattr(getattr(e, "response", None), "status_code", "")
-            print(f"[카드뉴스] 노션 보관 실패 {code} {type(e).__name__}")
-    print(f"[카드뉴스] 노션 보관 {done}장")
-    return done
 
 
 # -------------------------------------------------------------------------
@@ -1023,6 +943,9 @@ def upload_cards_kv(png_paths, spec, dry_run=False, log=print):
 upload_cards_r2 = upload_cards_kv   # 예전 이름
 
 
+# -------------------------------------------------------------------------
+# 한 번에 돌리기 (briefing_agent.main 에서 호출)
+# -------------------------------------------------------------------------
 def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dry_run=False, send=True,
                      extra_items=None, log=print, retry_note=""):
     """llm_call(prompt) -> str|None. None이면 표지(기사 제목)만 만든다."""
@@ -1087,7 +1010,6 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
         log(f"[카드뉴스] 표지 1장 + 기사 카드 {len(spec['cards'])}장, PNG {len(pngs)}장 → {out_dir}")
         if send:
             send_cards_mail(pngs, spec, dry_run=dry_run)
-            send_cards_notion(pngs, spec, dry_run=dry_run)
             upload_cards_kv(pngs, spec, dry_run=dry_run, log=log)
         return {"spec": spec, "pngs": pngs, "dir": out_dir}
     except Exception as e:   # 카드뉴스 실패가 브리핑 전체를 막지 않도록
