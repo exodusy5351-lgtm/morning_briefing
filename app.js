@@ -226,20 +226,25 @@
   function showLock(msg) {
     root.innerHTML = '';
     var err = h('div', { class: 'cv-err', text: msg || '' });
-    var input = h('input', { type: 'password', autocomplete: 'current-password', placeholder: '접속 코드', 'aria-label': '접속 코드' });
+    var input = h('input', { type: 'password', autocomplete: 'off', placeholder: '접속 코드', 'aria-label': '접속 코드' });
     var form = h('form', { onsubmit: function (e) {
       e.preventDefault();
       var c = input.value.trim();
       if (!c) { err.textContent = '코드를 넣어 주세요.'; return; }
       state.code = c; err.textContent = '확인 중…';
-      api('/api/check').then(function () { setCode(c); loadIndex(); })
+      api('/api/check').then(function () {
+        setCode(c);
+        // 폰이 저장 공간을 정리할 때도 코드가 지워지지 않게 '오래 보관'을 요청
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e2) {}
+        loadIndex();
+      })
         .catch(function (e) { state.code = ''; err.textContent = e && e.status === 401 ? '코드가 맞지 않아요.' : '연결이 안 돼요. 잠시 뒤 다시 해 주세요.'; });
     } }, [input, h('button', { class: 'cv-btn', type: 'submit', text: '열기' })]);
     var hint = MOCK ? h('p', { text: '시험판: 0000 을 넣어 보세요.', style: 'margin-top:6px;color:#ea580c;font-weight:700' }) : null;
     root.appendChild(h('div', { class: 'cv-box cv-lock' }, [
       h('div', { class: 'ico', text: '🗂️' }),
       h('h2', { text: '카드뉴스 보관함' }),
-      h('p', { text: '영업단 접속 코드를 넣으면 매일 새벽 만든 카드뉴스를 보고 저장·공유할 수 있어요.' }),
+      h('p', { text: '영업단 접속 코드를 한 번만 넣으면 이 폰에서는 계속 열려요. 매일 새벽 만든 카드뉴스를 보고 저장·공유할 수 있어요.' }),
       form, err, hint,
       h('button', { class: 'cv-link', type: 'button', text: '기사 먼저 보기 ›', onclick: function () { setView('news'); } })
     ]));
