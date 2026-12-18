@@ -1,6 +1,18 @@
+"""북부영업단 아침열기 News — 매일 새벽 GitHub Actions가 `python briefing_agent.py --ci`로 돌린다.
+
+파일 나눔
+- briefing_agent.py    전체 순서(main), 구글 뉴스 수집·영업 관련성 판별, 구글 AI(화법·영상 요약·카드 문구)
+- briefing_config.py   실행 옵션, 뉴스 테마(CATEGORIES: 검색어·배지 색), 이력 파일 위치
+- briefing_sources.py  유튜브·금감원·국회청원 수집
+- briefing_history.py  최근 게재 기사(중복 차단)·빈출 키워드 이력
+- briefing_site.py     사이트(index.html) 만들기 — 틀 templates/site.html, 모양 site.css, 동작 site.js
+- briefing_delivery.py 우편함 요약·영업단장 전용 아침열기 초안 메일
+- briefing_focus.py    아침열기 영업 방향·주제 반복 차단·청원 고르기·탭
+- card_news.py         카드뉴스 PNG(메일·앱 보관함)
+"""
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import ssl
 import os
@@ -9,20 +21,19 @@ import re
 import json
 import difflib
 import hashlib
-from html.parser import HTMLParser
-from html import escape as _html_escape, unescape as _html_unescape
 import time
-import base64
-import concurrent.futures
 import threading
 import briefing_focus as bf  # 아침열기 영업 방향 · 주제 반복 차단 · 오늘의 한 건
+import briefing_site
+from briefing_config import (CATEGORIES, DISABLE_GEMINI_FLAG, DRY_RUN, HEADERS, KEYWORD_HISTORY_FILE,
+                             LOCAL_GOV_KEYWORDS, PROVINCE_RE, RECENT_URLS_FILE, RSS_BASE_URL, SHOW_TODAY_PICK,
+                             TOPIC_GENERIC, TOPIC_HISTORY, is_local_gov_news)
+from briefing_delivery import post_to_mailbox, send_private_draft
+from briefing_history import load_recent_urls, ran_earlier_today, save_recent_urls, update_keyword_history
+from briefing_sources import fetch_assembly_petitions, fetch_fss_official, fetch_youtube_trends, fss_overlap
 
 SALES_FOCUS = None        # 오늘 적용할 아침열기 영업 방향 (compile_briefing_data에서 로딩)
-_FOCUS_GENERIC = set()    # 영업 방향 키워드 (주제 반복 판별에서 제외)
-_TOPIC_HISTORY = []       # 최근 14일 게재 제목 [(날짜, 제목)]
 TODAY_PICK = None         # 오늘의 한 건 (고객 문자·아침열기 초안)
-SHOW_TODAY_PICK = False   # 사이트 맨 위 '오늘의 한 건'(고객 문자 예시 포함) 표시 여부 — 2026-12-13 영업단장 요청으로 숨김. 아침열기 초안 메일은 계속 생성·발송
-
 # Windows 콘솔(cp949) 환경에서 제목/본문에 포함된 특수 유니코드 문자(예: ⋯, —)를
 # print()로 출력하다 UnicodeEncodeError가 발생해 해당 테마 수집 전체가 통째로 유실되는 것을 방지
 try:
@@ -106,134 +117,6 @@ def gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=None, attempts=
     if use_breaker:
         _GEMINI_FAIL_STREAK[0] += 1
     raise last_err
-# =========================================================================
-# Gmail API 연동 함수 (지점장 아침열기 메일 연동 모듈)
-# =========================================================================
-# =========================================================================
-# .env 파일 즉시 로딩 (모든 환경변수 설정보다 가장 먼저 실행)
-# =========================================================================
-def _load_dotenv_early():
-    """모듈 임포트 직후 .env 전체를 os.environ에 로딩 (로컬 실행 대응)"""
-    env_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-    if os.path.exists(env_file):
-        try:
-            with open(env_file, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if "=" in line and not line.startswith("#"):
-                        k, v = line.split("=", 1)
-                        k, v = k.strip(), v.strip().strip('"').strip("'")
-                        if k and v and k not in os.environ:
-                            os.environ[k] = v
-        except Exception:
-            pass
-_load_dotenv_early()  # ← 모듈 로드 즉시 실행
-
-# =========================================================================
-# 브리핑 기본 타이틀 정의
-# =========================================================================
-BRIEFING_TITLE = "북부영업단 아침열기 News"
-
-# =========================================================================
-# 뉴스 카테고리 구성 (8대 실전 테마 + 2대 신규 테마 = 총 10대 실전 테마)
-# =========================================================================
-# 지자체(군·시·구·도) 예산·시설·복지 기사 판별 기준 — 수집 단계와 CoT 판별 단계가 같은 목록을 쓰도록 한 곳에 둔다
-# (예전에는 두 곳에 복사돼 한쪽만 고치면 다른 쪽이 어긋나 같은 유형이 반복해서 새어 나왔음)
-LOCAL_GOV_KEYWORDS = ["군립", "시립", "구립", "도립", "군비", "시비", "도비", "군민", "구민", "도민", "군청", "시청", "구청", "도청"]
-PROVINCE_RE = re.compile(r"(경기도|강원도|강원특별자치도|충청북도|충청남도|전라북도|전북특별자치도|전라남도|경상북도|경상남도|제주도|제주특별자치도|충북도|충남도|전북도|전남도|경북도|경남도)")
-LOCAL_GOV_SUPPORT = ["지원", "시범사업", "조례", "예산", "바우처"]
-
-
-def is_local_gov_news(title):
-    """제목이 지자체 예산·시설·복지 사업 기사면 True (민간 보험 영업과 무관)"""
-    t = title.lower()
-    return any(k in t for k in LOCAL_GOV_KEYWORDS) or bool(PROVINCE_RE.search(t) and any(k in t for k in LOCAL_GOV_SUPPORT))
-
-
-RSS_BASE_URL = "https://news.google.com/rss/search"
-
-CATEGORIES = {
-    "fss_official": {
-        "label": "금감원 공식",
-        "query": "",  # 금감원 보도자료/소비자경보 게시판 직접 스크래핑으로 별도 진행
-        "badge_color": "#6366F1",  # Indigo (라이트/다크 모두 가독)
-        "badge_bg": "rgba(99, 102, 241, 0.12)"
-    },
-    "silson": {
-        "label": "제도·정책 이슈",
-        "query": '("실손" OR "실손보험" OR "건강보험" OR "금감원" OR "도수치료") ("개정" OR "변경" OR "사각지대" OR "급여화" OR "자기부담") -MOU -협약 -인사 -동정 -주가 -코스피 -실적 -개원 -봉사 -지사 -지부 -지역본부 -출장소 -캠페인',
-        "badge_color": "#3B82F6",  # Blue
-        "badge_bg": "rgba(59, 130, 246, 0.1)"
-    },
-    "fss_reform": {
-        "label": "제도·정책 이슈",
-        "query": '("금융감독원" OR "금감원" OR "금융위원회") ("가이드라인" OR "개정" OR "간소화" OR "경고" OR "기준") -MOU -협약 -주가 -인사 -동정 -실적 -개원',
-        "badge_color": "#3B82F6",  # Blue
-        "badge_bg": "rgba(59, 130, 246, 0.1)"
-    },
-    "hospital_cost": {
-        "label": "질병·치료비 리얼리티",
-        "query": '("본인부담" OR "비급여" OR "병원비" OR "약제비" OR "수술비" OR "입원 난민" OR "치료비 폭탄") ("부담" OR "사각지대" OR "실태" OR "급증" OR "쓸 약" OR "치료 옵션") -MOU -협약 -개원 -주가 -실적 -봉사 -지사 -지부 -지역본부 -출장소 -캠페인',
-        "badge_color": "#10B981",  # Emerald/Green
-        "badge_bg": "rgba(16, 185, 129, 0.1)"
-    },
-    "caregiving": {
-        "label": "간병·돌봄 대란",
-        "query": '("간병비" OR "간병인" OR "간병파산" OR "간병지옥" OR "요양병원 간병") ("월 300" OR "월 400" OR "급증" OR "부담" OR "일당" OR "사각지대" OR "파산") -MOU -협약 -지자체 -봉사 -지사 -지부',
-        "badge_color": "#F59E0B",  # Amber
-        "badge_bg": "rgba(245, 158, 11, 0.1)"
-    },
-    "medtech": {
-        "label": "질병·치료비 리얼리티",
-        "query": '("암" OR "대장암" OR "신약" OR "전이" OR "폐암" OR "유방암") (급여 OR 비급여 OR 치료비 OR 유병자 OR 재발 OR "쓸 약" OR "치료 옵션") -MOU -주가 -개원 -프로필 -실적',
-        "badge_color": "#10B981",  # Emerald/Green
-        "badge_bg": "rgba(16, 185, 129, 0.1)"
-    },
-    # 신의료기술·혁신의료기술(선진입) — 비급여 비용·실손/특약 보장과 이어지는 기사 (2026-12-15 승현님 요청)
-    "new_medtech": {
-        "label": "질병·치료비 리얼리티",
-        "query": '("신의료기술" OR "혁신의료기술" OR "선진입 의료기술" OR "신의료기술평가" OR "혁신의료기기") ("비급여" OR "실손" OR "보장" OR "치료비" OR "급여" OR "환자" OR "통과" OR "평가") -MOU -협약 -주가 -실적 -상장 -투자 -채용 -인사 -개원',
-        "badge_color": "#10B981",  # Emerald/Green
-        "badge_bg": "rgba(16, 185, 129, 0.1)"
-    },
-    "reform_insurance": {
-        "label": "제도·정책 이슈",
-        "query": '("건강보험" OR "건보 재정" OR "필수의료" OR "의료개혁" OR "건보료") ("개정" OR "급여" OR "사각지대" OR "부담") -지자체 -MOU -동정 -인사 -주가 -실적 -지사 -지부 -지역본부 -출장소 -캠페인',
-        "badge_color": "#3B82F6",  # Blue
-        "badge_bg": "rgba(59, 130, 246, 0.1)"
-    },
-    "product_trend": {
-        "label": "상품·시장 동향",
-        "query": '("보험" OR "특약" OR "담보" OR "수술비") ("신상품" OR "절판" OR "한도축소" OR "보장강화" OR "인상") -대출 -주담대 -금리 -이자 -저당 -실적발표 -분기 -주식 -목표주가 -영업이익 -주가 -MOU',
-        "badge_color": "#06B6D4",  # Cyan
-        "badge_bg": "rgba(6, 182, 212, 0.1)"
-    },
-    "motivation": {
-        "label": "성공·동기부여",
-        "query": '("보험왕" OR "MDRT" OR "삼성화재 RC" OR "보장분석" OR "설계사") ("성공" OR "노하우" OR "미담" OR "사례") -주가 -주식 -실적 -분기',
-        "badge_color": "#C026D3",  # Fuchsia
-        "badge_bg": "rgba(192, 38, 211, 0.1)"
-    },
-    "assembly_petition": {
-        "label": "국회청원 (보험·의료)",
-        "query": '"국민동의청원" OR "국회 청원" ("급여화" OR "비급여" OR "치료비" OR "신약")',
-        "badge_color": "#EC4899",  # Pink
-        "badge_bg": "rgba(236, 72, 153, 0.1)"
-    },
-    "youtube": {
-        "label": "유튜브 핫이슈",
-        "query": "", # 유튜브 검색 스크래퍼로 별도 진행
-        "badge_color": "#EF4444",  # Red
-        "badge_bg": "rgba(239, 68, 68, 0.1)"
-    }
-}
-
-# 브라우저 헤더 설정
-HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7'
-}
-
 def are_titles_similar(title1, title2, threshold=0.35):
     """두 기사 제목의 유사도를 계산하여 중복 여부 판정 (동일 기관/병원명 중복 원천 차단)"""
     t1 = re.sub(r'[^a-zA-Z0-9가-힣]', '', title1).lower()
@@ -737,9 +620,6 @@ def analyze_youtube_videos_batch(videos):
 # Gemini API 일일 안전 쿼터 관리자
 GEMINI_QUOTA_LIMIT = 16
 GEMINI_QUOTA_USED = 0
-DISABLE_GEMINI_FLAG = "--no-gemini" in sys.argv
-CI_MODE = "--ci" in sys.argv
-DRY_RUN = "--dry-run" in sys.argv
 _USED_HOOKS = set()  # 이번 실행에서 이미 쓴 스마트 파서 화법 (카드 간 문장 중복 방지)
 
 def generate_smart_fact_hook(title: str, body: str, category: str, is_promo: bool = False) -> str:
@@ -1158,75 +1038,6 @@ def is_outdated_content(title):
             
     return False
 
-RECENT_URLS_FILE = "recent_published_urls.json"
-# 예전엔 기사 5일·유튜브 3일만 기억해 2주 전 영상이 다시 올라왔음 -> 모두 14일
-RECENT_RETENTION_DAYS = 14
-
-def load_recent_urls():
-    # 최근 5일간 노출되었던 기사 URL 및 제목 목록 로드 (URL 완전일치 + 제목 유사도 이중 체크용)
-    if not os.path.exists(RECENT_URLS_FILE):
-        return set(), []
-    try:
-        with open(RECENT_URLS_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            now = datetime.now()
-            valid_urls = set()
-            valid_titles = []
-            for u, val in data.items():
-                try:
-                    if isinstance(val, dict):
-                        date_str = val.get("date", "")
-                        title = val.get("title", "")
-                    else:
-                        date_str = val
-                        title = ""
-                    dt = datetime.strptime(date_str, "%Y-%m-%d")
-                    # 오늘 날짜 기록은 제외: 같은 날 재실행(아침열기 반영용 두 번째 실행 등)에서
-                    # 새벽 실행이 올린 기사까지 '이미 배포됨'으로 걸러져 화면이 비는 것을 막음
-                    if date_str == now.strftime("%Y-%m-%d"):
-                        continue
-                    if (now - dt).days <= RECENT_RETENTION_DAYS:
-                        valid_urls.add(u)
-                        if title:
-                            valid_titles.append(title)
-                except Exception:
-                    pass
-            return valid_urls, valid_titles
-    except Exception:
-        return set(), []
-
-def save_recent_urls(new_items):
-    # 오늘 최종 배포된 기사 URL+제목 저장 및 5일 지나면 자동 정제
-    urls_dict = {}
-    if os.path.exists(RECENT_URLS_FILE):
-        try:
-            with open(RECENT_URLS_FILE, "r", encoding="utf-8") as f:
-                urls_dict = json.load(f)
-        except Exception:
-            urls_dict = {}
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    for item in new_items:
-        u = item.get("link") if isinstance(item, dict) else item
-        title = item.get("title", "") if isinstance(item, dict) else ""
-        if u:
-            urls_dict[u] = {"date": today_str, "title": title}
-    now = datetime.now()
-    cleaned_dict = {}
-    for u, val in urls_dict.items():
-        try:
-            date_str = val.get("date", "") if isinstance(val, dict) else val
-            dt = datetime.strptime(date_str, "%Y-%m-%d")
-            if (now - dt).days <= RECENT_RETENTION_DAYS:
-                cleaned_dict[u] = val if isinstance(val, dict) else {"date": val, "title": ""}
-        except Exception:
-            pass
-    try:
-        with open(RECENT_URLS_FILE, "w", encoding="utf-8") as f:
-            json.dump(cleaned_dict, f, ensure_ascii=False, indent=2)
-        print(f"[완료] 최근 노출 기사 URL {len(cleaned_dict)}건 {RECENT_URLS_FILE}에 저장 완료.")
-    except Exception as e:
-        print(f"[경고] 최근 기사 URL 저장 실패: {e}")
-
 def fetch_category_news(cat_id, info, limit=8):
     # 구글 뉴스 RSS를 사용하여 각 테마별 실시간 뉴스 수집
     recent_published_urls, recent_published_titles = load_recent_urls()
@@ -1311,7 +1122,7 @@ def fetch_category_news(cat_id, info, limit=8):
                 continue
 
             # [주제 단위 반복 차단] 다른 매체가 쓴 같은 이야기 (최근 14일 게재 제목과 고유 단어 2개 이상 겹침)
-            _rep = bf.find_repeat(clean_title, _TOPIC_HISTORY, _FOCUS_GENERIC)
+            _rep = bf.find_repeat(clean_title, TOPIC_HISTORY, TOPIC_GENERIC)
             if _rep:
                 print(f"      [주제반복] {_rep[0]} '{_rep[1][:25]}'와 같은 이야기({', '.join(_rep[2])}) 제외: {clean_title}")
                 continue
@@ -1642,305 +1453,6 @@ def calculate_sales_relevance_score(item):
     return score
 
 
-def is_within_14_days(published_text):
-    if not published_text:
-        return False
-    text = published_text.strip().lower()
-    recent_kws = ["방금", "실시간", "초 전", "분 전", "시간 전", "live", "now", "second", "seconds", "minute", "minutes", "hour", "hours"]
-    if any(kw in text for kw in recent_kws):
-        return True
-    match = re.search(r'(\d+)\s*(일\s*전|주\s*전|주일\s*전|day|days|week|weeks)', text)
-    if not match:
-        return False
-    val = int(match.group(1))
-    unit = match.group(2)
-    if "일" in unit or "day" in unit:
-        return val <= 30
-    elif "주" in unit or "week" in unit:
-        return val <= 4
-    return False
-
-def parse_view_count(view_text):
-    if not view_text:
-        return 0
-    text = view_text.replace(",", "").strip()
-    if "없음" in text or "no views" in text.lower():
-        return 0
-    match = re.search(r'([\d\.]+)\s*(만|천|k|m|회|views)?', text, re.IGNORECASE)
-    if not match:
-        return 0
-    val_str = match.group(1)
-    unit = match.group(2)
-    try:
-        val = float(val_str)
-    except ValueError:
-        return 0
-    if not unit:
-        return int(val)
-    unit = unit.lower()
-    if unit == '만':
-        return int(val * 10000)
-    elif unit in ['천', 'k']:
-        return int(val * 1000)
-    elif unit == 'm':
-        return int(val * 1000000)
-    else:
-        return int(val)
-
-def fetch_youtube_trends(limit=10, recent_published_urls=None):
-    recent_published_urls = recent_published_urls or set()
-    queries = [
-        "비통치 비특치 암통원치료비",
-        "비급여통원치료비 암",
-        "비급여특수치료비",
-        "수술비 보험 추천",
-        "비특치 비통치 보험",
-        "무사고 연장 보험",
-        "간편심사 3N5 보험",
-        "보험 리모델링 필수",
-        "암 진료비 지원",
-        "비급여 수술비",
-        "유병자 암보험",
-        "보험 리모델링"
-    ]
-    all_videos = []
-    seen_ids = set()
-    context = ssl._create_unverified_context()
-    exclude_channels = ["뉴스", "속보", "KBS", "MBC", "SBS", "YTN", "연합뉴스", "뉴스1", "뉴시스", "JTBC", "채널A", "MBN", "국회", "정부", "시사", "TV조선"]
-    exclude_titles = ["인사", "동정", "임명", "인사발령", "속보", "보도", "토론회"]
-    insurance_kws = ["보험", "실비", "실손", "수술비", "암", "보상", "보험금", "치료비", "간편심사", "유병자", "청구", "설계사", "종수술비", "mdrt"]
-
-    # 전화번호/상담시간 안내성 광고 영상 차단용 정규식·키워드
-    phone_re = re.compile(r'(01[016789][-.\s]?\d{3,4}[-.\s]?\d{4})|(\d{2,4}-\d{3,4}-\d{4})')
-    time_ad_kws = ["상담시간", "상담 시간", "상담전화", "상담 전화", "문의전화", "문의 전화", "무료상담", "콜센터", "고객센터", "카톡상담", "전화상담", "평일 09"]
-
-    for q in queries:
-        try:
-            encoded_query = urllib.parse.quote(q)
-            url = f"https://www.youtube.com/results?search_query={encoded_query}&hl=ko&gl=KR"
-            req = urllib.request.Request(url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                "Accept-Language": "ko-KR,ko;q=0.9",
-                "Cookie": "PREF=hl=ko&gl=KR"
-            })
-            with urllib.request.urlopen(req, timeout=8, context=context) as response:
-                html = response.read().decode('utf-8')
-                match = re.search(r'var ytInitialData = ({.*?});</script>', html)
-                if not match:
-                    continue
-                data = json.loads(match.group(1))
-                contents = data.get("contents", {}).get("twoColumnSearchResultsRenderer", {}).get("primaryContents", {}).get("sectionListRenderer", {}).get("contents", [])
-                
-                for section in contents:
-                    items = section.get("itemSectionRenderer", {}).get("contents", [])
-                    for item in items:
-                        v = item.get("videoRenderer")
-                        if not v:
-                            continue
-                        video_id = v.get("videoId")
-                        if not video_id or video_id in seen_ids:
-                            continue
-                        if f"https://www.youtube.com/watch?v={video_id}" in recent_published_urls:
-                            continue
-                        title = "".join([r.get("text", "") for r in v.get("title", {}).get("runs", [])])
-                        if bf.find_repeat(title, _TOPIC_HISTORY, _FOCUS_GENERIC):
-                            continue  # 최근 14일 안에 다룬 이야기의 영상
-                        channel_name = "".join([r.get("text", "") for r in v.get("ownerText", {}).get("runs", [])])
-                        published_text = v.get("publishedTimeText", {}).get("simpleText", "")
-                        view_count_text = v.get("viewCountText", {}).get("simpleText", "")
-                        desc_runs = v.get("detailedMetadataSnippets", [{}])[0].get("snippetText", {}).get("runs", [])
-                        description = "".join([r.get("text", "") for r in desc_runs])
-                        
-                        channel_lower = channel_name.lower()
-                        title_lower = title.lower()
-                        if any(ec in channel_lower for ec in exclude_channels) or any(et in title_lower for et in exclude_titles):
-                            continue
-                        if not any(kw in title_lower or kw in channel_lower for kw in insurance_kws):
-                            continue
-                        # 한글 유효성 안전 필터: 제목+설명에 한글 완성형 음절이 5자 미만인 영문 위주 콘텐츠 배제
-                        if len(re.findall(r'[가-힣]', title + description)) < 5:
-                            continue
-                        combined_text = f"{title} {description}"
-                        if phone_re.search(combined_text) or any(kw in combined_text for kw in time_ad_kws):
-                            continue
-                        if not is_within_14_days(published_text):
-                            continue
-                        views = parse_view_count(view_count_text)
-                        if views < 1000:
-                            continue
-                        seen_ids.add(video_id)
-                        all_videos.append({
-                            "title": title.strip(),
-                            "link": f"https://www.youtube.com/watch?v={video_id}",
-                            "pub_date_str": published_text.strip(),
-                            "views": views,
-                            "view_count_str": f"조회수 {views:,}회",
-                            "source": channel_name.strip(),
-                            "description": description.strip(),
-                            "category_id": "youtube",
-                            "category_label": "유튜브 핫이슈",
-                            "badge_color": "#EF4444",
-                            "badge_bg": "rgba(239, 68, 68, 0.1)"
-                        })
-        except Exception:
-            pass
-    all_videos.sort(key=lambda x: x["views"], reverse=True)
-    return all_videos
-
-
-# =========================================================================
-# 금감원 공식 보도자료 / 소비자경보 직접 수집 (뉴스 검색에 잡히기 전에 가장 빠르고 공신력 높음)
-# =========================================================================
-FSS_BOARDS = [("보도자료", "B0000188", "200218"), ("소비자경보", "B0000175", "200204")]
-FSS_KEEP = ["보험", "실손", "간병", "비급여", "백내장", "도수치료", "치매", "요양", "손해사정"]
-# 보험 단어가 있어도 설계사 영업과 무관한 공지성 글(합격자 발표, 보험사 결산 등)은 제외
-FSS_DROP = ["합격", "채용", "임명", "인사발령", "나눔", "봉사", "후원", "협약", "MOU", "결산", "영업실적",
-            "경영실적", "지급여력", "건전성", "당기순이익", "계리사"]
-FSS_MAX_AGE_DAYS = 2  # 오늘 포함 3일치: 주말·연휴 직후 브리핑에도 직전 발표분이 남도록
-
-
-def parse_fss_board(page_html):
-    """금감원 게시판 목록 HTML -> [(글번호, 제목, 담당부서, 등록일)]"""
-    rows = re.findall(r'<td class="title"><a href="[^"]*nttId=(\d+)[^"]*">(.*?)</a></td>\s*<td>(.*?)</td>\s*<td>\s*(\d{4}-\d{2}-\d{2})\s*</td>', page_html, re.S)
-    # 목록 제목은 부제 앞에서 잘려 끝에 여는 괄호(「)만 남는 경우가 있어 제거
-    return [(n, re.sub(r'[「『]\s*$', '', _html_unescape(re.sub(r'<[^>]+>', '', t))).strip(), d.strip(), dt) for n, t, d, dt in rows]
-
-
-def fss_relevant(title):
-    return any(k in title for k in FSS_KEEP) and not any(k in title for k in FSS_DROP)
-
-
-def fss_hook(title, board):
-    """금감원 공식 자료용 현장 화법 (주제어별 고정 문장: 공식 발표라 Gemini 쿼터를 쓰지 않음)"""
-    if board == "소비자경보":
-        return "금감원이 소비자경보를 발령했습니다. 고객님께 같은 피해가 생기지 않도록 사례와 예방 요령을 먼저 안내해 주세요."
-    if any(k in title for k in ["영업", "설계사", "불완전판매", "승환", "유의사항", "민원"]):
-        return "금감원이 보험 가입·영업 시 유의사항을 안내했습니다. 상담·청약 절차에 문제가 없는지 스스로 점검하고, 고객님께도 확인 요령을 알려 드려 신뢰를 높이세요."
-    if "보험사기" in title:
-        return "보험사기 관련 공식 발표입니다. 무심코 하는 과장·허위 청구도 문제가 될 수 있음을 고객님께 미리 안내해 주세요."
-    if any(k in title for k in ["실손", "백내장", "도수치료", "비급여", "보험금", "지급", "심사", "보상"]):
-        return "보험금 지급·심사 기준과 관련된 금감원 공식 발표입니다. 고객님의 기존 실손·보장에 어떻게 적용되는지 점검해 안내해 보세요."
-    if any(k in title for k in ["간병", "치매", "요양"]):
-        return "간병·요양 관련 금감원 공식 발표입니다. 고객님의 간병인 지원·간병비 보장에 공백이 없는지 함께 확인해 보세요."
-    return "금감원의 보험 관련 공식 발표입니다. 고객 상담에 영향이 있는지 확인하고, 바뀐 점과 유의할 점을 미리 안내해 주세요."
-
-
-# 금감원 공식 자료와 같은 사건을 다룬 뉴스 기사 판별용 (이미 게재한 공식 자료도 포함해 다음 날 재등장 방지)
-FSS_TITLES = []
-FSS_GENERIC = {"보험", "가입", "소비자", "유의사항", "금감원", "금융감독원", "안내", "발표", "개최", "강화", "점검",
-               "경고", "주의", "확대", "개선", "추진", "실시", "보험사", "금융", "관련", "설명", "사례", "조치", "요령",
-               "예방", "피해", "보험금", "보험료"}
-_PARTICLES = ("에서", "으로", "에게", "까지", "부터", "에도", "에는")
-
-
-def _fss_tokens(title):
-    """공식 자료 제목의 고유 단어 (일반어 제외, 조사 제거)"""
-    toks = []
-    for w in re.findall(r'[가-힣A-Za-z0-9]{2,}', title):
-        for p in _PARTICLES:
-            if w.endswith(p) and len(w) - len(p) >= 2:
-                w = w[:-len(p)]
-                break
-        if w not in FSS_GENERIC and w not in toks:
-            toks.append(w)
-    return toks
-
-
-def fss_overlap(title):
-    """뉴스 제목이 게재 대상 금감원 공식 자료와 같은 사건이면 True (고유 단어 2개 이상 일치)"""
-    for ft in FSS_TITLES:
-        toks = _fss_tokens(ft)
-        if len(toks) >= 2 and sum(1 for t in toks if t in title) >= 2:
-            return True
-    return False
-
-
-def fetch_fss_official(recent_urls=(), limit=3):
-    """금감원 보도자료·소비자경보 게시판에서 최근 보험 관련 공식 발표를 직접 수집 (최신순 최대 limit건)"""
-    today = datetime.now().date()
-    info = CATEGORIES["fss_official"]
-    FSS_TITLES.clear()
-    found = []
-    for board, bbs_id, menu_no in FSS_BOARDS:
-        try:
-            req = urllib.request.Request(f"https://www.fss.or.kr/fss/bbs/{bbs_id}/list.do?menuNo={menu_no}", headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=10) as r:
-                page = r.read().decode("utf-8", errors="replace")
-        except Exception as e:
-            print(f"[경고] 금감원 {board} 게시판 수집 실패: {e}")
-            continue
-        for ntt, title, dept, date_str in parse_fss_board(page):
-            link = f"https://www.fss.or.kr/fss/bbs/{bbs_id}/view.do?nttId={ntt}&menuNo={menu_no}"
-            dt = datetime.strptime(date_str, "%Y-%m-%d")
-            if (today - dt.date()).days > FSS_MAX_AGE_DAYS or not fss_relevant(title):
-                continue
-            FSS_TITLES.append(title)  # 이미 게재한 공식 자료도 뉴스 중복 판별 기준에 포함
-            if link in recent_urls:
-                continue
-            if bf.find_repeat(title, _TOPIC_HISTORY, _FOCUS_GENERIC):
-                print(f"      [주제반복] 금감원 공식 자료도 최근 다룬 이야기라 제외: {title}")
-                continue
-            found.append({
-                "title": title, "link": link, "source": f"금융감독원 {board}",
-                "pub_date_str": f"{date_str} · {dept}", "datetime": dt,
-                "category_id": "fss_official", "category_label": info["label"],
-                "badge_color": info["badge_color"], "badge_bg": info["badge_bg"],
-                "insight": fss_hook(title, board),
-            })
-    found.sort(key=lambda x: x["datetime"], reverse=True)
-    print(f"[정보] 금감원 공식 자료 {len(found[:limit])}건 수집")
-    return found[:limit]
-
-
-def fetch_assembly_petitions():
-    # 국회청원 수집 함수
-    # 동의 수로 거르지 않고 보험·의료·간병 관련성으로 고른다 (기준: data/quality_rules.json "petition").
-    # 예전엔 '중증질환 + 급여화' 단어가 둘 다 있어야 했고 보건의료 분야만 봐서,
-    # 5만 명 넘긴 '보험설계사 권익보호' 청원 같은 RC 직결 청원이 빠졌다.
-    print("[정보] '국회청원' 보험·의료·간병 관련 청원 수집 시작...")
-    api_url = "https://petitions.assembly.go.kr/api/petits?sttusCode=AGRE_PROGRS,CMIT_FRWRD,PETIT_FORMATN&proceedAt=proceed&pageUnit=100&recordCountPerPage=100"
-    petitions = []
-    try:
-        req = urllib.request.Request(api_url, headers={'User-Agent': 'Mozilla/5.0'})
-        res = urllib.request.urlopen(req, timeout=10).read().decode('utf-8')
-        items = json.loads(res)
-        selected = bf.select_petitions(items, datetime.now().strftime('%Y-%m-%d'))
-        print(f"[정보] 청원 {len(items)}건 중 보험·의료·간병 관련 {len(selected)}건 선정")
-
-        for item, score, groups, is_50k in selected:
-            st_code = item.get('sttusCode', '')
-            agre_co = int(item.get('agreCo') or 0)
-            title = ("[5만달성] " if is_50k else "") + item.get('petitSj', '')
-            path = 'onGoingAll' if st_code == 'AGRE_PROGRS' else ('cmtReferred' if st_code == 'CMIT_FRWRD' else 'registered')
-            link = f"https://petitions.assembly.go.kr/proceed/{path}/{item.get('petitId', '')}"
-            source_label = "국민동의청원 원문 (5만명 달성 회부)" if is_50k else "국민동의청원 원문 (동의 진행 중)"
-            end_de = (item.get('agreEndDe') or '')[:10]
-            obj_text = item.get('petitObjet', '') or item.get('petitCn', '') or ''
-            tag = "5만 달성" if is_50k else (groups[0] if groups else "보건의료")
-            print(f"      [청원] {title[:40]} (동의 {agre_co:,}명, 관련 {'/'.join(groups)} {score}점)")
-            petitions.append({
-                "title": title,
-                "link": link,
-                "pub_date_str": f"동의 {agre_co:,}명 · 마감 {end_de}" if end_de else f"동의 {agre_co:,}명",
-                "source": source_label,
-                "category_id": "assembly_petition",
-                "category_label": "국회청원",
-                "badge_color": "#EC4899",
-                "badge_bg": "rgba(236, 72, 153, 0.1)",
-                "disease_tag": f"국회청원 ({tag})",
-                "situation": obj_text[:120] + ("..." if len(obj_text) > 120 else ""),
-                "agree_count": agre_co,
-            })
-
-    except Exception as e:
-        print(f"[오류] petitions.assembly.go.kr API 수집 실패: {e}")
-
-    if not petitions:
-        print("[정보] 이번 기간 보험·의료·간병 관련 국회청원 없음.")
-
-    return petitions
-
-
 HOOK_SKIP_CATEGORIES = ("youtube", "assembly_petition", "fss_official")
 
 
@@ -1992,11 +1504,12 @@ def compile_briefing_data():
     recent_published_urls, _ = load_recent_urls()
 
     # 0. 아침열기 영업 방향 + 최근 14일 다룬 주제 로딩
-    global SALES_FOCUS, _FOCUS_GENERIC, _TOPIC_HISTORY, TODAY_PICK
+    global SALES_FOCUS, TODAY_PICK
     SALES_FOCUS = bf.load_sales_focus()
-    _FOCUS_GENERIC = bf.focus_generic_words(SALES_FOCUS)
-    _TOPIC_HISTORY = bf.load_topic_history(KEYWORD_HISTORY_FILE, RECENT_URLS_FILE)
-    print(f"[정보] 주제 반복 차단 기준: 최근 {bf.TOPIC_WINDOW_DAYS}일 게재 제목 {len(_TOPIC_HISTORY)}건")
+    TOPIC_GENERIC.clear()
+    TOPIC_GENERIC.update(bf.focus_generic_words(SALES_FOCUS))
+    TOPIC_HISTORY[:] = bf.load_topic_history(KEYWORD_HISTORY_FILE, RECENT_URLS_FILE)
+    print(f"[정보] 주제 반복 차단 기준: 최근 {bf.TOPIC_WINDOW_DAYS}일 게재 제목 {len(TOPIC_HISTORY)}건")
 
     # 1. 뉴스 카테고리별 기사 수집 (한도 10개까지 넉넉히 수집) + 영업 방향 주제별 추가 검색
     import concurrent.futures
@@ -2136,269 +1649,6 @@ def compile_briefing_data():
     attach_sales_hooks(all_data)
     return all_data
 
-# =========================================================================
-# 이달의 빈출 키워드 랭킹 (Trend Radar): 날짜별 게재 기사 제목을 누적해 최근 30일 TOP 5 산출
-# =========================================================================
-KEYWORD_HISTORY_FILE = os.path.join("data", "keyword_history.json")  # {"YYYY-MM-DD": [기사 제목, ...]}
-KEYWORD_HISTORY_DAYS = 60
-# ponytail: 고정 사전 방식 — 새로 뜨는 질병·제도 용어는 여기에 한 줄 추가 (형태소 분석은 과잉)
-TREND_KEYWORDS = {
-    "실손보험": ["실손", "실비"], "비급여": ["비급여"], "간병": ["간병"], "신약": ["신약"],
-    "급여 적용": ["급여화", "급여 적용", "급여 등재", "급여등재", "건보 적용", "건강보험 적용"],
-    "암": ["항암", "폐암", "유방암", "대장암", "위암", "간암", "췌장암", "갑상선암", "전립선암", "혈액암",
-           "방광암", "림프종", "백혈병", "암 진단", "암보험", "암 환자", "암환자", "암 치료", "암치료"],
-    "치매·요양": ["치매", "요양"], "산정특례": ["산정특례"], "로봇수술": ["로봇수술", "로봇 수술"],
-    "CAR-T": ["car-t"], "고지의무": ["고지의무"], "자동차보험": ["자동차보험", "車보험", "차보험"],
-    "손해율": ["손해율"], "절판": ["절판"], "리모델링": ["리모델링"], "유병자": ["유병자"],
-    "도수치료": ["도수"], "백내장": ["백내장"], "수술비": ["수술비"],
-    "치료비": ["치료비", "진료비", "병원비", "의료비"], "건강보험": ["건강보험", "건보"],
-    "약가": ["약가"], "희귀질환": ["희귀"], "보험사기": ["보험사기"], "태아보험": ["태아"],
-    "운전자보험": ["운전자보험"], "본인부담": ["본인부담"],
-}
-
-
-def trend_labels(title):
-    t = title.lower()
-    return [label for label, kws in TREND_KEYWORDS.items() if any(k in t for k in kws)]
-
-
-def top_keywords(history, today, days=30, n=5):
-    """history({날짜: [기사 제목]})에서 최근 days일 안에 가장 많은 기사가 언급한 키워드 TOP n -> [(키워드, 기사 수)]"""
-    since = (today - timedelta(days=days - 1)).isoformat()
-    cnt = {}
-    for d, titles in history.items():
-        if d >= since:
-            for t in titles:
-                for label in trend_labels(t):
-                    cnt[label] = cnt.get(label, 0) + 1
-    return sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
-
-
-def update_keyword_history(data):
-    """오늘 게재 기사 제목을 이력에 합치고(같은 날 재실행 시 합집합) 최근 30일 빈출 키워드 TOP 5를 반환.
-    청원은 며칠씩 반복 노출돼 빈도를 부풀리므로, 유튜브와 함께 집계에서 제외한다."""
-    today = datetime.now().date()
-    try:
-        with open(KEYWORD_HISTORY_FILE, "r", encoding="utf-8") as f:
-            history = json.load(f)
-    except Exception:
-        history = {}
-    titles = [it["title"] for cid, items in data.items()
-              if cid not in ("youtube", "assembly_petition") for it in items]
-    key = today.isoformat()
-    history[key] = sorted(set(history.get(key, [])) | set(titles))
-    keep_since = (today - timedelta(days=KEYWORD_HISTORY_DAYS)).isoformat()
-    history = {d: t for d, t in history.items() if d >= keep_since}
-    if not DRY_RUN:
-        try:
-            os.makedirs(os.path.dirname(KEYWORD_HISTORY_FILE), exist_ok=True)
-            with open(KEYWORD_HISTORY_FILE, "w", encoding="utf-8") as f:
-                json.dump(history, f, ensure_ascii=False, indent=1, sort_keys=True)
-        except Exception as e:
-            print(f"[경고] 키워드 이력 저장 실패(브리핑은 계속 진행): {e}")
-    return top_keywords(history, today)
-
-
-def build_trend_html(trend_top):
-    if not trend_top:
-        return ""
-    chips = "".join(f"<li><b>{i}</b>{label}<em>{cnt}</em></li>" for i, (label, cnt) in enumerate(trend_top, 1))
-    return f'<div class="trend-radar"><span class="trend-title">📈 최근 30일 빈출 키워드</span><ol class="trend-list">{chips}</ol></div>'
-
-
-# 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
-# 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "4"
-SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")
-PWA_HEAD = f"""    <meta name="theme-color" content="#1e3a8a">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="아침열기">
-    <link rel="manifest" href="manifest.webmanifest">
-    <link rel="icon" type="image/png" href="icons/icon-192.png">
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-    <link rel="stylesheet" href="app.css?v={APP_ASSET_VERSION}">
-    <script src="app.js?v={APP_ASSET_VERSION}" defer></script>"""
-
-
-CARD_ICON_PATHS = {   # 카드 오른쪽 위 작은 그림 (분야별)
-    "motivation": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path></svg>',
-    "product_trend": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path></svg>',
-    "youtube": '<svg class="card-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.518 3.545 12 3.545 12 3.545s-7.518 0-9.388.508a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.87.508 9.388.508 9.388.508s7.518 0 9.388-.508a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
-    "default": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>',
-}
-_HOOK_LABELS = ("💡 현장 화법 포인트:", "💡 경쟁사 상품 참고 메모:", "현장 화법 포인트:")
-
-
-def _hook_text(insight):
-    """화법 문장 앞에 붙어 온 꼬리표('💡 현장 화법 포인트:' 등)를 떼어 낸다."""
-    t = (insight or "").strip()
-    for lab in _HOOK_LABELS:
-        if t.startswith(lab):
-            t = t[len(lab):].strip()
-    return t
-
-
-def _badge_style(item):
-    # 분야별 배지 색은 CATEGORIES에서 오므로 이 한 곳만 인라인으로 둔다
-    return f"background-color: {item['badge_bg']}; color: {item['badge_color']};"
-
-
-def _news_card_html(cat_id, item):
-    """기사·유튜브 카드 한 장 (모양은 site.css, 카드 누르면 원문은 site.js)"""
-    esc = lambda x: _html_escape(str(x or ""), quote=True)
-    is_yt = cat_id == "youtube"
-    link, title, source = esc(item["link"]), esc(item["title"]), esc(item["source"])
-    badges = f'<span class="badge" style="{_badge_style(item)}">{esc(item["category_label"])}</span>'
-    if item.get("is_promo"):
-        badges += '<span class="badge badge-promo">타사 상품 동향 참고</span>'
-    if item.get("focus_hits"):
-        badges += '<span class="badge badge-focus">🎯 영업방향</span>'
-    body = ""
-    if is_yt:
-        ans = item.get("analysis") or {}
-        summary = (ans.get("summary") or "").strip()
-        if summary:
-            tags = " ".join(f'<span class="hook-badge yt-tag">{esc(t)}</span>' for t in ans.get("hashtags", []))
-            body = f'<div class="sales-hook-card yt-summary"><div class="yt-tags">{tags}</div><p class="hook-text">{esc(summary)}</p></div>'
-        date_html = (f'<span class="card-date"><span class="yt-views">{esc(item.get("view_count_str", ""))}</span>'
-                     f'({esc(item["pub_date_str"])})</span>')
-    else:
-        hook = _hook_text(item.get("insight"))
-        if hook:
-            promo = item.get("is_promo")
-            label = "💡 경쟁사 상품 참고 메모" if promo else "💡 현장 화법 포인트"
-            body = (f'<div class="sales-hook-card{" promo" if promo else ""}"><span class="hook-badge">{label}</span>'
-                    f'<p class="hook-text">{esc(hook)}</p></div>')
-        date_html = f'<span class="card-date">{esc(item["pub_date_str"])}</span>'
-    icon = CARD_ICON_PATHS.get(cat_id, CARD_ICON_PATHS["default"])
-    return (f'<div class="card{" youtube-card" if is_yt else ""}" data-category="{cat_id}" data-href="{link}">'
-            f'<div class="card-header">{badges}<span class="source-tag">{source}</span></div>'
-            f'<div class="card-title-row"><h3 class="card-title">{title}</h3>{icon}</div>'
-            f'{body}'
-            f'<div class="card-footer">{date_html}<a href="{link}" target="_blank" class="card-link" rel="noopener noreferrer">바로가기 -></a></div></div>')
-
-
-def _petition_card_html(item):
-    """국회청원 카드 한 장 (청원 글은 누구나 쓰므로 모두 이스케이프)"""
-    esc = lambda x: _html_escape(str(x or ""), quote=True)
-    link = esc(item["link"])
-    summary = esc((item.get("situation") or "").strip())
-    summary_html = (f'<div class="sales-hook-card"><span class="hook-badge">📋 청원 배경</span><p class="hook-text">{summary}</p></div>'
-                    if summary else "")
-    return (f'<article class="card petition-item" data-category="assembly_petition">'
-            f'<div class="card-header petition-meta"><span class="badge disease-tag" style="{_badge_style(item)}">{esc(item.get("disease_tag", "국회청원"))}</span>'
-            f'<span class="source-tag petition-period">{esc(item["pub_date_str"])}</span></div>'
-            f'<h3 class="card-title petition-item-title"><a href="{link}" target="_blank" rel="noopener">[국회청원] {esc(item["title"].replace("[청원] ", ""))}</a></h3>'
-            f'{summary_html}'
-            f'<div class="card-footer petition-footer"><span class="card-date">{esc(item["source"].replace("국민동의청원", "국회청원"))}</span>'
-            f'<a href="{link}" class="card-link btn-link" target="_blank" rel="noopener">청원내용 확인하기 -></a></div></article>')
-
-
-def build_html_card_news(data, today_str, trend_top=None):
-    # HTML 카드뉴스 빌드 함수
-    trend_html = build_trend_html(trend_top)
-    card_elements = []
-    
-    for cat_id in CATEGORIES:
-        for item in data.get(cat_id, []):
-            if cat_id == "assembly_petition":
-                card_elements.append(_petition_card_html(item))
-            else:
-                card_elements.append(_news_card_html(cat_id, item))
-
-    # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
-    tab_cards = [(cid, bf.card_badge_label(cid, it)) for cid in CATEGORIES for it in data.get(cid, [])]
-    cards_grid_html = "\n".join(card_elements) if card_elements else "<div class='no-data'>오늘의 브리핑 데이터가 비어 있습니다.</div>"
-    html_template = open(SITE_TEMPLATE, encoding="utf-8").read()
-    return html_template.replace("$PWA_HEAD", PWA_HEAD)\
-        .replace("$ASSET_VERSION", APP_ASSET_VERSION)\
-        .replace("$BRIEFING_TITLE", BRIEFING_TITLE)\
-                        .replace("$TODAY_STR", today_str)\
-                        .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS) if SHOW_TODAY_PICK else "")\
-                        .replace("$TREND_RADAR", trend_html)\
-                        .replace("$TAB_BUTTONS", bf.build_tab_buttons(tab_cards))\
-                        .replace("$CARDS_GRID", cards_grid_html)
-
-# =========================================================================
-# 내 우편함(arsen-mailbox) 연동: 브리핑 요약을 '보험마케팅' 방에 올리고 비서들을 부른다
-# =========================================================================
-# GitHub Secret MAILBOX_INVITE = 우편함에서 '사람' 참가자(뉴스봇)로 받은 초대 링크 전체
-#   예) https://my-mailbox.exodusy5351.workers.dev/r/<방ID>/#k=amk_...
-# 설정이 없으면 이 단계는 조용히 건너뛴다(기존 브리핑에는 영향 없음).
-MAILBOX_MAX_BYTES = 3900   # 우편함 글 한 건 한도: 4KB · 2000자
-MAILBOX_MAX_CHARS = 1900
-MAILBOX_PER_LABEL = 2      # 테마별로 올릴 기사 수
-
-
-def build_mailbox_text(data, today_str):
-    """우편함용 짧은 브리핑. '다들,'로 시작해야 방의 비서 전원에게 질문으로 걸린다."""
-    head = [
-        f"다들, 확인 부탁해요. [{BRIEFING_TITLE}] {today_str}",
-        "카드뉴스: https://exodusy5351-lgtm.github.io/morning_briefing/",
-    ]
-    tail = ["", "요청: 각자 오늘 영업에 쓸 포인트 1개와 고객 상담 멘트 1줄씩 답글로 달아주세요."]
-    by_label = {}
-    for cat_id, info in CATEGORIES.items():
-        items = data.get(cat_id) or []
-        if isinstance(items, list):
-            by_label.setdefault(info["label"], []).extend(i for i in items if isinstance(i, dict) and i.get("title"))
-    body = []
-    for label, items in by_label.items():
-        if items:
-            body.append(f"■ {label}")
-            body.extend(f"- {i['title'][:70]}" for i in items[:MAILBOX_PER_LABEL])
-
-    def fits(lines):
-        text = "\n".join(lines)
-        return len(text) <= MAILBOX_MAX_CHARS and len(text.encode("utf-8")) <= MAILBOX_MAX_BYTES
-
-    lines = list(head)
-    for line in body:  # 한도 안에서 앞쪽 테마부터 채운다
-        if not fits(lines + [line] + tail):
-            break
-        lines.append(line)
-    return "\n".join(lines + tail)
-
-
-def parse_mailbox_invite(link):
-    """초대 링크 -> (메시지 API 주소, 열쇠). 형식이 틀리면 None."""
-    m = re.match(r"^(https://[^/]+)/r/([\w-]+)/?#k=(amk_[\w-]+)$", re.sub(r"\s+", "", link or ""))
-    if not m:
-        return None
-    base, room, key = m.groups()
-    return f"{base}/api/rooms/{room}/messages", key
-
-
-def post_to_mailbox(data, today_str):
-    parsed = parse_mailbox_invite(os.environ.get("MAILBOX_INVITE", ""))
-    if not parsed:
-        raw = re.sub(r"\s+", "", os.environ.get("MAILBOX_INVITE", ""))
-        if not raw:
-            print("[정보] MAILBOX_INVITE 미설정 — 우편함 전송 생략")
-        else:  # 값은 비밀이라 내용 대신 형식 단서만 남긴다
-            print("[오류] MAILBOX_INVITE 형식 오류 — 우편함 전송 생략. "
-                  f"길이 {len(raw)}자, https 시작 {raw.startswith('https://')}, '/r/' 포함 {'/r/' in raw}, "
-                  f"'#k=amk_' 포함 {'#k=amk_' in raw}, 공간열쇠(ams_) 여부 {'ams_' in raw}, 연결문구 여부 {'[ARSEN' in raw or 'X-Mailbox-Key' in raw}")
-        return
-    if DRY_RUN:
-        print("[DRY-RUN] 우편함 전송 생략")
-        return
-    url, key = parsed
-    text = build_mailbox_text(data, today_str)
-    req = urllib.request.Request(
-        url,
-        data=json.dumps({"text": text}).encode("utf-8"),
-        method="POST",
-        headers={"x-mailbox-key": key, "content-type": "application/json", "user-agent": "morning-briefing/1.0"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as res:
-            print(f"[완료] 우편함 전송 성공 (HTTP {res.status}, {len(text)}자)")
-    except Exception as e:  # 우편함 실패가 브리핑 전체를 막지 않도록
-        print(f"[오류] 우편함 전송 실패 — 브리핑은 정상 완료: {type(e).__name__} {getattr(e, 'code', '')}")
-
-
 SECOND_RUN_QUOTA = 3  # 같은 날 두 번째 실행: 오늘의 한 건(1회) + 여유분만 사용
 CARD_GEMINI_RESERVE = 2  # 카드뉴스용 Gemini 최대 2회(전체 1회 + 기사 줄여 1회), 기존 한도에서 떼어 둔다 (하루 총량은 그대로)
 
@@ -2516,72 +1766,10 @@ def make_card_news(data, today, first_run_today=True):
     return result
 
 
-# =========================================================================
-# 아침열기 초안: 공개 사이트(RC도 봄)에는 싣지 않고 영업단장 메일로만 보낸다
-# GitHub Secrets: MAIL_USERNAME(보내는 Gmail 주소), MAIL_APP_PASSWORD(Gmail 앱 비밀번호),
-#                 MAIL_TO(받는 주소, 없으면 MAIL_USERNAME). 하나라도 없으면 조용히 건너뜀.
-# 로그는 공개 리포에서 누구나 볼 수 있으므로 주소·초안 내용은 로그에 찍지 않는다.
-# =========================================================================
-def send_private_draft(pick_result, today, first_run_today=True):
-    if not pick_result or not pick_result.get("morning_draft"):
-        print("[정보] 아침열기 초안 없음 — 메일 발송 생략")
-        return False
-    draft = pick_result["morning_draft"]
-    body_lines = [draft, "", "-" * 30, "오늘의 한 건 기사"]
-    for p in pick_result.get("picks", []):
-        it = p["item"]
-        body_lines += [f"· {it['title']}", f"  {it.get('link', '')}"]
-    body_lines += ["", "이 초안은 공개 사이트에 올라가지 않고 이 메일로만 보내집니다."]
-    body = "\n".join(body_lines)
-
-    if not CI_MODE:  # 로컬 실행: 파일로도 남김 (.gitignore의 morning_briefing_*.txt 패턴)
-        path = f"morning_briefing_draft_{today.strftime('%Y%m%d')}.txt"
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(body)
-            print(f"[완료] 아침열기 초안 파일 저장: {path}")
-        except Exception as e:
-            print(f"[오류] 아침열기 초안 파일 저장 실패: {e}")
-
-    user = os.environ.get("MAIL_USERNAME", "").strip()
-    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
-    to = os.environ.get("MAIL_TO", "").strip() or user
-    if not (user and pw):
-        print("[정보] MAIL_USERNAME/MAIL_APP_PASSWORD 미설정 — 아침열기 초안 메일 발송 생략")
-        return False
-    if not first_run_today:
-        print("[정보] 오늘 두 번째 실행 — 아침열기 초안 메일은 새벽 실행에서 이미 보냄, 생략")
-        return False
-    if DRY_RUN:
-        print("[DRY-RUN] 아침열기 초안 메일 발송 생략")
-        return False
-
-    import smtplib
-    from email.mime.text import MIMEText
-    from email.header import Header
-    msg = MIMEText(body, "plain", "utf-8")
-    msg["Subject"] = Header(f"[모닝브리핑] {today.month}/{today.day} 아침열기 초안", "utf-8")
-    msg["From"] = user
-    msg["To"] = to
-    try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as smtp:
-            smtp.login(user, pw)
-            smtp.sendmail(user, [to], msg.as_string())
-        print("[완료] 아침열기 초안 메일 발송 성공")
-        return True
-    except Exception as e:  # 메일 실패가 브리핑 전체를 막지 않도록. 예외 메시지에 주소가 섞일 수 있어 종류만 남김
-        print(f"[오류] 아침열기 초안 메일 발송 실패: {type(e).__name__}")
-        return False
-
-
-def ran_earlier_today():
-    """recent_published_urls.json에 오늘 날짜 기록이 있으면 오늘 이미 실행된 것"""
-    try:
-        with open(RECENT_URLS_FILE, "r", encoding="utf-8") as f:
-            today = datetime.now().strftime("%Y-%m-%d")
-            return any(isinstance(v, dict) and v.get("date") == today for v in json.load(f).values())
-    except Exception:
-        return False
+def build_html_card_news(data, today_str, trend_top=None):
+    """사이트 화면 만들기(briefing_site)에 이번 실행의 '오늘의 한 건'을 얹어 넘긴다."""
+    pick = bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS) if SHOW_TODAY_PICK else ""
+    return briefing_site.build_html_card_news(data, today_str, trend_top, pick)
 
 
 def main():

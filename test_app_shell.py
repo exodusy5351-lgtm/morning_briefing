@@ -15,8 +15,12 @@ def main():
     sizes = {i["sizes"] for i in m["icons"]}
     assert {"192x192", "512x512"} <= sizes
 
-    src = open(os.path.join(HERE, "briefing_agent.py"), encoding="utf-8").read()
-    assert "$PWA_HEAD" in src and 'replace("$PWA_HEAD", PWA_HEAD)' in src
+    src = open(os.path.join(HERE, "briefing_site.py"), encoding="utf-8").read()
+    assert '"$PWA_HEAD": PWA_HEAD' in src
+    tpl = open(os.path.join(HERE, "templates", "site.html"), encoding="utf-8").read()
+    assert "$PWA_HEAD" in tpl and "site.css?v=$ASSET_VERSION" in tpl and "site.js?v=$ASSET_VERSION" in tpl
+    for f in ["site.css", "site.js"]:
+        assert os.path.exists(os.path.join(HERE, f)), f"화면 파일 없음: {f}"
     ver = re.search(r'APP_ASSET_VERSION = "(\w+)"', src).group(1)
     sw = open(os.path.join(HERE, "sw.js"), encoding="utf-8").read()
     assert re.search(r"const VERSION = 'v(\w+)'", sw).group(1) == ver, "APP_ASSET_VERSION과 sw.js VERSION을 같이 올리세요"

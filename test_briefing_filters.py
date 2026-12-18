@@ -11,6 +11,10 @@ import os
 sys.argv = [sys.argv[0], "--dry-run", "--no-gemini"]
 with contextlib.redirect_stdout(io.StringIO()):
     import briefing_agent as b
+    import briefing_delivery as dl
+    import briefing_history as bh
+    import briefing_site as site
+    import briefing_sources as src
 import google.genai as genai_mod
 
 
@@ -154,34 +158,34 @@ SAMPLE = """<tbody>
 <tr><td class="num"> 20879 </td><td class="title"><a href="/fss/bbs/B0000188/view.do?nttId=230051&menuNo=200218&pageIndex=1">무료 강연, 박람회에서 보험 가입 시 소비자 유의사항</a></td><td>소비자피해예방국</td><td> 2026-09-21 </td><td>x</td></tr>
 <tr><td class="num"> 20870 </td><td class="title"><a href="/fss/bbs/B0000188/view.do?nttId=229239&menuNo=200218&pageIndex=1">2026년 제49회 보험계리사 및 손해사정사 최종 합격자 발표</a></td><td>보험감독국</td><td> 2026-09-18 </td><td>x</td></tr>
 </tbody>"""
-rows = b.parse_fss_board(SAMPLE)
+rows = src.parse_fss_board(SAMPLE)
 if len(rows) != 3 or rows[1] != ("230051", "무료 강연, 박람회에서 보험 가입 시 소비자 유의사항", "소비자피해예방국", "2026-09-21"):
     fails.append(f"금감원: 목록 파싱 실패 {rows}")
 elif rows[0][1].endswith("「"):
     fails.append(f"금감원: 제목 끝 여는 괄호 미제거 {rows[0][1]}")
 else:
-    keep = [b.fss_relevant(r[1]) for r in rows]
+    keep = [src.fss_relevant(r[1]) for r in rows]
     if keep != [False, True, False]:
         fails.append(f"금감원: 관련성 필터 오류(가짜투자/보험가입유의/계리사합격 = F,T,F 기대) {keep}")
-if "유의사항" not in b.fss_hook(rows[1][1], "보도자료") or "소비자경보" not in b.fss_hook("보험 사칭 주의", "소비자경보"):
+if "유의사항" not in src.fss_hook(rows[1][1], "보도자료") or "소비자경보" not in src.fss_hook("보험 사칭 주의", "소비자경보"):
     fails.append("금감원: 화법 분기 오류")
 
 # 7. 빈출 키워드: 라벨 매칭 + 최근 30일 창 계산 (경계일 포함, 30일 초과분 제외)
-lbl = b.trend_labels("소세포폐암 신약 급여 적용 …간병비 급증, CAR-T 치료제")
+lbl = bh.trend_labels("소세포폐암 신약 급여 적용 …간병비 급증, CAR-T 치료제")
 if not {"암", "신약", "급여 적용", "간병", "CAR-T"} <= set(lbl) or "치매·요양" in lbl:
     fails.append(f"키워드: 라벨 매칭 오류 {lbl}")
 from datetime import date
 hist = {"2026-09-21": ["신약 급여 적용"], "2026-08-23": ["간병비 폭증"], "2026-08-22": ["간병 지옥", "간병 파산"]}
-top = b.top_keywords(hist, date(2026, 9, 21), days=30, n=5)
+top = bh.top_keywords(hist, date(2026, 9, 21), days=30, n=5)
 if ("간병", 1) not in top or any(k == "간병" and c > 1 for k, c in top):
     fails.append(f"키워드: 30일 창 경계 오류(8/23은 포함, 8/22는 제외) {top}")
 if top[0] != ("간병", 1) or top[1][0] != "급여 적용":
     fails.append(f"키워드: 정렬(건수 내림차순, 동률은 가나다순) 오류 {top}")
-if b.build_trend_html([]) != "" or "<b>1</b>암<em>50</em>" not in b.build_trend_html([("암", 50)]):
+if site.build_trend_html([]) != "" or "<b>1</b>암<em>50</em>" not in site.build_trend_html([("암", 50)]):
     fails.append("키워드: 티커 HTML 오류")
 
 # 8. 금감원 공식 자료와 같은 사건의 뉴스 기사 판별
-b.FSS_TITLES[:] = ["무료 강연, 박람회에서 보험 가입 시 소비자 유의사항"]
+src.FSS_TITLES[:] = ["무료 강연, 박람회에서 보험 가입 시 소비자 유의사항"]
 SAME = ["무료 강연 뒤 보험 청약…금감원, 암행점검 강화",
         "“케이크 무료 강연이라더니 종신보험 권유”…금감원, 불건전 보험영업 경고",
         "박람회서 보험 가입했다면…금감원 “무료 강연 영업 주의”"]
@@ -195,10 +199,10 @@ for t in SAME:
 for t in DIFFERENT:
     if b.fss_overlap(t):
         fails.append(f"금감원 중복: 다른 기사가 제외됨 {t}")
-b.FSS_TITLES[:] = ["금감원, 실손보험 유의사항 안내"]  # 고유어가 1개뿐이면 오탐 위험 -> 판별하지 않음
+src.FSS_TITLES[:] = ["금감원, 실손보험 유의사항 안내"]  # 고유어가 1개뿐이면 오탐 위험 -> 판별하지 않음
 if b.fss_overlap("실손보험 청구 급증, 금감원 대책"):
     fails.append("금감원 중복: 고유어 1개짜리 공식 자료로 뉴스를 제외함")
-b.FSS_TITLES.clear()
+src.FSS_TITLES.clear()
 
 # 9. 타사·타업권 상품 홍보 기사는 홍보로 판별(=최종 제외), 정책·삼성화재·일반 기사는 오탐 없음
 def promo(t):
@@ -288,13 +292,13 @@ finally:
     b.urllib.request.urlopen, b.time.sleep = _orig_urlopen, _orig_sleep
 
 # 우편함 연동: 초대 링크 해석 + 글 한도(2000자·4KB) 안에 "다들,"로 시작해 비서 전원을 부르는지
-_u = b.parse_mailbox_invite("https://my-mailbox.exodusy5351.workers.dev/r/AbC-12_x/#k=amk_Zz9-_q")
+_u = dl.parse_mailbox_invite("https://my-mailbox.exodusy5351.workers.dev/r/AbC-12_x/#k=amk_Zz9-_q")
 if _u != ("https://my-mailbox.exodusy5351.workers.dev/api/rooms/AbC-12_x/messages", "amk_Zz9-_q"):
     fails.append(f"우편함 초대 링크 해석 오류: {_u}")
-if b.parse_mailbox_invite("") is not None or b.parse_mailbox_invite("http://x/r/a/#k=amk_b") is not None:
+if dl.parse_mailbox_invite("") is not None or dl.parse_mailbox_invite("http://x/r/a/#k=amk_b") is not None:
     fails.append("우편함: 잘못된 초대 링크를 통과시킴")
 _big = {cid: [{"title": f"{info['label']} 아주 긴 기사 제목 " * 8} for _ in range(5)] for cid, info in b.CATEGORIES.items()}
-_t = b.build_mailbox_text(_big, "오늘")
+_t = dl.build_mailbox_text(_big, "오늘")
 if not _t.startswith("다들,") or len(_t) > 2000 or len(_t.encode("utf-8")) > 4096:
     fails.append(f"우편함 글 한도 초과 또는 호출어 누락: {len(_t)}자 {len(_t.encode())}바이트")
 
