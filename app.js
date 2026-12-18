@@ -417,7 +417,9 @@
     buildTabs();
     var first = location.hash === '#news' ? 'news' : location.hash === '#cards' ? 'cards' : null;
     if (!first) { try { first = localStorage.getItem(KEY_VIEW); } catch (e) {} }
-    setView(first || 'cards');
+    // 코드를 넣은 사람·앱 아이콘으로 연 사람은 카드부터, 처음 온 RC는 기사부터(코드 화면에 막히지 않게)
+    if (!first) first = (getCode() || document.documentElement.classList.contains('standalone')) ? 'cards' : 'news';
+    setView(first);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
