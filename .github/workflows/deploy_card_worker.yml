@@ -44,6 +44,22 @@ jobs:
           if [ ${#OWNER_CODE} -lt 6 ]; then echo "::error::CARD_OWNER_CODE는 6자 이상으로 넣어 주세요"; exit 1; fi
           if [ -n "$RC_CODE" ] && [ ${#RC_CODE} -lt 6 ]; then echo "::error::CARD_RC_CODE는 6자 이상으로 넣어 주세요"; exit 1; fi
 
+      - name: Check Cloudflare token and account
+        run: |
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          if ! printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | grep -Eq '^[0-9a-f]{32}$'; then
+            echo "::error::CF_ACCOUNT_ID 모양이 계정 ID가 아니에요(영문 소문자·숫자 32자, 앞뒤 빈칸 없이). Cloudflare 'Workers & Pages' 화면 오른쪽의 계정 ID를 다시 복사해 넣어 주세요"; exit 1
+          fi
+          v=$(curl -s -H "$auth" "$CF_API/user/tokens/verify")
+          if [ "$(echo "$v" | jq -r '.result.status // empty')" != "active" ]; then
+            echo "::error::CF_API_TOKEN이 살아 있는 토큰이 아니에요. 토큰 값을 다시 복사해 넣어 주세요: $(echo "$v" | jq -c '.errors')"; exit 1
+          fi
+          w=$(curl -s -H "$auth" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")
+          if [ "$(echo "$w" | jq -r '.success')" != "true" ]; then
+            echo "::error::토큰은 맞는데 이 계정 ID에서 Workers 권한이 없어요. CF_ACCOUNT_ID가 내 계정 ID인지, 토큰의 '계정 리소스'에 내 계정이 들어 있는지 확인해 주세요: $(echo "$w" | jq -c '.errors')"; exit 1
+          fi
+          echo "토큰·계정 ID 확인 완료"
+
       - name: Find or create private KV
         run: |
           auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
