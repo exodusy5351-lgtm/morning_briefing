@@ -2208,7 +2208,8 @@ def build_trend_html(trend_top):
 
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "3"
+APP_ASSET_VERSION = "4"
+SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")
 PWA_HEAD = f"""    <meta name="theme-color" content="#1e3a8a">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2220,714 +2221,98 @@ PWA_HEAD = f"""    <meta name="theme-color" content="#1e3a8a">
     <script src="app.js?v={APP_ASSET_VERSION}" defer></script>"""
 
 
+CARD_ICON_PATHS = {   # 카드 오른쪽 위 작은 그림 (분야별)
+    "motivation": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path></svg>',
+    "product_trend": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path></svg>',
+    "youtube": '<svg class="card-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.518 3.545 12 3.545 12 3.545s-7.518 0-9.388.508a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.87.508 9.388.508 9.388.508s7.518 0 9.388-.508a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
+    "default": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>',
+}
+_HOOK_LABELS = ("💡 현장 화법 포인트:", "💡 경쟁사 상품 참고 메모:", "현장 화법 포인트:")
+
+
+def _hook_text(insight):
+    """화법 문장 앞에 붙어 온 꼬리표('💡 현장 화법 포인트:' 등)를 떼어 낸다."""
+    t = (insight or "").strip()
+    for lab in _HOOK_LABELS:
+        if t.startswith(lab):
+            t = t[len(lab):].strip()
+    return t
+
+
+def _badge_style(item):
+    # 분야별 배지 색은 CATEGORIES에서 오므로 이 한 곳만 인라인으로 둔다
+    return f"background-color: {item['badge_bg']}; color: {item['badge_color']};"
+
+
+def _news_card_html(cat_id, item):
+    """기사·유튜브 카드 한 장 (모양은 site.css, 카드 누르면 원문은 site.js)"""
+    esc = lambda x: _html_escape(str(x or ""), quote=True)
+    is_yt = cat_id == "youtube"
+    link, title, source = esc(item["link"]), esc(item["title"]), esc(item["source"])
+    badges = f'<span class="badge" style="{_badge_style(item)}">{esc(item["category_label"])}</span>'
+    if item.get("is_promo"):
+        badges += '<span class="badge badge-promo">타사 상품 동향 참고</span>'
+    if item.get("focus_hits"):
+        badges += '<span class="badge badge-focus">🎯 영업방향</span>'
+    body = ""
+    if is_yt:
+        ans = item.get("analysis") or {}
+        summary = (ans.get("summary") or "").strip()
+        if summary:
+            tags = " ".join(f'<span class="hook-badge yt-tag">{esc(t)}</span>' for t in ans.get("hashtags", []))
+            body = f'<div class="sales-hook-card yt-summary"><div class="yt-tags">{tags}</div><p class="hook-text">{esc(summary)}</p></div>'
+        date_html = (f'<span class="card-date"><span class="yt-views">{esc(item.get("view_count_str", ""))}</span>'
+                     f'({esc(item["pub_date_str"])})</span>')
+    else:
+        hook = _hook_text(item.get("insight"))
+        if hook:
+            promo = item.get("is_promo")
+            label = "💡 경쟁사 상품 참고 메모" if promo else "💡 현장 화법 포인트"
+            body = (f'<div class="sales-hook-card{" promo" if promo else ""}"><span class="hook-badge">{label}</span>'
+                    f'<p class="hook-text">{esc(hook)}</p></div>')
+        date_html = f'<span class="card-date">{esc(item["pub_date_str"])}</span>'
+    icon = CARD_ICON_PATHS.get(cat_id, CARD_ICON_PATHS["default"])
+    return (f'<div class="card{" youtube-card" if is_yt else ""}" data-category="{cat_id}" data-href="{link}">'
+            f'<div class="card-header">{badges}<span class="source-tag">{source}</span></div>'
+            f'<div class="card-title-row"><h3 class="card-title">{title}</h3>{icon}</div>'
+            f'{body}'
+            f'<div class="card-footer">{date_html}<a href="{link}" target="_blank" class="card-link" rel="noopener noreferrer">바로가기 -></a></div></div>')
+
+
+def _petition_card_html(item):
+    """국회청원 카드 한 장 (청원 글은 누구나 쓰므로 모두 이스케이프)"""
+    esc = lambda x: _html_escape(str(x or ""), quote=True)
+    link = esc(item["link"])
+    summary = esc((item.get("situation") or "").strip())
+    summary_html = (f'<div class="sales-hook-card"><span class="hook-badge">📋 청원 배경</span><p class="hook-text">{summary}</p></div>'
+                    if summary else "")
+    return (f'<article class="card petition-item" data-category="assembly_petition">'
+            f'<div class="card-header petition-meta"><span class="badge disease-tag" style="{_badge_style(item)}">{esc(item.get("disease_tag", "국회청원"))}</span>'
+            f'<span class="source-tag petition-period">{esc(item["pub_date_str"])}</span></div>'
+            f'<h3 class="card-title petition-item-title"><a href="{link}" target="_blank" rel="noopener">[국회청원] {esc(item["title"].replace("[청원] ", ""))}</a></h3>'
+            f'{summary_html}'
+            f'<div class="card-footer petition-footer"><span class="card-date">{esc(item["source"].replace("국민동의청원", "국회청원"))}</span>'
+            f'<a href="{link}" class="card-link btn-link" target="_blank" rel="noopener">청원내용 확인하기 -></a></div></article>')
+
+
 def build_html_card_news(data, today_str, trend_top=None):
     # HTML 카드뉴스 빌드 함수
     trend_html = build_trend_html(trend_top)
     card_elements = []
     
-    for cat_id, info in CATEGORIES.items():
-        items = data.get(cat_id, [])
-        for item in items:
-            is_yt = cat_id == "youtube"
-            yt_class = "youtube-card" if is_yt else ""
-            
-            badge_style = f"background-color: {item['badge_bg']}; color: {item['badge_color']};"
-            source_style = "color: var(--yt-color);" if is_yt else ""
-            
-            if is_yt:
-                date_section = f'<span class="card-date"><span style="font-weight: 800; color: var(--yt-color); margin-right: 5px;">{item.get("view_count_str", "")}</span>({item["pub_date_str"]})</span>'
-                source_tag_html = f"<span class='source-tag' style='{source_style}'>{item['source']}</span>"
-            else:
-                date_section = f'<span class="card-date">{item["pub_date_str"]}</span>'
-                source_tag_html = f"<span class='source-tag'>{item['source']}</span>"
-                
-            if cat_id == "motivation":
-                icon_svg = '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path></svg>'
-            elif cat_id == "product_trend":
-                icon_svg = '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path></svg>'
-            elif is_yt:
-                icon_svg = '<svg class="card-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.518 3.545 12 3.545 12 3.545s-7.518 0-9.388.508a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.87.508 9.388.508 9.388.508s7.518 0 9.388-.508a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>'
-            else:
-                icon_svg = '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>'
-                
-            # 유튜브 상세 카드 뉴스 블록 (개별 영상 고유 요약 및 키워드)
-            yt_analysis_html = ""
-            if is_yt and item.get('analysis'):
-                ans = item['analysis']
-                video_summary_text = ans.get('summary', '').strip()
-                video_keywords = ans.get('hashtags', [])
-                if video_summary_text:
-                    kw_html = " ".join([f"<span class='hook-badge' style='background-color: #fee2e2; color: #dc2626; font-size: 11px; margin-right: 4px;'>{tag}</span>" for tag in video_keywords])
-                    yt_analysis_html = f'<div class="sales-hook-card" style="background-color: #fef2f2; border-left: 4px solid #ef4444;"><div style="margin-bottom: 6px;">{kw_html}</div><p class="hook-text" style="color: #991b1b;">{video_summary_text}</p></div>'
-                
-            promo_badge_html = ""
-            hook_badge_title = "💡 현장 화법 포인트"
-            card_bg_style = ""
-            if item.get("is_promo"):
-                promo_badge_html = "<span class='badge' style='background-color: rgba(217, 119, 6, 0.15); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.3); margin-left: 6px;'>타사 상품 동향 참고</span>"
-                hook_badge_title = "💡 경쟁사 상품 참고 메모"
-                card_bg_style = "background-color: #fffbeb; border-left: 4px solid #d97706;"
-
-            focus_badge_html = ("<span class='badge' style='background-color: rgba(14, 165, 233, 0.12); color: #0284c7; margin-left: 6px;'>🎯 영업방향</span>"
-                                if item.get("focus_hits") else "")
-            news_analysis_html = ""
-            sales_hook_text = item.get('insight', '').replace('💡 현장 화법 포인트: ', '').replace('💡 현장 화법 포인트:', '').replace('💡 경쟁사 상품 참고 메모: ', '').replace('💡 경쟁사 상품 참고 메모:', '').replace('현장 화법 포인트: ', '').replace('현장 화법 포인트:', '').strip() if (not is_yt and cat_id != "assembly_petition") else ""
-            
-            if sales_hook_text:
-                badge_style_promo = 'background-color: #fef3c7; color: #b45309;' if item.get('is_promo') else ''
-                text_style_promo = 'color: #92400e;' if item.get('is_promo') else ''
-                news_analysis_html = f'<div class="sales-hook-card" style="{card_bg_style}"><span class="hook-badge" style="{badge_style_promo}">{hook_badge_title}</span><p class="hook-text" style="{text_style_promo}">{sales_hook_text}</p></div>'
-            else:
-                news_analysis_html = ""
-
+    for cat_id in CATEGORIES:
+        for item in data.get(cat_id, []):
             if cat_id == "assembly_petition":
-                clean_pet_title = _html_escape(item['title'].replace('[청원] ', ''))  # 청원 원문은 누구나 쓰는 글이라 이스케이프
-                clean_source = item['source'].replace('국민동의청원', '국회청원')
-                petition_summary = _html_escape((item.get('situation') or '').strip())
-                petition_summary_html = (
-                    f'<div class="sales-hook-card"><span class="hook-badge">📋 청원 배경</span><p class="hook-text">{petition_summary}</p></div>'
-                    if petition_summary else ''
-                )
-                card_html = (
-                    f'<article class="card petition-item" data-category="assembly_petition">'
-                    f'<div class="card-header petition-meta"><span class="badge disease-tag" style="{badge_style}">{item.get("disease_tag", "국회청원")}</span>'
-                    f'<span class="source-tag petition-period" style="color: #EC4899; font-weight: 700;">{item["pub_date_str"]}</span></div>'
-                    f'<h3 class="card-title petition-item-title" style="margin-top: 12px; margin-bottom: 8px; line-height: 1.5;"><a href="{item["link"]}" target="_blank" rel="noopener" style="color: var(--text-main); text-decoration: none;">[국회청원] {clean_pet_title}</a></h3>'
-                    f'{petition_summary_html}'
-                    f'<div class="card-footer petition-footer" style="margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;"><span class="card-date" style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">{clean_source}</span>'
-                    f'<a href="{item["link"]}" class="card-link btn-link" target="_blank" rel="noopener" style="color: #EC4899; font-weight: 700;">청원내용 확인하기 -></a></div></article>'
-                )
-                card_elements.append(card_html)
-                continue
+                card_elements.append(_petition_card_html(item))
+            else:
+                card_elements.append(_news_card_html(cat_id, item))
 
-            card_html = (
-                f'<div class="card {yt_class}" data-category="{cat_id}" style="cursor: pointer;" onclick="window.open(\'{item["link"]}\', \'_blank\', \'noopener,noreferrer\')">'
-                f'<div class="card-header"><span class="badge" style="{badge_style}">{item["category_label"]}</span>{promo_badge_html}{focus_badge_html}{source_tag_html}</div>'
-                f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;"><h3 class="card-title">{item["title"]}</h3>{icon_svg}</div>'
-                f'{yt_analysis_html}{news_analysis_html}'
-                f'<div class="card-footer">{date_section}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
-            )
-            card_elements.append(card_html)
-            
     # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
     tab_cards = [(cid, bf.card_badge_label(cid, it)) for cid in CATEGORIES for it in data.get(cid, [])]
     cards_grid_html = "\n".join(card_elements) if card_elements else "<div class='no-data'>오늘의 브리핑 데이터가 비어 있습니다.</div>"
-    html_template = """<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>$BRIEFING_TITLE - $TODAY_STR</title>
-$PWA_HEAD
-    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
-    <style>
-        :root {
-            --bg-body: #f1f5f9;
-            --bg-glass: rgba(255, 255, 255, 0.7);
-            --bg-card: #ffffff;
-            --text-main: #0f172a;
-            --text-sub: #475569;
-            --text-muted: #64748b;
-            --border-color: #e2e8f0;
-            --accent-primary: #3b82f6;
-            --accent-primary-hover: #2563eb;
-            --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
-            --glow: rgba(59, 130, 246, 0.1);
-            --yt-color: #ef4444;
-            --yt-glow: rgba(239, 68, 68, 0.15);
-        }
-
-        [data-theme="dark"] {
-            --bg-body: #0b0f19;
-            --bg-glass: rgba(15, 23, 42, 0.7);
-            --bg-card: #1e293b;
-            --text-main: #f8fafc;
-            --text-sub: #cbd5e1;
-            --text-muted: #94a3b8;
-            --border-color: #334155;
-            --accent-primary: #60a5fa;
-            --accent-primary-hover: #3b82f6;
-            --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.5);
-            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
-            --glow: rgba(96, 165, 250, 0.15);
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-            transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        body {
-            background-color: var(--bg-body);
-            color: var(--text-main);
-            min-height: 100vh;
-            padding: 1.5rem 1rem;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 1200px;
-        }
-
-        header {
-            background: var(--bg-glass);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--border-color);
-            border-radius: 20px;
-            padding: 1.75rem;
-            margin-bottom: 1.5rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            box-shadow: var(--shadow-md);
-        }
-
-        .brand h1 {
-            font-size: 1.6rem;
-            font-weight: 800;
-            background: linear-gradient(135deg, var(--accent-primary) 0%, #a78bfa 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            margin-bottom: 0.4rem;
-        }
-
-        .brand p {
-            color: var(--text-sub);
-            font-size: 0.9rem;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .header-actions {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .btn {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            color: var(--text-main);
-            padding: 9px 15px;
-            border-radius: 12px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 0.85rem;
-            font-weight: 600;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .btn:hover {
-            background: var(--border-color);
-            transform: translateY(-2px);
-        }
-
-        .btn-primary {
-            background: var(--accent-primary);
-            color: #ffffff;
-            border: none;
-        }
-
-        .btn-primary:hover {
-            background: var(--accent-primary-hover);
-            color: #ffffff;
-            box-shadow: 0 0 15px var(--glow);
-        }
-
-        .tabs-container {
-            margin-bottom: 1.5rem;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            padding-bottom: 8px;
-        }
-        
-        .tabs-container::-webkit-scrollbar {
-            display: none; /* 크롬, 사파리 등 모바일 브라우저 스크롤바 숨김 */
-        }
-
-        .tabs {
-            display: flex;
-            gap: 8px;
-            white-space: nowrap;
-        }
-
-        .tab-btn {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            color: var(--text-sub);
-            padding: 9px 18px;
-            border-radius: 50px;
-            cursor: pointer;
-            font-size: 0.9rem;
-            font-weight: 600;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .tab-btn:hover {
-            color: var(--text-main);
-            border-color: var(--text-muted);
-        }
-
-        .tab-count {
-            font-size: 0.75rem;
-            font-weight: 700;
-            opacity: 0.7;
-            margin-left: 2px;
-        }
-
-        .tab-btn.active {
-            background: var(--accent-primary);
-            color: #ffffff;
-            border-color: var(--accent-primary);
-            box-shadow: 0 4px 12px var(--glow);
-        }
-
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-            gap: 1.25rem;
-            width: 100%;
-        }
-
-        .card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 1.5rem;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            min-height: 200px;
-            box-shadow: var(--shadow-sm);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 4px;
-            height: 100%;
-            background-color: var(--accent-primary);
-            opacity: 0.8;
-        }
-
-        .card.youtube-card::before {
-            background-color: var(--yt-color);
-        }
-
-        .card:hover {
-            transform: translateY(-5px);
-            box-shadow: var(--shadow-lg);
-            border-color: var(--accent-primary);
-        }
-
-        .card.youtube-card:hover {
-            border-color: var(--yt-color);
-            box-shadow: 0 8px 20px var(--yt-glow);
-        }
-
-        .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-        }
-
-        .badge {
-            font-size: 0.75rem;
-            font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 6px;
-        }
-
-        /* 기사 하단 2~3줄 현장 화법 카드 */
-        .sales-hook-card {
-            background-color: #f0fdf4;
-            border-left: 4px solid #16a34a;
-            border-radius: 8px;
-            padding: 14px 16px;
-            margin-top: 14px;
-            margin-bottom: 12px;
-            box-shadow: 0 2px 8px rgba(22, 163, 74, 0.06);
-        }
-
-        [data-theme="dark"] .sales-hook-card {
-            background-color: rgba(22, 163, 74, 0.12);
-            border-left: 4px solid #34d399;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-        }
-
-        .sales-hook-card .hook-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            background-color: #dcfce7;
-            color: #15803d;
-            font-size: 12px;
-            font-weight: 700;
-            padding: 3px 8px;
-            border-radius: 10px;
-            margin-bottom: 8px;
-        }
-
-        [data-theme="dark"] .sales-hook-card .hook-badge {
-            background-color: rgba(52, 211, 153, 0.2);
-            color: #6ee7b7;
-        }
-
-        .sales-hook-card .hook-text {
-            font-size: 14px;
-            color: #166534;
-            font-weight: 500;
-            line-height: 1.5;
-            margin: 0;
-            word-break: keep-all;
-        }
-
-        [data-theme="dark"] .sales-hook-card .hook-text {
-            color: #a7f3d0;
-        }
-
-        .source-tag {
-            font-size: 0.8rem;
-            color: var(--text-muted);
-            font-weight: 600;
-        }
-
-        .card-title {
-            font-size: 1.05rem;
-            line-height: 1.5;
-            font-weight: 700;
-            color: var(--text-main);
-            margin-bottom: 1.25rem;
-            display: -webkit-box;
-            -webkit-line-clamp: 3;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            word-break: keep-all;
-            flex-grow: 1;
-        }
-
-        .card-icon {
-            width: 28px;
-            height: 28px;
-            flex-shrink: 0;
-            margin-top: 2px;
-        }
-
-        .card-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;  /* 좁은 화면에서 날짜·신고 버튼·바로가기가 넘치면 줄바꿈 */
-            gap: 8px;
-            border-top: 1px solid var(--border-color);
-            padding-top: 1rem;
-            margin-top: auto;
-        }
-
-        .card-date {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .card-link {
-            color: var(--accent-primary);
-            text-decoration: none;
-            font-size: 0.85rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .card.youtube-card .card-link {
-            color: var(--yt-color);
-        }
-
-        .card-link:hover {
-            text-decoration: underline;
-        }
-
-        /* 금감원 공식 카드: 왼쪽 강조선 색으로 구분 */
-        .card[data-category="fss_official"]::before {
-            background-color: #6366f1;
-        }
-
-        /* 이달의 빈출 키워드 미니 티커 */
-        .trend-radar {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin: -0.75rem 0 1.25rem;
-            padding: 0.6rem 1rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 14px;
-            box-shadow: var(--shadow-sm);
-            overflow-x: auto;
-            white-space: nowrap;
-            scrollbar-width: none;
-        }
-        .trend-radar::-webkit-scrollbar { display: none; }
-        .trend-title { font-size: 0.8rem; font-weight: 800; color: var(--text-sub); flex-shrink: 0; }
-        .trend-list { display: flex; gap: 8px; list-style: none; }
-        .trend-list li {
-            display: flex; align-items: center; gap: 6px;
-            font-size: 0.85rem; font-weight: 700; color: var(--text-main);
-            background: var(--glow); border-radius: 50px; padding: 4px 12px;
-        }
-        .trend-list b { color: var(--accent-primary); font-weight: 800; }
-        .trend-list em { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
-
-        /* 카드 신고 버튼 */
-
-        .no-data {
-            grid-column: 1 / -1;
-            text-align: center;
-            padding: 3rem;
-            color: var(--text-muted);
-            font-size: 1.1rem;
-            background: var(--bg-card);
-            border-radius: 16px;
-            border: 1px solid var(--border-color);
-        }
-
-        .toast {
-            position: fixed;
-            bottom: 2rem;
-            left: 50%;
-            transform: translateX(-50%) translateY(100px);
-            background: #10b981;
-            color: #ffffff;
-            padding: 12px 24px;
-            border-radius: 50px;
-            font-weight: 600;
-            box-shadow: 0 10px 25px rgba(16, 185, 129, 0.3);
-            opacity: 0;
-            z-index: 1000;
-            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease;
-        }
-
-        .toast.show {
-            transform: translateX(-50%) translateY(0);
-            opacity: 1;
-        }
-
-        footer {
-            margin-top: 3rem;
-            text-align: center;
-            color: var(--text-muted);
-            font-size: 0.85rem;
-            padding: 2rem 0;
-            border-top: 1px solid var(--border-color);
-            width: 100%;
-        }
-
-        @media (max-width: 640px) {
-            body {
-                padding: 1rem 0.5rem;
-            }
-            header {
-                padding: 1.25rem 1rem;
-                border-radius: 16px;
-                margin-bottom: 1rem;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 1.25rem;
-            }
-            .brand h1 {
-                font-size: 1.35rem;
-            }
-            .brand p {
-                font-size: 0.8rem;
-            }
-            .header-actions {
-                width: 100%;
-                flex-direction: row;
-                flex-wrap: wrap;
-                gap: 8px;
-            }
-            .btn {
-                padding: 8px 12px;
-                font-size: 0.8rem;
-                border-radius: 10px;
-                flex-grow: 1;
-                justify-content: center;
-            }
-            .tab-btn {
-                padding: 8px 15px;
-                font-size: 0.85rem;
-            }
-            .grid {
-                grid-template-columns: 1fr;
-                gap: 1rem;
-            }
-            .card {
-                padding: 1.25rem;
-                border-radius: 14px;
-            }
-            .card-title {
-                font-size: 0.98rem;
-                margin-bottom: 1rem;
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <!-- Header -->
-        <header>
-            <div class="brand">
-                <h1>$BRIEFING_TITLE</h1>
-                <p>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                    </svg>
-                    $TODAY_STR 기준 업데이트
-                </p>
-            </div>
-            <div class="header-actions">
-                <button class="btn" id="theme-toggle" onclick="toggleTheme()" title="화면 테마 변경">
-                    <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                    <span>테마 변경</span>
-                </button>
-            </div>
-        </header>
-
-        $TODAY_PICK
-
-        $TREND_RADAR
-
-        <!-- Categories Navigation Tabs -->
-        <div class="tabs-container">
-            <div class="tabs">
-                $TAB_BUTTONS
-            </div>
-        </div>
-
-        <!-- News Card Grid -->
-        <section class="grid">
-            $CARDS_GRID
-        </section>
-    </div>
-
-    <!-- Toast Notification -->
-    <div id="toast" class="toast"></div>
-
-    <!-- Footer -->
-    <footer>
-        <p>© 2026 Morning Briefing Agent. All rights reserved.</p>
-        <p style="margin-top: 4px; font-size: 0.75rem;">본 자료는 실시간 구글 뉴스 및 유튜브 정보를 집계한 자료이며, 각 기사 및 영상의 저작권은 각 언론사 및 크리에이터에게 있습니다.</p>
-    </footer>
-
-    <!-- Logic Script -->
-    <script>
-        const savedTheme = localStorage.getItem('theme');
-        const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        
-        if (savedTheme === 'dark' || (!savedTheme && systemPrefersDark)) {
-            document.body.setAttribute('data-theme', 'dark');
-            updateThemeIcon('dark');
-        } else {
-            document.body.setAttribute('data-theme', 'light');
-            updateThemeIcon('light');
-        }
-
-        function toggleTheme() {
-            const currentTheme = document.body.getAttribute('data-theme');
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-            document.body.setAttribute('data-theme', newTheme);
-            localStorage.setItem('theme', newTheme);
-            updateThemeIcon(newTheme);
-        }
-
-        function updateThemeIcon(theme) {
-            const iconSvg = document.getElementById('theme-icon');
-            if (theme === 'dark') {
-                iconSvg.innerHTML = `
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                `;
-            } else {
-                iconSvg.innerHTML = `
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                `;
-            }
-        }
-
-        function filterCategory(category, element) {
-            const tabs = document.querySelectorAll('.tab-btn');
-            tabs.forEach(tab => tab.classList.remove('active'));
-            if (element) element.classList.add('active');
-
-            const cards = document.querySelectorAll('.grid .card');
-
-            cards.forEach(card => {
-                const cardCat = card.getAttribute('data-category');
-                const badge = card.querySelector('.badge');
-                const cardLabel = badge ? badge.innerText.trim() : '';
-
-                if (category === 'all') {
-                    card.style.display = 'flex';
-                } else if (category === 'policy' && (cardLabel.includes('제도') || cardLabel.includes('정책') || cardCat === 'silson' || cardCat === 'fss_reform' || cardCat === 'reform_insurance')) {
-                    card.style.display = 'flex';
-                } else if (category === 'reality' && (cardLabel.includes('질병') || cardLabel.includes('치료비') || cardCat === 'hospital_cost' || cardCat === 'medtech')) {
-                    card.style.display = 'flex';
-                } else if (category === 'caregiving' && (cardLabel.includes('간병') || cardLabel.includes('돌봄') || cardCat === 'caregiving')) {
-                    card.style.display = 'flex';
-                } else if (category === 'market' && (cardLabel.includes('상품') || cardLabel.includes('시장') || cardCat === 'product_trend')) {
-                    card.style.display = 'flex';
-                } else if (category === 'motivation' && (cardLabel.includes('성공') || cardLabel.includes('동기부여') || cardCat === 'motivation')) {
-                    card.style.display = 'flex';
-                } else if (cardCat === category) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-        }
-
-        // 페이지 초기 로드 시 전체보기 1건 제한 필터링 자동 적용
-        document.addEventListener('DOMContentLoaded', () => {
-            const activeTab = document.querySelector('.tab-btn.active');
-            filterCategory('all', activeTab);
-        });
-    </script>
-</body>
-    """
+    html_template = open(SITE_TEMPLATE, encoding="utf-8").read()
     return html_template.replace("$PWA_HEAD", PWA_HEAD)\
+        .replace("$ASSET_VERSION", APP_ASSET_VERSION)\
         .replace("$BRIEFING_TITLE", BRIEFING_TITLE)\
                         .replace("$TODAY_STR", today_str)\
                         .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS) if SHOW_TODAY_PICK else "")\

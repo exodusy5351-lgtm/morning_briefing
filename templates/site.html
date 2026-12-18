@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>$BRIEFING_TITLE - $TODAY_STR</title>
+$PWA_HEAD
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+    <link rel="stylesheet" href="site.css?v=$ASSET_VERSION">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="brand">
+                <h1>$BRIEFING_TITLE</h1>
+                <p>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    $TODAY_STR 기준 업데이트
+                </p>
+            </div>
+            <div class="header-actions">
+                <button class="btn" id="theme-toggle" onclick="toggleTheme()" title="화면 테마 변경">
+                    <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <span>테마 변경</span>
+                </button>
+            </div>
+        </header>
+
+        $TODAY_PICK
+
+        $TREND_RADAR
+
+        <!-- Categories Navigation Tabs -->
+        <div class="tabs-container">
+            <div class="tabs">
+                $TAB_BUTTONS
+            </div>
+        </div>
+
+        <!-- News Card Grid -->
+        <section class="grid">
+            $CARDS_GRID
+        </section>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
+
+    <!-- Footer -->
+    <footer>
+        <p>© 2026 Morning Briefing Agent. All rights reserved.</p>
+        <p class="footer-note">본 자료는 실시간 구글 뉴스 및 유튜브 정보를 집계한 자료이며, 각 기사 및 영상의 저작권은 각 언론사 및 크리에이터에게 있습니다.</p>
+    </footer>
+
+    <script src="site.js?v=$ASSET_VERSION"></script>
+</body>
+</html>
