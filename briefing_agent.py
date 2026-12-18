@@ -41,14 +41,29 @@ _GEMINI_SEM = threading.Semaphore(2)
 _GEMINI_FAIL_STREAK = [0]
 # SDK가 이 값을 X-Server-Timeout 헤더로 서버에도 전달함 → 서버가 이 시간 안에 못 끝내면 504 DEADLINE_EXCEEDED
 GEMINI_TIMEOUT_MS = 30000
-GEMINI_MAX_ATTEMPTS = 3
+# 재시도도 하루 요청 수에 그대로 잡힌다 → 최대 2번(첫 요청 + 재시도 1번)만
+GEMINI_MAX_ATTEMPTS = 2
 GEMINI_BREAKER_LIMIT = 4
+# 하루 한도(요청 수/일)를 다 쓴 키: 이번 실행에서는 더 부르지 않는다(재시도해도 같은 날엔 안 풀림)
+_GEMINI_DAY_OUT = set()
+
+
+def _is_daily_quota_error(msg):
+    """429 중에서 '하루 한도' 소진인지(분당 한도는 잠깐 기다리면 풀림)."""
+    m = msg.lower()
+    return ("429" in m or "resource_exhausted" in m) and ("perday" in m or "per day" in m or "daily" in m)
+
+
+def gemini_day_out(api_key):
+    return api_key in _GEMINI_DAY_OUT
 
 
 def gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=None, attempts=None, use_breaker=True):
     """Gemini 공용 호출: 동시성 제한 + 요청 타임아웃 + 429/503/타임아웃 재시도 + 서킷 브레이커.
     최종 실패 시 예외를 그대로 올려 호출부의 폴백 로직이 동작하게 한다.
     카드뉴스처럼 긴 요청은 timeout_ms·attempts를 늘리고 use_breaker=False로 화법 쪽 연속 실패와 분리한다."""
+    if api_key in _GEMINI_DAY_OUT:
+        raise RuntimeError("429 RESOURCE_EXHAUSTED: 구글 AI 하루 한도 소진 — 이번 실행에서는 호출 생략")
     if use_breaker and _GEMINI_FAIL_STREAK[0] >= GEMINI_BREAKER_LIMIT:
         raise RuntimeError("Gemini 연속 실패로 이번 실행에서 호출 중단(서킷 브레이커)")
     from google import genai
@@ -75,6 +90,10 @@ def gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=None, attempts=
         except Exception as e:
             last_err = e
             msg = f"{type(e).__name__}: {e}"
+            if _is_daily_quota_error(msg):
+                _GEMINI_DAY_OUT.add(api_key)
+                print("      [Gemini] 하루 한도 소진 → 이번 실행에서는 더 부르지 않음(재시도 안 함)")
+                break
             retryable = any(k in msg for k in ["429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "504", "DEADLINE_EXCEEDED",
                                                "500", "INTERNAL", "Timeout", "timed out"])
             if not retryable or attempt == max_attempts - 1:
@@ -814,6 +833,120 @@ def generate_sales_hook_gemini(title: str, article_body: str, is_promo: bool = F
         return ""
 
 
+NEWS_HOOK_BATCH = 6       # 화법: 기사 6건을 한 번에 묶어 요청(예전엔 기사마다 1회)
+BATCH_TIMEOUT_MS = 90000  # 묶음 요청은 길어서 화법 1건(30초)보다 넉넉히
+
+
+def _take_quota():
+    global GEMINI_QUOTA_USED
+    with _QUOTA_LOCK:
+        if GEMINI_QUOTA_USED >= GEMINI_QUOTA_LIMIT:
+            return False
+        GEMINI_QUOTA_USED += 1
+        return True
+
+
+def _hook_tone(text, is_promo):
+    t = text.lower()
+    if any(ok in t for ok in ["과잉진료", "손해율", "도덕적 해이", "도수치료", "비급여 누수", "의사 탓", "보험금 누수"]):
+        return "손해율"
+    return "경쟁사" if is_promo else "일반"
+
+
+def _strip_hook_label(h):
+    for lab in ("💡 현장 화법 포인트:", "💡 경쟁사 상품 참고 메모:"):
+        h = h.replace(lab, "")
+    return h.strip()
+
+
+def generate_sales_hooks_batch(items):
+    """기사 여러 건의 현장 화법을 한 번의 Gemini 요청으로 만든다(하루 요청 수 절약).
+    items: [{"title","body","is_promo"}]. 돌려주는 값: 같은 길이의 리스트, 못 만든 칸은 ""."""
+    out = [""] * len(items)
+    if DISABLE_GEMINI_FLAG or not items:
+        return out
+    api_key = get_gemini_api_key()
+    if not api_key:
+        return out
+    for start in range(0, len(items), NEWS_HOOK_BATCH):
+        chunk = items[start:start + NEWS_HOOK_BATCH]
+        if gemini_day_out(api_key):
+            print("      [Gemini] 하루 한도 소진 → 남은 화법은 스마트 파서")
+            break
+        if not _take_quota():
+            print(f"      [Gemini 안전 쿼터 소진 ({GEMINI_QUOTA_USED}/{GEMINI_QUOTA_LIMIT}회)] 남은 화법은 스마트 파서")
+            break
+        blocks = []
+        for i, it in enumerate(chunk, 1):
+            body = (it.get("body") or "")[:900] or "본문 없음"
+            blocks.append(f"[{i}] 말투: {_hook_tone(it['title'] + ' ' + body, it.get('is_promo'))}\n제목: {it['title']}\n본문: {body}")
+        prompt = (
+            "당신은 보험 영업 현장을 지원하는 마케팅 컨설턴트입니다. 아래 기사마다 설계사가 고객에게 바로 쓸 1~2문장 현장 화법을 쓰십시오.\n"
+            "[공통 조건] 기사 속 구체적 수치(%, 원, 건) 또는 고유명사(병명, 약제명, 기관명, 특약명)를 최소 1개 직접 인용하고, 고객에게 질문하거나 보장 점검을 제안하는 자연스러운 문장으로.\n"
+            "[말투별 조건]\n"
+            "- 일반: 팩트를 바탕으로 보장 점검을 제안.\n"
+            "- 손해율: 상품 비교 톤 금지. 손해율 악화·과잉진료 단속으로 비급여 보장 축소·심사 강화가 우려되니 기존 실손·비급여 보장을 미리 점검하자는 톤.\n"
+            "- 경쟁사: 타사 출시 팩트를 언급하되 '우리 상품 대비 보장 차별점과 우위를 미리 점검해 두세요'라는 비교·견제용 참고 메모 톤.\n\n"
+            + "\n\n".join(blocks)
+            + '\n\n[출력 JSON 형식] {"hooks": [{"id": 1, "sales_hook": "1~2문장"}, ...]} — 모든 기사 번호를 빠짐없이.'
+        )
+        try:
+            resp = gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=BATCH_TIMEOUT_MS)
+            data = json.loads(resp.text)
+            got = 0
+            for h in (data.get("hooks") or []):
+                try:
+                    k = int(h.get("id")) - 1
+                except Exception:
+                    continue
+                txt = _strip_hook_label(str(h.get("sales_hook") or ""))
+                if 0 <= k < len(chunk) and txt and txt.lower() != "null":
+                    out[start + k] = txt
+                    got += 1
+            GEMINI_STATS["gemini_success"] += got
+            print(f"      [Gemini 묶음 화법] {got}/{len(chunk)}건 성공 (쿼터 {GEMINI_QUOTA_USED}/{GEMINI_QUOTA_LIMIT})")
+        except Exception as e:
+            print(f"      [Gemini 묶음 화법 실패] ({(str(e) or type(e).__name__)[:60]}) -> 이 묶음은 스마트 파서")
+    GEMINI_STATS["total_articles"] += len(items)
+    GEMINI_STATS["fallback_api_failed"] += sum(1 for h in out if not h)
+    return out
+
+
+def analyze_youtube_videos_batch(videos):
+    """영상 여러 건의 요약·해시태그를 한 번의 Gemini 요청으로. 못 만든 칸은 None."""
+    out = [None] * len(videos)
+    if DISABLE_GEMINI_FLAG or not videos:
+        return out
+    api_key = get_gemini_api_key()
+    if not api_key or gemini_day_out(api_key) or not _take_quota():
+        return out
+    blocks = [f"[{i}] 제목: {v.get('title', '')}\n설명: {(v.get('description') or '')[:400]}" for i, v in enumerate(videos, 1)]
+    prompt = ("아래 유튜브 영상마다 보험 설계사가 참고할 1~2문장 한국어 요약과 핵심 명사 해시태그 2~4개를 만드십시오.\n\n"
+              + "\n\n".join(blocks)
+              + '\n\n[출력 JSON 형식] {"videos": [{"id": 1, "summary": "...", "hashtags": ["#태그", ...]}, ...]}')
+    stop = {"이것", "진짜", "놓치면", "필수", "추천", "영상", "분석", "꿀팁", "지금", "오늘", "내일",
+            "방법", "이유", "이유는", "가지", "가지고", "하는", "통해", "대한", "관련"}
+    try:
+        data = json.loads(gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=BATCH_TIMEOUT_MS).text)
+        for v in (data.get("videos") or []):
+            try:
+                k = int(v.get("id")) - 1
+            except Exception:
+                continue
+            summary = str(v.get("summary") or "").strip()
+            tags = []
+            for tag in (v.get("hashtags") or []):
+                t = str(tag).replace("#", "").strip()
+                if len(t) >= 2 and t not in stop:
+                    tags.append(f"#{t}")
+            if 0 <= k < len(videos) and summary and len(tags) >= 2:
+                out[k] = {"summary": summary, "hashtags": tags[:4]}
+        print(f"      [Gemini 묶음 영상 요약] {sum(1 for o in out if o)}/{len(videos)}건 성공")
+    except Exception as e:
+        print(f"      [Gemini 묶음 영상 요약 실패] ({(str(e) or type(e).__name__)[:60]}) -> 스마트 파서")
+    return out
+
+
 # Gemini API 일일 안전 쿼터 관리자
 GEMINI_QUOTA_LIMIT = 16
 GEMINI_QUOTA_USED = 0
@@ -1036,9 +1169,9 @@ def fetch_article_body(url, max_chars=400, timeout=4):
 
 
 
-def analyze_youtube_video(title, description, channel=""):
+def analyze_youtube_video(title, description, channel="", use_gemini=True):
     global GEMINI_QUOTA_USED
-    api_key = get_gemini_api_key()
+    api_key = get_gemini_api_key() if use_gemini else None
     clean_title = re.sub(r'\[.*?\]|\(.*?\)', '', title).strip()
     
     STOP_WORDS = {
@@ -2119,16 +2252,12 @@ def attach_sales_hooks(all_data):
     def _clean(it):
         return re.sub(r'\[.*?\]|\(.*?\)', '', it["title"]).strip()
 
-    def _news_hook(it):
-        return generate_sales_hook_gemini(_clean(it), it.get("summary", ""), is_promo=it.get("is_promo", False),
-                                          category=it.get("category_label"))
-
-    # 뉴스를 먼저 제출해 쿼터가 모자라면 영상 요약 쪽이 스마트 파서로 대체되게 한다
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-        news_futs = [ex.submit(_news_hook, it) for it in news]
-        video_futs = [ex.submit(analyze_youtube_video, v["title"], v.get("description", ""), v.get("source", "")) for v in videos]
-        hooks = [f.result() for f in news_futs]
-        analyses = [f.result() for f in video_futs]
+    # 기사 화법·영상 요약을 묶어서 요청(하루 요청 수 절약). 못 만든 카드는 아래에서 스마트 파서로 채운다.
+    hooks = generate_sales_hooks_batch([{"title": _clean(it), "body": it.get("summary", ""), "is_promo": it.get("is_promo", False)}
+                                        for it in news])
+    analyses = analyze_youtube_videos_batch(videos)
+    analyses = [a or analyze_youtube_video(v["title"], v.get("description", ""), v.get("source", ""), use_gemini=False)
+                for v, a in zip(videos, analyses)]
 
     # Gemini가 실패한 카드의 대체 문장은 순서대로 만들어야 카드 간 문장 중복 방지(_USED_HOOKS)가 안정적이다
     for it, hook in zip(news, hooks):
@@ -3832,7 +3961,8 @@ CARD_STATUS_FILE = os.path.join("data", "card_status.json")  # 날짜·카드 �
 def _gemini_error_label(e):
     """메일·로그에 남길 짧은 실패 이유(본문·키 없이 오류 종류만)."""
     msg = f"{type(e).__name__}: {e}"
-    for key, label in (("DEADLINE_EXCEEDED", "구글 AI 서버 응답 지연(504)"), ("504", "구글 AI 서버 응답 지연(504)"),
+    for key, label in (("하루 한도", "구글 AI 하루 사용 한도 소진(429)"), ("PerDay", "구글 AI 하루 사용 한도 소진(429)"),
+                       ("DEADLINE_EXCEEDED", "구글 AI 서버 응답 지연(504)"), ("504", "구글 AI 서버 응답 지연(504)"),
                        ("RESOURCE_EXHAUSTED", "구글 AI 사용 한도 초과(429)"), ("429", "구글 AI 사용 한도 초과(429)"),
                        ("UNAVAILABLE", "구글 AI 서버 과부하(503)"), ("503", "구글 AI 서버 과부하(503)"),
                        ("INTERNAL", "구글 AI 서버 오류(500)"), ("timed out", "구글 AI 응답 시간 초과"),
@@ -3842,6 +3972,16 @@ def _gemini_error_label(e):
     return f"구글 AI 호출 실패({type(e).__name__})"
 
 
+def get_gemini_card_key():
+    """카드뉴스용 키: 별도 구글 프로젝트의 GEMINI_CARD_API_KEY가 있으면 그것(하루 한도를 기사와 나눠 쓰지 않음), 없으면 기존 키."""
+    return (os.environ.get("GEMINI_CARD_API_KEY") or "").strip() or get_gemini_api_key()
+
+
+def card_key_is_separate():
+    card = (os.environ.get("GEMINI_CARD_API_KEY") or "").strip()
+    return bool(card) and card != (get_gemini_api_key() or "")
+
+
 def _card_llm(prompt):
     """카드뉴스 문구용 Gemini 호출. 화법 쪽 서킷 브레이커와 분리하고 더 오래 기다린다.
     못 쓰면 None을 돌려주고, 이유는 _card_llm.last_error에 남긴다(카드 실패 메일 본문용)."""
@@ -3849,16 +3989,20 @@ def _card_llm(prompt):
     if DISABLE_GEMINI_FLAG:
         _card_llm.last_error = "구글 AI 사용 꺼짐"
         return None
-    api_key = get_gemini_api_key()
+    api_key = get_gemini_card_key()
     if not api_key:
         _card_llm.last_error = "구글 AI 키 없음"
+        return None
+    if gemini_day_out(api_key):
+        _card_llm.last_error = "구글 AI 하루 사용 한도 소진(429)"
         return None
     if _card_llm.calls >= CARD_GEMINI_MAX_CALLS:
         _card_llm.last_error = _card_llm.last_error or "카드용 구글 AI 요청 횟수 소진"
         return None
     _card_llm.calls += 1
-    with _QUOTA_LOCK:
-        GEMINI_QUOTA_USED += 1
+    if not card_key_is_separate():  # 카드 전용 키면 기사 쪽 하루 한도와 따로 센다
+        with _QUOTA_LOCK:
+            GEMINI_QUOTA_USED += 1
     try:
         text = gemini_generate(api_key, prompt, temperature=0.2, timeout_ms=CARD_GEMINI_TIMEOUT_MS,
                                attempts=2, use_breaker=False).text
@@ -4002,8 +4146,9 @@ def main():
     if not first_run_today:
         GEMINI_QUOTA_LIMIT = SECOND_RUN_QUOTA
         print(f"[정보] 오늘 이미 한 번 실행됨(아침열기 반영 재실행) -> Gemini 안전 쿼터 {SECOND_RUN_QUOTA}회로 축소")
-    else:
-        GEMINI_QUOTA_LIMIT -= CARD_GEMINI_RESERVE  # 카드뉴스 몫을 미리 떼어 둠
+    elif not card_key_is_separate():
+        GEMINI_QUOTA_LIMIT -= CARD_GEMINI_RESERVE  # 카드뉴스 몫을 미리 떼어 둠(카드 전용 키가 없을 때만)
+    print(f"[정보] 카드뉴스 구글 AI 키: {'카드 전용(별도 프로젝트)' if card_key_is_separate() else '기사와 같은 키'}")
 
     print("==================================================")
     print(f"  [시작] 고도화된 보험 아침 브리핑 수집 에이전트 ({today_str})")

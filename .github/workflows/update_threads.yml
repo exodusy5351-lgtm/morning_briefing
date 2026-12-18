@@ -30,6 +30,8 @@ jobs:
       - name: Run Daily Briefing Agent
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # 카드뉴스 전용 구글 AI 키(별도 구글 프로젝트, 없으면 위 키를 같이 씀): 하루 한도를 기사와 나눠 쓰지 않게
+          GEMINI_CARD_API_KEY: ${{ secrets.GEMINI_CARD_API_KEY }}
           MAILBOX_INVITE: ${{ secrets.MAILBOX_INVITE }}  # 내 우편함 '보험마케팅' 방 뉴스봇 초대 링크 (없으면 전송 생략)
           TZ: Asia/Seoul
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

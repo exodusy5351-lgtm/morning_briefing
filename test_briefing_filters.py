@@ -5,6 +5,8 @@ import contextlib
 import io
 import sys
 import urllib.error
+import json
+import os
 
 sys.argv = [sys.argv[0], "--dry-run", "--no-gemini"]
 with contextlib.redirect_stdout(io.StringIO()):
@@ -106,7 +108,7 @@ if "6천만원" not in yt2 or "236만원" not in yt2 or "차이가 날까요" no
     fails.append(f"유튜브: 수치/설명 문장 누락: {yt2}")
 
 
-# 5. Gemini 재시도(503 → 504 후 성공) + 서킷 브레이커
+# 5. Gemini 재시도(503 1번 후 성공, 재시도는 1번까지) + 서킷 브레이커
 class _Resp:
     text = '{"ok": 1}'
 
@@ -119,8 +121,8 @@ class _FakeClient:
 
     def generate_content(self, **kw):
         _FakeClient.calls += 1
-        if _FakeClient.calls < 3:
-            raise RuntimeError("503 UNAVAILABLE" if _FakeClient.calls == 1 else "504 DEADLINE_EXCEEDED")
+        if _FakeClient.calls < 2:
+            raise RuntimeError("503 UNAVAILABLE")
         return _Resp()
 
 
@@ -128,7 +130,7 @@ orig_client, orig_sleep = genai_mod.Client, b.time.sleep
 genai_mod.Client, b.time.sleep = _FakeClient, (lambda s: None)
 try:
     with contextlib.redirect_stdout(io.StringIO()):
-        if b.gemini_generate("k", "p").text != '{"ok": 1}' or _FakeClient.calls != 3:
+        if b.gemini_generate("k", "p").text != '{"ok": 1}' or _FakeClient.calls != 2:
             fails.append(f"Gemini: 503 재시도 실패 (호출 {_FakeClient.calls}회)")
         _FakeClient.calls = -100  # 이후 계속 실패
         for _ in range(b.GEMINI_BREAKER_LIMIT):
@@ -359,31 +361,37 @@ try:
 finally:
     b.urllib.request.urlopen = _orig_urlopen
 
-# 13. Gemini 화법/영상 요약은 최종 선정된 카드에만 생성
-_cnt = {"news": 0, "yt": 0}
+# 13. Gemini 화법/영상 요약은 최종 선정된 카드에만, 묶어서 생성
+_cnt = {"news": 0, "yt": 0, "news_items": 0}
 _orig_gen, _orig_yt = b.generate_sales_hook_gemini, b.analyze_youtube_video
+_orig_bn, _orig_by = b.generate_sales_hooks_batch, b.analyze_youtube_videos_batch
 
 def _fake_gen(t, body, is_promo=False, category=None):
     _cnt["news"] += 1
     return "" if "폴백" in t else "G:" + t
 
-def _fake_yt(t, d, c=""):
+def _fake_bn(items):
+    _cnt["news"] += 1
+    _cnt["news_items"] += len(items)
+    return ["" if "폴백" in it["title"] else "G:" + it["title"] for it in items]
+
+def _fake_by(videos):
     _cnt["yt"] += 1
-    return {"summary": "S:" + t, "hashtags": ["#a", "#b"]}
+    return [{"summary": "S:" + v["title"], "hashtags": ["#a", "#b"]} for v in videos]
 
 _data = {"silson": [{"title": "실손 청구 간소화", "summary": "본문", "category_label": "제도·정책 이슈", "is_promo": False, "insight": "본문"}],
          "hospital_cost": [{"title": "폐암 신약 폴백 사례", "summary": "", "category_label": "질병·치료비 리얼리티", "is_promo": False, "insight": ""}],
          "youtube": [{"title": "영상", "description": "설명", "source": "채널"}],
          "assembly_petition": [{"title": "청원"}],
          "fss_official": [{"title": "금감원 자료", "insight": "고정 화법"}]}
-b.generate_sales_hook_gemini, b.analyze_youtube_video = _fake_gen, _fake_yt
+b.generate_sales_hooks_batch, b.analyze_youtube_videos_batch = _fake_bn, _fake_by
 try:
     with contextlib.redirect_stdout(io.StringIO()):
         b.attach_sales_hooks(_data)
 finally:
-    b.generate_sales_hook_gemini, b.analyze_youtube_video = _orig_gen, _orig_yt
-if _cnt != {"news": 2, "yt": 1}:
-    fails.append(f"화법: 최종 카드 수만큼만 호출해야 함 {_cnt}")
+    b.generate_sales_hooks_batch, b.analyze_youtube_videos_batch = _orig_bn, _orig_by
+if _cnt != {"news": 1, "yt": 1, "news_items": 2}:
+    fails.append(f"화법: 최종 카드만 한 번에 묶어 요청해야 함 {_cnt}")
 if _data["silson"][0]["insight"] != "G:실손 청구 간소화":
     fails.append("화법: Gemini 결과가 카드에 반영되지 않음")
 if not _data["hospital_cost"][0]["insight"] or _data["hospital_cost"][0]["insight"].startswith("G:"):
@@ -392,6 +400,86 @@ if _data["youtube"][0].get("analysis", {}).get("summary") != "S:영상":
     fails.append("화법: 유튜브 요약이 선정된 영상에 붙지 않음")
 if _data["fss_official"][0]["insight"] != "고정 화법" or "insight" in _data["assembly_petition"][0]:
     fails.append("화법: 금감원/청원 카드가 변경됨")
+
+# 13-2. 묶음 요청: 기사 13건이면 6건씩 3번, 응답 번호대로 카드에 붙고 빠진 번호는 빈칸
+_calls = []
+class _BatchResp:
+    def __init__(self, t): self.text = t
+def _fake_gg(api_key, prompt, **kw):
+    _calls.append(prompt)
+    n = prompt.count("\n제목: ")
+    return _BatchResp(json.dumps({"hooks": [{"id": i, "sales_hook": f"화법{len(_calls)}-{i}"} for i in range(1, n + 1) if i != 2]}))
+_orig_gg, _orig_key = b.gemini_generate, b.get_gemini_api_key
+_q = (b.GEMINI_QUOTA_USED, b.GEMINI_QUOTA_LIMIT)
+b.gemini_generate, b.get_gemini_api_key = _fake_gg, (lambda: "k")
+b.GEMINI_QUOTA_USED, b.GEMINI_QUOTA_LIMIT = 0, 16
+_orig_dis = b.DISABLE_GEMINI_FLAG
+b.DISABLE_GEMINI_FLAG = False
+try:
+    with contextlib.redirect_stdout(io.StringIO()):
+        _hk = b.generate_sales_hooks_batch([{"title": f"기사{i} 손해율" if i == 0 else f"기사{i}", "body": "본문 30%", "is_promo": i == 1} for i in range(13)])
+finally:
+    b.gemini_generate, b.get_gemini_api_key = _orig_gg, _orig_key
+    b.DISABLE_GEMINI_FLAG = _orig_dis
+if len(_calls) != 3 or b.GEMINI_QUOTA_USED != 3:
+    fails.append(f"묶음 화법: 13건을 3번에 나눠 요청해야 함 (요청 {len(_calls)}번, 쿼터 {b.GEMINI_QUOTA_USED})")
+if _hk[0] != "화법1-1" or _hk[1] != "" or _hk[6] != "화법2-1" or _hk[12] != "화법3-1":
+    fails.append(f"묶음 화법: 번호대로 붙지 않음 {_hk}")
+if "말투: 손해율" not in _calls[0] or "말투: 경쟁사" not in _calls[0]:
+    fails.append("묶음 화법: 기사별 말투(손해율/경쟁사) 표시 없음")
+b.GEMINI_QUOTA_USED, b.GEMINI_QUOTA_LIMIT = _q
+
+# 13-3. 하루 한도(429 PerDay)면 재시도 없이 멈추고, 같은 키로는 이번 실행에서 더 부르지 않음
+class _DayClient:
+    calls = 0
+    def __init__(self, **kw): self.models = self
+    def generate_content(self, **kw):
+        _DayClient.calls += 1
+        raise RuntimeError("429 RESOURCE_EXHAUSTED quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+genai_mod.Client = _DayClient
+try:
+    with contextlib.redirect_stdout(io.StringIO()):
+        for _ in range(3):
+            try:
+                b.gemini_generate("daykey", "p", use_breaker=False)
+            except Exception:
+                pass
+finally:
+    genai_mod.Client = orig_client
+if _DayClient.calls != 1 or not b.gemini_day_out("daykey") or b.gemini_day_out("otherkey"):
+    fails.append(f"하루 한도: 1번만 부르고 그 키만 멈춰야 함 (호출 {_DayClient.calls}번)")
+b._GEMINI_DAY_OUT.discard("daykey")
+
+# 13-4. 카드 전용 키: 있으면 카드가 그 키를 쓰고 기사 쿼터를 안 씀, 없으면 기존 키
+_env = {k: os.environ.get(k) for k in ("GEMINI_API_KEY", "GEMINI_CARD_API_KEY")}
+os.environ["GEMINI_API_KEY"] = "main-key"
+os.environ["GEMINI_CARD_API_KEY"] = "card-key"
+_seen = []
+b.gemini_generate = lambda api_key, prompt, **kw: (_seen.append(api_key), _BatchResp("{}"))[1]
+_q = b.GEMINI_QUOTA_USED
+b._card_llm.calls = 0
+b.DISABLE_GEMINI_FLAG = False
+try:
+    with contextlib.redirect_stdout(io.StringIO()):
+        b._card_llm("p")
+        sep = b.card_key_is_separate()
+        os.environ["GEMINI_CARD_API_KEY"] = ""
+        b._card_llm.calls = 0
+        b._card_llm("p")
+        nosep = b.card_key_is_separate()
+finally:
+    b.gemini_generate = _orig_gg
+    b._card_llm.calls = 0
+    b.DISABLE_GEMINI_FLAG = _orig_dis
+    for k, v in _env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+if _seen != ["card-key", "main-key"] or not sep or nosep:
+    fails.append(f"카드 전용 키: 키 선택이 틀림 {_seen} {sep} {nosep}")
+if b.GEMINI_QUOTA_USED != _q + 1:
+    fails.append("카드 전용 키: 전용 키 호출이 기사 쿼터를 쓰면 안 됨")
 
 # 수집 단계(fetch_category_news)에서는 Gemini 화법을 만들지 않아야 함 (탈락할 후보에 쿼터를 쓰지 않도록)
 from email.utils import format_datetime as _fmt_dt
