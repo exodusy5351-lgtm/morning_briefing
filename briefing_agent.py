@@ -2413,6 +2413,20 @@ def feedback_issue_url(item):
     return f"https://github.com/{FEEDBACK_REPO}/issues/new?title={urllib.parse.quote(title)}&body={urllib.parse.quote(body)}"
 
 
+# 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
+# 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
+APP_ASSET_VERSION = "1"
+PWA_HEAD = f"""    <meta name="theme-color" content="#1e3a8a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="아침열기">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="app.css?v={APP_ASSET_VERSION}">
+    <script src="app.js?v={APP_ASSET_VERSION}" defer></script>"""
+
+
 def feedback_button_html(item):
     url = _html_escape(feedback_issue_url(item), quote=True)
     return (f'<a class="fb-btn" href="{url}" target="_blank" rel="noopener noreferrer" '
@@ -2657,8 +2671,9 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>$BRIEFING_TITLE - $TODAY_STR</title>
+$PWA_HEAD
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
     <style>
         :root {
@@ -3337,7 +3352,8 @@ def build_html_card_news(data, today_str, mail_text, notion_url=None, trend_top=
     </script>
 </body>
     """
-    return html_template.replace("$BRIEFING_TITLE", BRIEFING_TITLE)\
+    return html_template.replace("$PWA_HEAD", PWA_HEAD)\
+        .replace("$BRIEFING_TITLE", BRIEFING_TITLE)\
                         .replace("$TODAY_STR", today_str)\
                         .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS) if SHOW_TODAY_PICK else "")\
                         .replace("$TREND_RADAR", trend_html)\

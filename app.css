@@ -1,0 +1,34 @@
+/* 아침열기 앱 전용 스타일 (사이트 본문 스타일은 briefing_agent.py 템플릿에 있음) */
+.share-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 6px 10px; margin-right: 6px;
+  border: 1px solid var(--border-color, #e2e8f0); border-radius: 999px;
+  background: var(--bg-card, #fff); color: var(--text-sub, #475569);
+  font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+}
+.share-btn:active { transform: scale(0.96); }
+.share-btn svg { width: 14px; height: 14px; }
+
+.install-bar {
+  position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 1000; display: none; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 16px;
+  background: #1e3a8a; color: #fff; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.35);
+  font-size: 0.9rem; line-height: 1.4;
+}
+.install-bar.show { display: flex; }
+.install-bar img { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.install-bar .txt { flex: 1; word-break: keep-all; }
+.install-bar .txt b { display: block; font-size: 0.95rem; }
+.install-bar button {
+  flex: none; border: 0; border-radius: 10px; padding: 8px 12px;
+  font: inherit; font-weight: 800; cursor: pointer;
+}
+.install-bar .go { background: #fb923c; color: #fff; }
+.install-bar .close { background: transparent; color: #bfdbfe; padding: 8px 4px; }
+
+.card-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.card-actions .share-btn { margin-right: 0; }
+
+/* 홈 화면 앱으로 열었을 때: 위쪽 노치·아래쪽 제스처 영역 피하기 */
+html.standalone body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
