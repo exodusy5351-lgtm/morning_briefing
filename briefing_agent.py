@@ -269,89 +269,6 @@ def are_titles_similar(title1, title2, threshold=0.35):
             
     return False
 
-_INSIGHT_CACHE = {}
-
-
-def generate_daily_insight(data):
-    """같은 실행 안에서 메일·웹·노션이 같은 '오늘의 한마디'를 쓰도록 한 번만 생성한다.
-    (예전에는 세 곳이 각자 호출해 Gemini를 3번 부르고, 서로 다른 문장이 나올 수 있었음)"""
-    key = id(data)
-    if key not in _INSIGHT_CACHE:
-        _INSIGHT_CACHE[key] = (data, _generate_daily_insight_impl(data))  # data를 함께 보관해 id 재사용을 막음
-    return _INSIGHT_CACHE[key][1]
-
-
-def _generate_daily_insight_impl(data):
-    """
-    오늘 수집된 10대 실전 테마의 최신 기사 제목과 팩트를 종합하여
-    Gemini 3.5 Flash가 매일 아침 가장 임팩트 있는 시장 이슈를 반영한 100% 동적 Market Insight 한마디를 생성
-    """
-    # 2순위: 오늘 수집된 실제 팩트 기사들을 모아서 Gemini 3.5 Flash 기반 동적 Market Insight 생성
-    top_facts = []
-    for cat_id, items in data.items():
-        if cat_id in ["youtube"]:
-            continue
-        for item in items[:2]:
-            t = item.get("title", "")
-            ins = item.get("insight", "")
-            if t:
-                top_facts.append(f"- [{item.get('category_label', '뉴스')}] {t} (영업포인트: {ins[:60]})")
-
-    if top_facts:
-        # --no-gemini 플래그 시 Gemini 호출 완전 생략 → 폴백으로 즉시 이동
-        if DISABLE_GEMINI_FLAG:
-            print("      [Market Insight] --no-gemini 플래그: Gemini 호출 건너뜀 → 폴백 로테이션 구동")
-        else:
-            api_key = get_gemini_api_key()
-            if api_key:
-                try:
-                    facts_str = "\n".join(top_facts[:6])
-
-                    prompt = f"""
-                    당신은 보험 영업 현장을 지휘하는 명쾌하고 날카로운 최고 세일즈 전략가입니다.
-                    오늘 아침 수집된 최신 보험·의료·제도·시즌 팩트 기사들을 바탕으로, 삼성화재 설계사(RC)들이 오늘 아침 아침열기 시간에 마음에 새길 1~2문장의 강력한 '오늘의 한마디 (Market Insight)'를 생성하십시오.
-
-                    [오늘 아침 주요 팩트 기사 목록]
-                    {facts_str}
-
-                    [작성 조건]
-                    1. 오늘 수집된 기사들 중 가장 임팩트 있는 이슈(예: 폭염/절세/비급여 신약/실손 개정/수술비 등)의 팩트를 1개 직접 자연스럽게 녹여내십시오.
-                    2. 진상 고객 상담이나 틈새 보장 점검에 자신감을 주며, 설계사의 보장 전달 가치를 격려하는 매일 색다르고 전문적인 톤으로 작성하십시오.
-                    3. 문장 시작에 '★ [오늘의 한마디] ' 형식을 반드시 유지하십시오.
-
-                    [출력 JSON 형식]
-                    {{
-                      "market_insight": "★ [오늘의 한마디] (오늘자 팩트를 반영한 1~2문장)"
-                    }}
-                    """
-
-                    response = gemini_generate(api_key, prompt, temperature=0.4)
-
-                    res_data = json.loads(response.text)
-                    insight_res = res_data.get("market_insight", "").strip()
-                    if insight_res and "오늘의 한마디" in insight_res:
-                        print(f"      [Gemini 3.5 Flash] 오늘자 팩트 종합 동적 Market Insight 생성 성공!")
-                        return insight_res
-                except Exception as e:
-                    print(f"      [Market Insight Gemini 동적 생성 실패] {e} -> 폴백 로테이션 구동")
-
-    # 3순위: Gemini 미구동 시 10가지 다채로운 폴백 문구 중 날짜(day) 기준 로테이션 선택 (중복 방지)
-    fallback_pool = [
-        "★ [오늘의 한마디] 폭염·계절 질환 급증과 비급여 치료비 증가 속에서, 고객 가정의 재정 안정망을 사전에 메워주는 틈새 보장점검이 최고의 세일즈 무기입니다.",
-        "★ [오늘의 한마디] 타사 신상품 출시와 절판 이슈가 이어지는 요즘, 우리 상품의 보장 우위와 심사 강점을 명확히 짚어주는 비교 화법이 계약 성사의 핵심입니다.",
-        "★ [오늘의 한마디] 간병 비용의 가파른 상승세와 국가 돌봄 대란 흐름 속에서, 고객 가정의 재정적 붕괴를 사전에 차단하는 간병 자산 설계는 설계사 본연의 숭고한 가치입니다.",
-        "★ [오늘의 한마디] 파워 블로거 및 현업 우수 설계사들의 담보 비교 자료를 바탕으로, 타사 대비 삼성화재 상품군이 가지는 보장 한도와 심사 우위를 부각하여 제안하십시오.",
-        "★ [오늘의 한마디] 고액 신약 급여 지정 논의 활성화 뒤에는 수많은 환자들의 높은 비급여 비용 장벽이 존재합니다. 고객이 돈 걱정 없이 최고의 신치료를 선택하도록 돕는 고액 특약 준비를 권유하십시오.",
-        "★ [오늘의 한마디] 실손보험 개정과 금융당국의 보장 가이드라인 변경이 가속화될수록, 기존 가입 조건의 이점과 변경 후 보장 틈새를 비교 설명하는 보장 컨설팅이 강력한 힘을 발휘합니다.",
-        "★ [오늘의 한마디] 갑작스러운 질병과 사고는 예고 없이 찾아옵니다. 매일 아침 업데이트되는 최신 의료 팩트를 바탕으로 고객의 내일을 든든히 채워가는 보장 전문가가 됩시다.",
-        "★ [오늘의 한마디] 회당 지급 수술비 및 순통치 플랜의 보장 우위를 명확히 전달하여, 망설이는 고객의 의사결정을 선제적으로 앞당기는 타이밍 세일즈를 전개하십시오.",
-        "★ [오늘의 한마디] 고객이 미처 알지 못했던 비급여 신약 및 첨단 치료비 틈새를 찾아 점검해 드리는 것이 바로 전업 설계사가 전달하는 최고의 가치이자 신뢰입니다.",
-        "★ [오늘의 한마디] 매일 아침 수집되는 최신 정책과 시장 트렌드는 현장에서 고객의 마음을 여는 가장 확실한 열쇠입니다. 자부심을 가지고 현장으로 나아갑시다."
-    ]
-    
-    day_idx = datetime.now().day % len(fallback_pool)
-    return fallback_pool[day_idx]
-
 def evaluate_article_cot(title, body="", hook=True):
     """
     보험설계사 팀('북부영업단') 아침 뉴스 큐레이션용 6단계 Chain of Thought (CoT) 평가 엔진
@@ -2123,23 +2040,6 @@ def compile_briefing_data():
     # 2. 유튜브 수집 및 독립 보관 (비통치/비특치 영상 최우선 1번 슬롯 강제 포함)
     youtube_items = fetch_youtube_trends(limit=20, recent_published_urls=recent_published_urls)
 
-    # 2.5 사용자 신고([기사피드백] 이슈)가 있는 기사는 제외 (신고를 못 읽어도 브리핑은 계속 진행)
-    feedback = fetch_feedback_blocklist()
-    if feedback:
-        reason_count = {}
-        for fb in feedback:
-            for r in (fb['reasons'] or ['사유 미기재']):
-                reason_count[r] = reason_count.get(r, 0) + 1
-        print(f"[정보] 사용자 신고 {len(feedback)}건 반영 (" + ", ".join(f"{k} {v}" for k, v in reason_count.items()) + ")")
-
-        def _not_reported(it):
-            hit = feedback_blocked(it, feedback)
-            if hit:
-                print(f"      [사용자 신고로 제외] {it['title']}")
-            return hit is None
-
-        flat_items = [it for it in flat_items if _not_reported(it)]
-        youtube_items = [it for it in youtube_items if _not_reported(it)]
     top_youtube = []
     
     # 1순위: 비통치, 비특치, 비급여 치료비 관련 영상 먼저 찾아서 1번 슬롯 고정
@@ -2306,26 +2206,6 @@ def build_trend_html(trend_top):
     return f'<div class="trend-radar"><span class="trend-title">📈 최근 30일 빈출 키워드</span><ol class="trend-list">{chips}</ol></div>'
 
 
-# =========================================================================
-# 사용자 신고("🚫 별로예요") -> GitHub 이슈 -> 다음 브리핑부터 해당 기사 제외
-# =========================================================================
-FEEDBACK_REPO = "exodusy5351-lgtm/morning_briefing"
-FEEDBACK_TAG = "[기사피드백]"
-FEEDBACK_BLOCK_DAYS = 60            # 신고 후 이 기간 동안 같은 기사(및 거의 같은 제목)를 제외
-FEEDBACK_TITLE_RATIO = 0.6          # 제목 유사도가 이 값 이상이면 같은 기사로 본다 (오차단을 피하려고 중복 제거보다 엄격)
-FEEDBACK_TRUSTED_ONLY = False       # True면 리포 소유자/협업자가 올린 신고만 반영 (악의적 신고가 걱정될 때)
-FEEDBACK_REASONS = ["홍보성/타사 상품 소개", "지자체·지엽적 소식", "영업과 무관", "오래된 기사", "기타"]
-
-
-def feedback_issue_url(item):
-    """카드 하나를 신고하는 GitHub 이슈 작성 주소(제목·본문 미리 채움)"""
-    body = (f"URL: {item['link']}\n제목: {item['title']}\n카테고리: {item.get('category_label', '')}\n\n"
-            "사유 (해당하는 줄의 [ ]를 [x]로 바꿔 주세요. 비워 두셔도 됩니다)\n"
-            + "\n".join(f"- [ ] {r}" for r in FEEDBACK_REASONS) + "\n")
-    title = f"{FEEDBACK_TAG} {item['title'][:60]}"
-    return f"https://github.com/{FEEDBACK_REPO}/issues/new?title={urllib.parse.quote(title)}&body={urllib.parse.quote(body)}"
-
-
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
 APP_ASSET_VERSION = "3"
@@ -2340,134 +2220,7 @@ PWA_HEAD = f"""    <meta name="theme-color" content="#1e3a8a">
     <script src="app.js?v={APP_ASSET_VERSION}" defer></script>"""
 
 
-def feedback_button_html(item):
-    url = _html_escape(feedback_issue_url(item), quote=True)
-    return (f'<a class="fb-btn" href="{url}" target="_blank" rel="noopener noreferrer" '
-            f'onclick="event.stopPropagation()" title="부적절한 기사로 신고하면 다음 브리핑부터 제외됩니다">🚫 별로예요</a>')
-
-
-def parse_feedback_issue(issue):
-    """GitHub 이슈 1건 -> {'url','title','reasons','created'} / 신고 이슈가 아니면 None (이슈 내용은 신뢰하지 않는 데이터로만 취급)"""
-    if "pull_request" in issue or not str(issue.get("title", "")).startswith(FEEDBACK_TAG):
-        return None
-    if FEEDBACK_TRUSTED_ONLY and issue.get("author_association") not in ("OWNER", "MEMBER", "COLLABORATOR"):
-        return None
-    body = issue.get("body") or ""
-    m_url = re.search(r"^URL:[ \t]*(\S+)", body, re.M)
-    m_title = re.search(r"^제목:[ \t]*(.+)$", body, re.M)
-    title = (m_title.group(1) if m_title else str(issue["title"])[len(FEEDBACK_TAG):]).strip()[:200]
-    url = m_url.group(1).strip()[:2000] if m_url else ""
-    if not url and not title:
-        return None
-    reasons = [r for r in FEEDBACK_REASONS if re.search(r"^- \[[xX]\] " + re.escape(r), body, re.M)]
-    return {"url": url, "title": title, "reasons": reasons, "created": str(issue.get("created_at", ""))[:10]}
-
-
-def fetch_feedback_blocklist():
-    """공개 리포의 신고 이슈를 읽어 최근 FEEDBACK_BLOCK_DAYS일 신고 목록을 반환. 실패해도 브리핑은 그대로 진행한다."""
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "morning-briefing"}
-    if os.environ.get("GITHUB_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
-    since = (datetime.now().date() - timedelta(days=FEEDBACK_BLOCK_DAYS)).isoformat()
-    found = []
-    try:
-        for page in (1, 2):  # 최신 200건까지만 (이슈 폭주 방지)
-            req = urllib.request.Request(
-                f"https://api.github.com/repos/{FEEDBACK_REPO}/issues?state=all&per_page=100&page={page}&sort=created&direction=desc",
-                headers=headers)
-            with urllib.request.urlopen(req, timeout=10) as r:
-                issues = json.loads(r.read().decode("utf-8"))
-            for iss in issues:
-                fb = parse_feedback_issue(iss)
-                if fb and fb["created"] >= since:
-                    found.append(fb)
-            if len(issues) < 100:
-                break
-    except Exception as e:
-        print(f"[경고] 사용자 신고 목록을 읽지 못해 이번 실행은 신고 반영 없이 진행합니다: {e}")
-        return []
-    return found
-
-
-def feedback_blocked(item, blocklist):
-    """item이 신고된 기사(같은 주소이거나 제목이 거의 같음)면 해당 신고를, 아니면 None을 반환"""
-    link = (item.get("link") or "").strip()
-    norm = lambda s: re.sub(r"[^a-zA-Z0-9가-힣]", "", s).lower()
-    title = norm(item.get("title", ""))
-    for fb in blocklist:
-        if fb["url"] and link and fb["url"] == link:
-            return fb
-        if fb["title"] and title and difflib.SequenceMatcher(None, title, norm(fb["title"])).ratio() >= FEEDBACK_TITLE_RATIO:
-            return fb
-    return None
-
-
-def build_mail_text(data, today_str):
-    # 메일 발송용 텍스트 브리핑 템플릿 가공
-    insight = generate_daily_insight(data)
-    lines = []
-    lines.append("============================================================")
-    lines.append(f"[{BRIEFING_TITLE}] {today_str}")
-    lines.append("============================================================")
-    
-    # 깃허브 모바일 웹 카드뉴스 링크 고정 노출
-    lines.append("☞ 모바일 웹 카드뉴스 리포트: https://exodusy5351-lgtm.github.io/morning_briefing/")
-    lines.append("============================================================")
-    
-    lines.append(insight)
-    lines.append("============================================================")
-    lines.append("\n오늘 아침 수집된 8대 실전 테마별 팩트 요약 리포트입니다.\n")
-
-    # 동일 라벨 카테고리 병합: 같은 label을 공유하는 cat_id(예: 제도·정책 이슈)가
-    # 각자 헤더를 중복 출력하지 않도록 label 기준으로 items를 먼저 합산한다.
-    label_order = []
-    label_cat_ids = {}
-    label_items_map = {}
-    for cat_id, info in CATEGORIES.items():
-        label = info["label"]
-        if label not in label_items_map:
-            label_items_map[label] = []
-            label_cat_ids[label] = []
-            label_order.append(label)
-        label_items_map[label].extend(data.get(cat_id, []))
-        label_cat_ids[label].append(cat_id)
-
-    for label in label_order:
-        items = label_items_map[label]
-        cat_ids = label_cat_ids[label]
-
-        # 상품동향 및 성공/미담 타이틀 커스텀 슬로건 매핑
-        if "product_trend" in cat_ids:
-            lines.append(f"■ {label} (★신설: 타사 신상품/절판 정보 및 삼성화재 상품과의 실전 비교 우위 분석)")
-        elif "motivation" in cat_ids:
-            lines.append(f"■ {label} (★ 오늘의 영업 다짐: \"우리가 전달하는 보장은 고객의 내일을 지키는 가장 가치 있고 숭고한 약속입니다.\")")
-        else:
-            lines.append(f"■ {label}")
-
-        if not items:
-            lines.pop()  # 오늘 기사가 없는 테마는 제목째 생략
-            continue
-        else:
-            for idx, item in enumerate(items, 1):
-                lines.append(f"  {idx}. {item['title']}")
-                if item.get("category_id") == "youtube":
-                    lines.append(f"     - 채널: {item['source']} | {item.get('view_count_str', '')} | {item['pub_date_str']}")
-                else:
-                    lines.append(f"     - 출처: {item['source']} | {item['pub_date_str']}")
-                lines.append(f"     - 바로가기: {item['link']}")
-
-                # 성공/미담 카테고리에 동기부여 코멘트 삽입
-                if "motivation" in cat_ids:
-                    lines.append("     - [활동 동기부여] 고객의 삶을 든든하게 지킨 설계사님의 성공적인 동행 사례입니다. 오늘도 자랑스러운 전업 설계사의 자부심을 안고 현장으로 힘차게 나아갑시다!")
-        lines.append("")
-        
-    lines.append("------------------------------------------------------------")
-    lines.append("본 브리핑은 매일 아침 구글 뉴스 피드 및 유튜브 데이터를 기반으로 자동 생성됩니다.")
-    lines.append("------------------------------------------------------------")
-    
-    return "\n".join(lines)
-
-def build_html_card_news(data, today_str, mail_text, trend_top=None):
+def build_html_card_news(data, today_str, trend_top=None):
     # HTML 카드뉴스 빌드 함수
     trend_html = build_trend_html(trend_top)
     card_elements = []
@@ -2552,17 +2305,13 @@ def build_html_card_news(data, today_str, mail_text, trend_top=None):
                 f'<div class="card-header"><span class="badge" style="{badge_style}">{item["category_label"]}</span>{promo_badge_html}{focus_badge_html}{source_tag_html}</div>'
                 f'<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;"><h3 class="card-title">{item["title"]}</h3>{icon_svg}</div>'
                 f'{yt_analysis_html}{news_analysis_html}'
-                f'<div class="card-footer">{date_section}{feedback_button_html(item)}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
+                f'<div class="card-footer">{date_section}<a href="{item["link"]}" target="_blank" class="card-link" rel="noopener noreferrer" onclick="event.stopPropagation()">바로가기 -></a></div></div>'
             )
             card_elements.append(card_html)
             
     # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
     tab_cards = [(cid, bf.card_badge_label(cid, it)) for cid in CATEGORIES for it in data.get(cid, [])]
     cards_grid_html = "\n".join(card_elements) if card_elements else "<div class='no-data'>오늘의 브리핑 데이터가 비어 있습니다.</div>"
-    # textarea 안에 들어가므로 JS 문자열 이스케이프(\n → "\\n")가 아니라 HTML 이스케이프만 한다
-    # (기존 방식은 복사된 메일에 줄바꿈 대신 "\n" 글자가 그대로 찍혀 한 줄로 뭉쳤음)
-    escaped_mail_text = _html_escape(mail_text.replace('\r', ''), quote=False)
-
     html_template = """<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -2951,17 +2700,6 @@ $PWA_HEAD
         .trend-list em { font-style: normal; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
 
         /* 카드 신고 버튼 */
-        .fb-btn {
-            font-size: 0.75rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-decoration: none;
-            padding: 3px 10px;
-            border: 1px solid var(--border-color);
-            border-radius: 50px;
-            white-space: nowrap;
-        }
-        .fb-btn:hover { color: #ef4444; border-color: #ef4444; }
 
         .no-data {
             grid-column: 1 / -1;
@@ -3052,14 +2790,6 @@ $PWA_HEAD
                 font-size: 0.98rem;
                 margin-bottom: 1rem;
             }
-            .insight-banner {
-                padding: 1rem !important;
-                border-radius: 14px !important;
-                margin-bottom: 1rem !important;
-            }
-            .insight-banner p {
-                font-size: 0.88rem !important;
-            }
         }
     </style>
 </head>
@@ -3086,30 +2816,8 @@ $PWA_HEAD
                     </svg>
                     <span>테마 변경</span>
                 </button>
-                <button class="btn btn-primary" onclick="copyMailText()">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                    메일 텍스트 복사
-                </button>
             </div>
         </header>
-
-        <!-- Daily Insight Callout Banner -->
-        <div class="insight-banner" style="background: linear-gradient(135deg, rgba(20, 184, 166, 0.08) 0%, rgba(59, 130, 246, 0.08) 100%); border-left: 5px solid #14b8a6; padding: 1.2rem; border-radius: 16px; margin-bottom: 2rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 4px;">
-            <span style="font-size: 0.8rem; font-weight: 800; color: #14b8a6; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .6 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path>
-                    <path d="M9 18h6"></path>
-                    <path d="M10 22h4"></path>
-                </svg>
-                오늘의 한마디 (Market Insight)
-            </span>
-            <p style="font-size: 0.95rem; font-weight: 700; line-height: 1.5; color: var(--text-main); word-break: keep-all;">
-                $DAILY_INSIGHT
-            </p>
-        </div>
 
         $TODAY_PICK
 
@@ -3128,16 +2836,12 @@ $PWA_HEAD
         </section>
     </div>
 
-    <!-- Hidden textarea for easy clipboard copying -->
-    <textarea id="mail-text-source" style="display: none;">$ESCAPED_MAIL_TEXT</textarea>
-
     <!-- Toast Notification -->
-    <div id="toast" class="toast">메일용 브리핑 텍스트가 복사되었습니다!</div>
+    <div id="toast" class="toast"></div>
 
     <!-- Footer -->
     <footer>
         <p>© 2026 Morning Briefing Agent. All rights reserved.</p>
-        <p style="margin-top: 4px; font-size: 0.75rem;">부적절한 기사는 카드의 '🚫 별로예요' 버튼으로 알려 주세요 (GitHub 로그인 필요). 다음 브리핑부터 제외됩니다.</p>
         <p style="margin-top: 4px; font-size: 0.75rem;">본 자료는 실시간 구글 뉴스 및 유튜브 정보를 집계한 자료이며, 각 기사 및 영상의 저작권은 각 언론사 및 크리에이터에게 있습니다.</p>
     </footer>
 
@@ -3215,30 +2919,6 @@ $PWA_HEAD
             });
         }
 
-        function copyMailText() {
-            const mailTextSource = document.getElementById('mail-text-source');
-            mailTextSource.style.display = 'block';
-            mailTextSource.select();
-            mailTextSource.setSelectionRange(0, 99999);
-            
-            try {
-                document.execCommand('copy');
-                showToast();
-            } catch (err) {
-                alert('텍스트 복사 중 오류가 발생했습니다. 다시 시도해 주세요.');
-            }
-            
-            mailTextSource.style.display = 'none';
-        }
-
-        function showToast() {
-            const toast = document.getElementById('toast');
-            toast.classList.add('show');
-            setTimeout(() => {
-                toast.classList.remove('show');
-            }, 2500);
-        }
-
         // 페이지 초기 로드 시 전체보기 1건 제한 필터링 자동 적용
         document.addEventListener('DOMContentLoaded', () => {
             const activeTab = document.querySelector('.tab-btn.active');
@@ -3253,9 +2933,7 @@ $PWA_HEAD
                         .replace("$TODAY_PICK", bf.build_today_pick_html(TODAY_PICK, SALES_FOCUS) if SHOW_TODAY_PICK else "")\
                         .replace("$TREND_RADAR", trend_html)\
                         .replace("$TAB_BUTTONS", bf.build_tab_buttons(tab_cards))\
-                        .replace("$CARDS_GRID", cards_grid_html)\
-                        .replace("$ESCAPED_MAIL_TEXT", escaped_mail_text)\
-                        .replace("$DAILY_INSIGHT", generate_daily_insight(data).replace('★ [오늘의 한마디] ', ''))
+                        .replace("$CARDS_GRID", cards_grid_html)
 
 # =========================================================================
 # 내 우편함(arsen-mailbox) 연동: 브리핑 요약을 '보험마케팅' 방에 올리고 비서들을 부른다
@@ -3558,10 +3236,8 @@ def main():
     trend_top = update_keyword_history(data)
 
     # 2. 사이트(index.html) 만들기
-    print("[정보] 메일용 텍스트 브리핑 렌더링 중...")
-    mail_text = build_mail_text(data, today_str)
-    print("[정보] HTML 카드뉴스 브리핑 렌더링 중...")
-    html_card_news = build_html_card_news(data, today_str, mail_text, trend_top=trend_top)
+    print("[정보] 사이트 화면 만드는 중...")
+    html_card_news = build_html_card_news(data, today_str, trend_top=trend_top)
     with open("index.html", "w", encoding="utf-8") as f:
         f.write(html_card_news)
     print("[완료] index.html 저장")

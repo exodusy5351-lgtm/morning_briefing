@@ -298,69 +298,6 @@ _t = b.build_mailbox_text(_big, "오늘")
 if not _t.startswith("다들,") or len(_t) > 2000 or len(_t.encode("utf-8")) > 4096:
     fails.append(f"우편함 글 한도 초과 또는 호출어 누락: {len(_t)}자 {len(_t.encode())}바이트")
 
-# 12. 사용자 신고 ("🚫 별로예요" -> GitHub 이슈 -> 다음 브리핑부터 제외)
-import json as _json
-import urllib.parse as _up
-from datetime import datetime as _dt, timedelta as _td
-
-_today = _dt.now().date().isoformat()
-_old = (_dt.now().date() - _td(days=90)).isoformat()
-_item = {"title": "“보험료 0원으로 내 자산 지킨다”…수협, Sh디지털안심공제 출시",
-         "link": "https://news.google.com/rss/articles/abc?oc=5&x=1", "category_label": "상품·시장 동향"}
-_url = b.feedback_issue_url(_item)
-_q = _up.parse_qs(_up.urlparse(_url).query)
-if not _url.startswith("https://github.com/exodusy5351-lgtm/morning_briefing/issues/new?") or not _q["title"][0].startswith("[기사피드백]"):
-    fails.append(f"신고: 이슈 작성 주소 형식 오류 {_url[:120]}")
-if _item["link"] not in _q["body"][0] or "- [ ] 홍보성/타사 상품 소개" not in _q["body"][0]:
-    fails.append("신고: 이슈 본문에 URL/사유 목록이 없음")
-_btn = b.feedback_button_html(_item)
-if 'class="fb-btn"' not in _btn or "event.stopPropagation()" not in _btn or "&amp;body=" not in _btn:
-    fails.append(f"신고: 버튼 HTML 오류(이스케이프/클릭 전파) {_btn[:150]}")
-
-_issue = {"title": _q["title"][0], "created_at": _today + "T01:00:00Z",
-          "body": _q["body"][0].replace("- [ ] 홍보성/타사 상품 소개", "- [x] 홍보성/타사 상품 소개")}
-_fb = b.parse_feedback_issue(_issue)
-if not _fb or _fb["url"] != _item["link"] or _fb["title"] != _item["title"] or _fb["reasons"] != ["홍보성/타사 상품 소개"]:
-    fails.append(f"신고: 이슈 파싱 오류 {_fb}")
-if b.parse_feedback_issue({"title": "버그 문의", "body": "x"}) is not None or \
-        b.parse_feedback_issue({"title": "[기사피드백] x", "body": "x", "pull_request": {}}) is not None:
-    fails.append("신고: 신고가 아닌 이슈/PR을 신고로 처리함")
-b.FEEDBACK_TRUSTED_ONLY = True
-try:
-    if b.parse_feedback_issue({**_issue, "author_association": "NONE"}) is not None or \
-            b.parse_feedback_issue({**_issue, "author_association": "OWNER"}) is None:
-        fails.append("신고: 신뢰 작성자 제한 옵션 오류")
-finally:
-    b.FEEDBACK_TRUSTED_ONLY = False
-
-_bl = [_fb]
-if not b.feedback_blocked({"title": "전혀 다른 제목", "link": _item["link"]}, _bl):
-    fails.append("신고: 같은 주소가 제외되지 않음")
-if not b.feedback_blocked({"title": _item["title"] + " (종합)", "link": "https://other/1"}, _bl):
-    fails.append("신고: 거의 같은 제목이 제외되지 않음")
-for _t in ["실손보험 청구 간소화 시행…금감원 안내", "수협, 어민 대상 무이자 대출 확대"]:
-    if b.feedback_blocked({"title": _t, "link": "https://other/2"}, _bl):
-        fails.append(f"신고: 다른 기사를 오차단 {_t}")
-
-_pages = _json.dumps([_issue,
-                      {**_issue, "title": "[기사피드백] 오래된 신고", "created_at": _old + "T01:00:00Z"},
-                      {"title": "일반 문의", "body": "", "created_at": _today + "T01:00:00Z"}]).encode("utf-8")
-_orig_urlopen = b.urllib.request.urlopen
-b.urllib.request.urlopen = lambda req, timeout=None, context=None: _FlakyResp(_pages)
-try:
-    with contextlib.redirect_stdout(io.StringIO()):
-        _got = b.fetch_feedback_blocklist()
-    if len(_got) != 1 or _got[0]["title"] != _item["title"]:
-        fails.append(f"신고: 이슈 목록 조회 결과 오류(60일 초과/일반 이슈 제외 기대) {_got}")
-    def _boom(req, timeout=None, context=None):
-        raise OSError("network down")
-    b.urllib.request.urlopen = _boom
-    with contextlib.redirect_stdout(io.StringIO()):
-        if b.fetch_feedback_blocklist() != []:
-            fails.append("신고: 조회 실패 시 빈 목록을 반환하지 않음")
-finally:
-    b.urllib.request.urlopen = _orig_urlopen
-
 # 13. Gemini 화법/영상 요약은 최종 선정된 카드에만, 묶어서 생성
 _cnt = {"news": 0, "yt": 0, "news_items": 0}
 _orig_gen, _orig_yt = b.generate_sales_hook_gemini, b.analyze_youtube_video
@@ -482,6 +419,7 @@ if b.GEMINI_QUOTA_USED != _q + 1:
     fails.append("카드 전용 키: 전용 키 호출이 기사 쿼터를 쓰면 안 됨")
 
 # 수집 단계(fetch_category_news)에서는 Gemini 화법을 만들지 않아야 함 (탈락할 후보에 쿼터를 쓰지 않도록)
+from datetime import datetime as _dt
 from email.utils import format_datetime as _fmt_dt
 from datetime import timezone as _tz
 _rss = ('<?xml version="1.0"?><rss><channel><item><title>“실손보험 비급여 수술비 환자 부담 100만원 급증” - 테스트일보</title>'
@@ -504,19 +442,7 @@ if not _res:
 elif _cnt["news"] != 0:
     fails.append(f"화법: 수집 단계에서 Gemini 화법을 호출함 ({_cnt['news']}회)")
 
-# 같은 실행 안에서 '오늘의 한마디'는 한 번만 생성
-_n = {"c": 0}
-_orig_impl = b._generate_daily_insight_impl
-b._generate_daily_insight_impl = lambda d: (_n.__setitem__("c", _n["c"] + 1), "★ 한마디 " + str(_n["c"]))[1]
-try:
-    _d = {"x": []}
-    _r = {b.generate_daily_insight(_d) for _ in range(3)}
-    if _n["c"] != 1 or len(_r) != 1:
-        fails.append(f"한마디: 메일/웹/노션이 같은 문장을 쓰도록 1회만 생성해야 함 (생성 {_n['c']}회)")
-finally:
-    b._generate_daily_insight_impl = _orig_impl
-
 if fails:
     print("\n".join(["[FAIL] " + f for f in fails]))
     sys.exit(1)
-print(f"[OK] 채택 {len(MUST_ADOPT)}건 · 차단 {len(MUST_REJECT)}건 · 화법/유튜브/Gemini 재시도/금감원/공식자료 중복/타사 홍보/지자체/RSS재시도/신고 버튼/화법 최종선정/빈출 키워드/우편함 연동 검증 통과")
+print(f"[OK] 채택 {len(MUST_ADOPT)}건 · 차단 {len(MUST_REJECT)}건 · 화법/유튜브/Gemini 재시도/금감원/공식자료 중복/타사 홍보/지자체/RSS재시도/화법 최종선정/빈출 키워드/우편함 연동 검증 통과")

@@ -22,7 +22,7 @@ def main():
     assert re.search(r"const VERSION = 'v(\w+)'", sw).group(1) == ver, "APP_ASSET_VERSION과 sw.js VERSION을 같이 올리세요"
 
     import briefing_agent as b
-    html = b.build_html_card_news({}, "2026년 1월 1일", "메일 본문")
+    html = b.build_html_card_news({}, "2026년 1월 1일")
     assert 'rel="manifest" href="manifest.webmanifest"' in html
     assert f'app.js?v={ver}' in html and "$PWA_HEAD" not in html
     print("앱 연결 테스트 통과")
