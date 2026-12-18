@@ -899,6 +899,101 @@ def send_cards_notion(png_paths, spec, dry_run=False):
     return done
 
 
+# -------------------------------------------------------------------------
+# 7. 앱 카드 보관함(비공개 Cloudflare R2) 올리기
+#    공개 리포·공개 사이트에는 카드 이미지를 두지 않는다. 앱은 접속 코드로 Worker를 거쳐서만 본다.
+#    CF_ACCOUNT_ID / CF_API_TOKEN 이 없으면 조용히 건너뛴다(메일은 그대로).
+# -------------------------------------------------------------------------
+CF_API = "https://api.cloudflare.com/client/v4"
+CARD_BUCKET = os.environ.get("CARD_BUCKET", "achim-cards")
+INDEX_KEEP_DAYS = 400
+
+
+def _txt(text):
+    """[[강조]] 표시만 뺀 글자(앱이 글자로 넣으므로 HTML 변환 안 함)."""
+    return re.sub(r"\[\[(.+?)\]\]", r"\1", str(text or "")).strip()
+
+
+def build_day_record(spec, png_paths):
+    """앱이 읽는 그날 카드 정보. 카드를 누르면 원문 기사로 가도록 링크를 같이 둔다."""
+    names = [os.path.basename(p) for p in png_paths]
+    cover = next((n for n in names if n.startswith("00_")), names[0] if names else "")
+    news = [n for n in names if n != cover]
+    c = spec.get("cover", {})
+    cards = []
+    for card, fname in zip(spec.get("cards", []), news):
+        cards.append({
+            "file": fname,
+            "tag": _txt(card.get("tag", "")),
+            "title": _txt(f"{card.get('title1', '')} {card.get('title2', '')}").strip(),
+            "sub": _txt(card.get("sub", "")),
+            "channel": card.get("channel", "공통"),
+            "source": card.get("source_line", ""),
+            "link": card.get("link", ""),
+        })
+    return {
+        "date": spec.get("date", ""),
+        "label": spec.get("date_label", ""),
+        "cover": {"file": cover, "title": _txt(f"{c.get('title1', '')} {c.get('title2', '')}").strip(),
+                  "headlines": [_txt(h.get("text", "")) for h in c.get("headlines", [])]},
+        "cards": cards,
+    }
+
+
+def merge_index(index, day):
+    """cards/index.json: 최신 날짜가 앞. 같은 날짜는 새것으로 바꾼다."""
+    days = [d for d in (index or {}).get("days", []) if d.get("date") != day["date"]]
+    days.append({
+        "date": day["date"], "label": day["label"], "title": day["cover"]["title"],
+        "cover": day["cover"]["file"], "count": 1 + len(day["cards"]),
+        "tags": list(dict.fromkeys(c["tag"] for c in day["cards"] if c["tag"])),
+        "titles": [c["title"] for c in day["cards"]],
+    })
+    days.sort(key=lambda d: d["date"], reverse=True)
+    return {"days": days[:INDEX_KEEP_DAYS]}
+
+
+def upload_cards_r2(png_paths, spec, dry_run=False, log=print):
+    acct, token = os.environ.get("CF_ACCOUNT_ID", ""), os.environ.get("CF_API_TOKEN", "")
+    if not (acct and token):
+        log("[카드뉴스] 앱 보관함 설정 없음(CF_ACCOUNT_ID/CF_API_TOKEN) → 앱 업로드 생략")
+        return False
+    if not png_paths:
+        return False
+    day = build_day_record(spec, png_paths)
+    if dry_run:
+        log(f"[카드뉴스] (시험) 앱 보관함에 {len(png_paths)}장 올릴 예정: {day['date']}")
+        return True
+    import requests
+    base = f"{CF_API}/accounts/{acct}/r2/buckets/{CARD_BUCKET}/objects"
+    auth = {"Authorization": f"Bearer {token}"}
+
+    def put(key, data, ctype):
+        r = requests.put(f"{base}/{urllib.parse.quote(key, safe='/')}", headers={**auth, "Content-Type": ctype},
+                         data=data, timeout=60)
+        if r.status_code >= 300:
+            raise RuntimeError(f"{key} 업로드 실패 HTTP {r.status_code}")
+
+    try:
+        for p in png_paths:
+            with open(p, "rb") as f:
+                put(f"cards/{day['date']}/{os.path.basename(p)}", f.read(), "image/png")
+        put(f"cards/{day['date']}/day.json", json.dumps(day, ensure_ascii=False).encode("utf-8"), "application/json")
+        index = {}
+        r = requests.get(f"{base}/cards/index.json", headers=auth, timeout=30)
+        if r.status_code == 200:
+            try:
+                index = r.json()
+            except ValueError:
+                index = {}
+        put("cards/index.json", json.dumps(merge_index(index, day), ensure_ascii=False).encode("utf-8"), "application/json")
+        log(f"[카드뉴스] 앱 보관함 업로드 완료: {day['date']} {len(png_paths)}장")
+        return True
+    except Exception as e:   # 앱 업로드 실패가 메일·브리핑을 막지 않도록
+        log(f"[카드뉴스] 앱 보관함 업로드 실패: {type(e).__name__}: {e}")
+        return False
+
+
 def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dry_run=False, send=True,
                      extra_items=None, log=print, retry_note=""):
     """llm_call(prompt) -> str|None. None이면 표지(기사 제목)만 만든다."""
@@ -964,6 +1059,7 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
         if send:
             send_cards_mail(pngs, spec, dry_run=dry_run)
             send_cards_notion(pngs, spec, dry_run=dry_run)
+            upload_cards_r2(pngs, spec, dry_run=dry_run, log=log)
         return {"spec": spec, "pngs": pngs, "dir": out_dir}
     except Exception as e:   # 카드뉴스 실패가 브리핑 전체를 막지 않도록
         log(f"[카드뉴스] 생성 실패: {type(e).__name__}: {e}")

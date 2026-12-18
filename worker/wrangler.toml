@@ -1,0 +1,16 @@
+# 아침열기 카드 보관함 Worker
+# - 카드 이미지는 비공개 R2 버킷(achim-cards)에만 둔다. 공개 리포·공개 사이트에는 올리지 않는다.
+# - 접속 코드는 Worker 비밀값(OWNER_CODE, RC_CODE)으로만 넣는다. 이 파일에 적지 않는다.
+# - 배포는 GitHub Actions의 'Deploy card worker' 워크플로(수동 실행)로 한다.
+name = "achim-cards"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# 카드 화면을 열 수 있는 사이트 주소(쉼표로 여러 개)
+ALLOWED_ORIGINS = "https://exodusy5351-lgtm.github.io"
+
+[[r2_buckets]]
+binding = "CARDS"
+bucket_name = "achim-cards"

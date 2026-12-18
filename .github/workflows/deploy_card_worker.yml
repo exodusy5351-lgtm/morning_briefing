@@ -1,0 +1,54 @@
+name: Deploy card worker
+
+# 앱 카드 보관함(비공개)을 만들거나 고칠 때 승현님이 직접 한 번 누르는 작업.
+# 필요한 Secrets: CF_ACCOUNT_ID, CF_API_TOKEN, CARD_OWNER_CODE, CARD_RC_CODE(비우면 RC 접속 꺼짐)
+# 접속 코드를 바꾸려면 Secrets 값을 바꾸고 이 작업을 다시 실행하면 된다(예전 코드는 즉시 막힘).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      OWNER_CODE: ${{ secrets.CARD_OWNER_CODE }}
+      RC_CODE: ${{ secrets.CARD_RC_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check secrets
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CF_ACCOUNT_ID"
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CF_API_TOKEN"
+          [ -n "$OWNER_CODE" ] || missing="$missing CARD_OWNER_CODE"
+          if [ -n "$missing" ]; then echo "::error::GitHub Secrets에 없음:$missing"; exit 1; fi
+          if [ ${#OWNER_CODE} -lt 6 ]; then echo "::error::CARD_OWNER_CODE는 6자 이상으로 넣어 주세요"; exit 1; fi
+          if [ -n "$RC_CODE" ] && [ ${#RC_CODE} -lt 6 ]; then echo "::error::CARD_RC_CODE는 6자 이상으로 넣어 주세요"; exit 1; fi
+
+      - name: Create private bucket (first time only)
+        working-directory: worker
+        run: npx --yes wrangler@3 r2 bucket create achim-cards || echo "이미 있음 — 그대로 사용"
+
+      - name: Deploy worker
+        working-directory: worker
+        run: npx --yes wrangler@3 deploy
+
+      - name: Set access codes
+        working-directory: worker
+        run: |
+          printf '%s' "$OWNER_CODE" | npx --yes wrangler@3 secret put OWNER_CODE
+          if [ -z "$RC_CODE" ]; then RC_CODE="$(openssl rand -hex 24)"; echo "RC 코드 비어 있음 → RC 접속 꺼짐"; fi
+          printf '%s' "$RC_CODE" | npx --yes wrangler@3 secret put RC_CODE
+
+      - name: Smoke test
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Card-Code: $OWNER_CODE" https://achim-cards.exodusy5351.workers.dev/api/check || true)
+          echo "### 카드 보관함 확인: HTTP $code (200이면 정상)" >> "$GITHUB_STEP_SUMMARY"

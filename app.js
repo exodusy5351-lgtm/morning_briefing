@@ -128,3 +128,296 @@
     else if (isIOS && isSafari && !standalone) showInstallBar('ios');
   });
 })();
+
+/* ===================== 카드뉴스 탭 (앱 첫 화면) =====================
+ * 카드 이미지는 공개 사이트에 없다. 접속 코드를 넣은 사람만 비공개 보관함(Worker)에서 받아 본다.
+ * - 카드(기사)를 누르면 원문 기사로, 표지를 누르면 그날 카드 목록으로 간다.
+ * - 저장·공유(카톡 등)는 휴대폰 공유창으로 이미지 파일을 넘긴다.
+ */
+(function () {
+  'use strict';
+  var CARD_API = 'https://achim-cards.exodusy5351.workers.dev';
+  var KEY_CODE = 'achim_card_code', KEY_VIEW = 'achim_view';
+  var MOCK = window.ACHIM_CARD_MOCK || null;   // 시험판 미리보기용
+  var state = { code: '', index: [], day: null, pos: 0, tag: '전체', q: '' };
+  var blobCache = {};
+  var root;
+
+  function $(sel, el) { return (el || document).querySelector(sel); }
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') el.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
+    return el;
+  }
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    if (!t) return;
+    if (t._orig == null) t._orig = t.textContent;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._achim); t._achim = setTimeout(function () { t.classList.remove('show'); t.textContent = t._orig; }, 2200);
+  }
+  function getCode() { try { return localStorage.getItem(KEY_CODE) || ''; } catch (e) { return ''; } }
+  function setCode(c) { try { c ? localStorage.setItem(KEY_CODE, c) : localStorage.removeItem(KEY_CODE); } catch (e) {} }
+
+  // ---------- 데이터 ----------
+  function api(path) {
+    if (MOCK) {
+      if (state.code !== MOCK.code) return Promise.reject({ status: 401 });
+      if (path === '/api/check') return Promise.resolve({ role: 'owner' });
+      if (path === '/api/index') return Promise.resolve(MOCK.index);
+      var d = path.replace('/api/day/', '');
+      return MOCK.days[d] ? Promise.resolve(MOCK.days[d]) : Promise.reject({ status: 404 });
+    }
+    return fetch(CARD_API + path, { headers: { 'X-Card-Code': state.code } }).then(function (r) {
+      if (!r.ok) throw { status: r.status };
+      return r.json();
+    });
+  }
+  function imgBlob(date, file) {
+    var k = date + '/' + file;
+    if (blobCache[k]) return blobCache[k];
+    var p;
+    if (MOCK) p = new Promise(function (ok) {
+      var u = MOCK.images[k], bin = atob(u.split(',')[1]), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      ok(new Blob([arr], { type: 'image/png' }));
+    });
+    else p = fetch(CARD_API + '/api/img/' + k, { headers: { 'X-Card-Code': state.code } }).then(function (r) {
+      if (!r.ok) throw { status: r.status };
+      return r.blob();
+    });
+    blobCache[k] = p.catch(function (e) { delete blobCache[k]; throw e; });
+    return blobCache[k];
+  }
+  function fillImg(img, date, file) {
+    imgBlob(date, file).then(function (b) { img.src = URL.createObjectURL(b); }).catch(function () { img.alt = '이미지를 못 불러왔어요'; });
+    return img;
+  }
+
+  // ---------- 화면 전환 ----------
+  function setView(v) {
+    document.body.classList.toggle('view-cards', v === 'cards');
+    document.querySelectorAll('.app-tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
+    try { localStorage.setItem(KEY_VIEW, v); } catch (e) {}
+    if (v === 'cards' && !root.dataset.ready) start();
+    window.scrollTo(0, 0);
+  }
+  function buildTabs() {
+    var ico = {
+      cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="16" rx="2"/><path d="M19 7v12a2 2 0 0 1-2 2H8"/></svg>',
+      news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v16H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v10a2 2 0 0 1-2 2"/><path d="M8 8h4M8 12h4M8 16h4"/></svg>'
+    };
+    var nav = h('nav', { class: 'app-tabs', 'aria-label': '화면 고르기' });
+    [['cards', '카드뉴스'], ['news', '기사']].forEach(function (t) {
+      var b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });
+      b.innerHTML = ico[t[0]] + '<span>' + t[1] + '</span>';
+      nav.appendChild(b);
+    });
+    document.body.appendChild(nav);
+    document.body.classList.add('has-app-tabs');
+  }
+
+  // ---------- 접속 코드 ----------
+  function showLock(msg) {
+    root.innerHTML = '';
+    var err = h('div', { class: 'cv-err', text: msg || '' });
+    var input = h('input', { type: 'password', autocomplete: 'current-password', placeholder: '접속 코드', 'aria-label': '접속 코드' });
+    var form = h('form', { onsubmit: function (e) {
+      e.preventDefault();
+      var c = input.value.trim();
+      if (!c) { err.textContent = '코드를 넣어 주세요.'; return; }
+      state.code = c; err.textContent = '확인 중…';
+      api('/api/check').then(function () { setCode(c); loadIndex(); })
+        .catch(function (e) { state.code = ''; err.textContent = e && e.status === 401 ? '코드가 맞지 않아요.' : '연결이 안 돼요. 잠시 뒤 다시 해 주세요.'; });
+    } }, [input, h('button', { class: 'cv-btn', type: 'submit', text: '열기' })]);
+    var hint = MOCK ? h('p', { text: '시험판: 0000 을 넣어 보세요.', style: 'margin-top:6px;color:#ea580c;font-weight:700' }) : null;
+    root.appendChild(h('div', { class: 'cv-box cv-lock' }, [
+      h('div', { class: 'ico', text: '🗂️' }),
+      h('h2', { text: '카드뉴스 보관함' }),
+      h('p', { text: '영업단 접속 코드를 넣으면 매일 새벽 만든 카드뉴스를 보고 저장·공유할 수 있어요.' }),
+      form, err, hint,
+      h('button', { class: 'cv-link', type: 'button', text: '기사 먼저 보기 ›', onclick: function () { setView('news'); } })
+    ]));
+  }
+
+  // ---------- 목록·보기 ----------
+  function start() {
+    root.dataset.ready = '1';
+    state.code = getCode();
+    if (!state.code) return showLock();
+    root.innerHTML = '<div class="cv-box cv-empty">카드를 불러오는 중…</div>';
+    loadIndex();
+  }
+  function loadIndex() {
+    api('/api/index').then(function (ix) {
+      state.index = (ix && ix.days) || [];
+      if (!state.index.length) { root.innerHTML = '<div class="cv-box cv-empty">아직 올라온 카드가 없어요. 새벽 카드가 만들어지면 여기에 쌓여요.</div>'; return; }
+      openDay(state.index[0].date);
+    }).catch(function (e) {
+      if (e && e.status === 401) { setCode(''); state.code = ''; return showLock('코드가 바뀌었어요. 새 코드를 넣어 주세요.'); }
+      root.innerHTML = '<div class="cv-box cv-empty">카드를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>';
+    });
+  }
+  function openDay(date, keepScroll) {
+    api('/api/day/' + date).then(function (day) {
+      state.day = day; state.pos = 0;
+      render();
+      if (!keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch(function () { toast('그날 카드를 못 불러왔어요'); });
+  }
+  function slides() {
+    var d = state.day;
+    return [{ file: d.cover.file, cover: true, title: d.cover.title }].concat(d.cards);
+  }
+
+  function render() {
+    var d = state.day, list = slides();
+    root.innerHTML = '';
+    var isLatest = state.index.length && state.index[0].date === d.date;
+
+    // 넘겨 보기
+    var track = h('div', { class: 'cv-track' });
+    list.forEach(function (s, i) {
+      var img = fillImg(h('img', { alt: s.cover ? '표지: ' + s.title : s.title, loading: i < 2 ? 'eager' : 'lazy' }), d.date, s.file);
+      var tap = h('span', { class: 'cv-tap', text: s.cover ? '누르면 오늘 카드 목록' : (s.link ? '누르면 원문 기사' : '') });
+      track.appendChild(h('div', { class: 'cv-slide', 'data-i': i, onclick: function () { tapSlide(i); } }, [img, s.cover || s.link ? tap : null]));
+    });
+    var dots = h('div', { class: 'cv-dots' }, list.map(function (_, i) { return h('i', { class: i === 0 ? 'on' : '' }); }));
+    var cap = h('div', { class: 'cv-cap' });
+    function syncPos() {
+      var i = Math.round(track.scrollLeft / (track.clientWidth + 10));
+      i = Math.max(0, Math.min(list.length - 1, i));
+      state.pos = i;
+      dots.querySelectorAll('i').forEach(function (el, k) { el.className = k === i ? 'on' : ''; });
+      var s = list[i];
+      cap.textContent = (i + 1) + ' / ' + list.length + ' · ' + (s.cover ? '표지' : (s.tag ? s.tag + ' · ' : '') + s.title);
+      linkBtn.textContent = s.cover ? '카드 목록' : '원문 기사';
+      linkBtn.disabled = !s.cover && !s.link;
+    }
+    var scrollT;
+    track.addEventListener('scroll', function () { clearTimeout(scrollT); scrollT = setTimeout(syncPos, 60); }, { passive: true });
+    function go(k) { track.scrollTo({ left: k * (track.clientWidth + 10), behavior: 'smooth' }); }
+    var viewer = h('div', { class: 'cv-viewer' }, [
+      track,
+      h('button', { class: 'cv-nav prev', type: 'button', 'aria-label': '이전', text: '‹', onclick: function () { go(Math.max(0, state.pos - 1)); } }),
+      h('button', { class: 'cv-nav next', type: 'button', 'aria-label': '다음', text: '›', onclick: function () { go(Math.min(list.length - 1, state.pos + 1)); } })
+    ]);
+
+    var linkBtn = h('button', { class: 'cv-btn', type: 'button', text: '카드 목록', onclick: function () { tapSlide(state.pos); } });
+    var acts = h('div', { class: 'cv-acts' }, [
+      linkBtn,
+      h('button', { class: 'cv-btn ghost', type: 'button', text: '이 장 저장', onclick: function () { saveOne(list[state.pos]); } }),
+      h('button', { class: 'cv-btn ghost', type: 'button', text: '이 장 공유', onclick: function () { shareFiles([list[state.pos]]); } }),
+      h('button', { class: 'cv-btn orange', type: 'button', text: '전체 ' + list.length + '장 공유', onclick: function () { shareFiles(list); } })
+    ]);
+
+    // 그날 카드 목록 (표지를 누르면 여기로)
+    var rows = h('div', { class: 'cv-list', id: 'cv-day-list' });
+    d.cards.forEach(function (c, i) {
+      rows.appendChild(h('button', { type: 'button', class: 'cv-row', onclick: function () { openLink(c); } }, [
+        fillImg(h('img', { class: 'th', alt: '', loading: 'lazy' }), d.date, c.file),
+        h('span', { class: 'tx' }, [h('span', { class: 'tg', text: c.tag || '뉴스' }), h('span', { class: 'tt', text: c.title })]),
+        h('span', { class: 'go', text: c.link ? '원문 ›' : '' })
+      ]));
+    });
+
+    var top = h('div', { class: 'cv-box' }, [
+      h('div', { class: 'cv-h' }, [h('h2', { text: isLatest ? '오늘의 카드뉴스' : '지난 카드뉴스' }), h('span', { text: d.label })]),
+      viewer, dots, cap, acts,
+      h('div', { class: 'cv-h', style: 'margin-top:18px' }, [h('h2', { text: '이날 카드 ' + d.cards.length + '장' }), h('span', { text: '누르면 원문 기사' })]),
+      rows
+    ]);
+    root.appendChild(top);
+    root.appendChild(renderArchive());
+    syncPos();
+  }
+
+  function tapSlide(i) {
+    var s = slides()[i];
+    if (s.cover) {
+      var l = document.getElementById('cv-day-list');
+      if (l) { l.scrollIntoView({ behavior: 'smooth', block: 'start' }); l.querySelectorAll('.cv-row').forEach(function (r) { r.classList.add('hl'); setTimeout(function () { r.classList.remove('hl'); }, 1400); }); }
+    } else openLink(s);
+  }
+  function openLink(c) {
+    if (!c.link) return toast('이 카드는 원문 링크가 없어요');
+    window.open(c.link, '_blank', 'noopener,noreferrer');
+  }
+
+  // ---------- 보관함 ----------
+  function renderArchive() {
+    var tags = ['전체'];
+    state.index.forEach(function (x) { (x.tags || []).forEach(function (t) { if (tags.indexOf(t) < 0) tags.push(t); }); });
+    var grid = h('div', { class: 'cv-days' });
+    function fill() {
+      grid.innerHTML = '';
+      var q = state.q.trim();
+      var hits = state.index.filter(function (x) {
+        if (state.tag !== '전체' && (x.tags || []).indexOf(state.tag) < 0) return false;
+        if (!q) return true;
+        return [x.title, x.label].concat(x.titles || []).join(' ').indexOf(q) >= 0;
+      });
+      if (!hits.length) { grid.appendChild(h('div', { class: 'cv-empty', text: '맞는 카드가 없어요.' })); return; }
+      hits.forEach(function (x) {
+        grid.appendChild(h('button', { type: 'button', class: 'cv-day' + (state.day && state.day.date === x.date ? ' on' : ''), onclick: function () { openDay(x.date); } }, [
+          fillImg(h('img', { class: 'th', alt: '', loading: 'lazy' }), x.date, x.cover),
+          h('span', { class: 'mt' }, [h('span', { class: 'dt', text: x.label + ' · ' + x.count + '장' }), h('span', { class: 'ti', text: x.title })])
+        ]));
+      });
+    }
+    var chips = h('div', { class: 'cv-chips' }, tags.map(function (t) {
+      return h('button', { type: 'button', class: 'cv-chip' + (t === state.tag ? ' on' : ''), text: t, onclick: function (e) {
+        state.tag = t; chips.querySelectorAll('.cv-chip').forEach(function (c) { c.classList.toggle('on', c === e.currentTarget); }); fill();
+      } });
+    }));
+    var search = h('input', { class: 'cv-search', type: 'search', placeholder: '지난 카드 찾기 (예: 간병, 실손)', value: state.q });
+    search.addEventListener('input', function () { state.q = search.value; fill(); });
+    fill();
+    return h('div', { class: 'cv-box cv-arch' }, [
+      h('div', { class: 'cv-h' }, [h('h2', { text: '카드 보관함' }), h('span', { text: state.index.length + '일치' })]),
+      search, chips, grid,
+      h('div', { class: 'cv-foot' }, [
+        h('span', { text: '카드는 영업단 안에서만 써 주세요.' }),
+        h('button', { class: 'cv-link', type: 'button', text: '코드 지우기', onclick: function () { setCode(''); state.code = ''; blobCache = {}; showLock(); } })
+      ])
+    ]);
+  }
+
+  // ---------- 저장·공유 ----------
+  function fname(s) { return '아침열기_' + state.day.date + '_' + s.file; }
+  function saveOne(s) {
+    imgBlob(state.day.date, s.file).then(function (b) {
+      var a = h('a', { href: URL.createObjectURL(b), download: fname(s) });
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('사진을 저장했어요');
+    }).catch(function () { toast('저장하지 못했어요'); });
+  }
+  function shareFiles(items) {
+    Promise.all(items.map(function (s) {
+      return imgBlob(state.day.date, s.file).then(function (b) { return new File([b], fname(s), { type: 'image/png' }); });
+    })).then(function (files) {
+      var data = { files: files, title: '아침열기 카드뉴스 ' + state.day.label };
+      if (navigator.canShare && navigator.canShare(data)) return navigator.share(data).catch(function () {});
+      if (files.length === 1) return saveOne(items[0]);
+      toast('이 휴대폰은 한 번에 여러 장 공유가 안 돼요. 한 장씩 공유해 주세요.');
+    }).catch(function () { toast('이미지를 준비하지 못했어요'); });
+  }
+
+  // ---------- 시작 ----------
+  function init() {
+    var header = $('.container > header');
+    if (!header) return;
+    root = h('section', { id: 'cards-view', 'aria-label': '카드뉴스' });
+    header.insertAdjacentElement('afterend', root);
+    buildTabs();
+    var first = location.hash === '#news' ? 'news' : location.hash === '#cards' ? 'cards' : null;
+    if (!first) { try { first = localStorage.getItem(KEY_VIEW); } catch (e) {} }
+    setView(first || 'cards');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
