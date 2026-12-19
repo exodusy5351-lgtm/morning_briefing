@@ -51,6 +51,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add index.html data/keyword_history.json recent_published_urls.json
           git add data/today_summary.json data/week_log.json 2>/dev/null || true  # 기사 수·제목·링크만: 앱 알림·주간 묶음용
+          git add data/history 2>/dev/null || true  # 지난 기사 보관함: 사이트에 오른 제목·링크·요약만(앱 '지난 기사' 탭)
           git add data/card_status.json 2>/dev/null || true  # 카드 날짜·장수만(내용 없음): 첫 실행 실패 시 재시도 판단용
           if git diff --staged --quiet; then
             echo "### 변경사항 없음 — 커밋 생략" >> "$GITHUB_STEP_SUMMARY"

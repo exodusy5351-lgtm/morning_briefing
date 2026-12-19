@@ -5,6 +5,7 @@
 - briefing_config.py   실행 옵션, 뉴스 테마(CATEGORIES: 검색어·배지 색), 이력 파일 위치
 - briefing_sources.py  유튜브·금감원·국회청원 수집
 - briefing_history.py  최근 게재 기사(중복 차단)·빈출 키워드 이력
+- briefing_archive.py  지난 기사·유튜브 보관함(data/history, 앱 '지난 기사' 탭)
 - briefing_site.py     사이트(index.html) 만들기 — 틀 templates/site.html, 모양 site.css, 동작 site.js
 - briefing_delivery.py 우편함 요약·영업단장 전용 아침열기 초안 메일
 - briefing_focus.py    아침열기 영업 방향·주제 반복 차단·청원 고르기·탭
@@ -25,6 +26,7 @@ import time
 import threading
 import briefing_focus as bf  # 아침열기 영업 방향 · 주제 반복 차단 · 오늘의 한 건
 import briefing_site
+from briefing_archive import save_history
 from briefing_config import (CATEGORIES, DISABLE_GEMINI_FLAG, DRY_RUN, HEADERS, KEYWORD_HISTORY_FILE,
                              LOCAL_GOV_KEYWORDS, PROVINCE_RE, RECENT_URLS_FILE, RSS_BASE_URL, SHOW_TODAY_PICK,
                              TOPIC_GENERIC, TOPIC_HISTORY, is_local_gov_news)
@@ -1820,6 +1822,9 @@ def main():
 
     # 1.4. 오늘 요약(앱 아침 알림)·주간 기록(금요일 주간 묶음) — 기사 제목·링크·점수만
     save_daily_records(data, today)
+
+    # 1.5. 지난 기사 보관함(앱 '지난 기사' 탭) — 사이트에 오른 제목·링크·요약만 날짜별로 계속 쌓음
+    save_history(data, today)
 
     # 2. 사이트(index.html) 만들기
     print("[정보] 사이트 화면 만드는 중...")

@@ -151,7 +151,7 @@
   // src: 'news' = 뉴스 카드(공통), 'owner' = 아침열기 카드(전속·GA, 승현님 코드로만 보임)
   var state = { code: '', role: '', src: 'news', index: [], day: null, pos: 0, tag: '전체', q: '' };
   var blobCache = {};
-  var root;
+  var root, histRoot;
 
   function $(sel, el) { return (el || document).querySelector(sel); }
   function h(tag, attrs, kids) {
@@ -216,18 +216,21 @@
   // ---------- 화면 전환 ----------
   function setView(v) {
     document.body.classList.toggle('view-cards', v === 'cards');
+    document.body.classList.toggle('view-hist', v === 'hist');
     document.querySelectorAll('.app-tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     try { localStorage.setItem(KEY_VIEW, v); } catch (e) {}
     if (v === 'cards' && !root.dataset.ready) start();
+    if (v === 'hist' && window.AchimHistory) window.AchimHistory.open(histRoot);   // history.js
     window.scrollTo(0, 0);
   }
   function buildTabs() {
     var ico = {
       cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="16" rx="2"/><path d="M19 7v12a2 2 0 0 1-2 2H8"/></svg>',
+      hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
       news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v16H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v10a2 2 0 0 1-2 2"/><path d="M8 8h4M8 12h4M8 16h4"/></svg>'
     };
     var nav = h('nav', { class: 'app-tabs', 'aria-label': '화면 고르기' });
-    [['cards', '카드뉴스'], ['news', '기사']].forEach(function (t) {
+    [['cards', '카드뉴스'], ['news', '오늘 기사'], ['hist', '지난 기사']].forEach(function (t) {
       var b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });
       b.innerHTML = ico[t[0]] + '<span>' + t[1] + '</span>';
       nav.appendChild(b);
@@ -550,8 +553,10 @@
     if (!header) return;
     root = h('section', { id: 'cards-view', 'aria-label': '카드뉴스' });
     header.insertAdjacentElement('afterend', root);
+    histRoot = h('section', { id: 'hist-view', 'aria-label': '지난 기사' });
+    root.insertAdjacentElement('afterend', histRoot);
     buildTabs();
-    var first = location.hash === '#news' ? 'news' : location.hash === '#cards' ? 'cards' : null;
+    var first = { '#news': 'news', '#cards': 'cards', '#hist': 'hist' }[location.hash] || null;
     if (!first) { try { first = localStorage.getItem(KEY_VIEW); } catch (e) {} }
     // 코드를 넣은 사람·앱 아이콘으로 연 사람은 카드부터, 처음 온 RC는 기사부터(코드 화면에 막히지 않게)
     if (!first) first = (getCode() || document.documentElement.classList.contains('standalone')) ? 'cards' : 'news';
