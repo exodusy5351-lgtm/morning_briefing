@@ -68,7 +68,9 @@ def _news_card_html(cat_id, item):
     badges = f'<span class="badge" style="{_badge_style(item)}">{esc(item["category_label"])}</span>'
     if item.get("is_promo"):
         badges += '<span class="badge badge-promo">타사 상품 동향 참고</span>'
-    if item.get("focus_hits"):
+    if item.get("core_hits"):
+        badges += '<span class="badge badge-core">⭐ 주력 담보</span>'
+    elif item.get("focus_hits"):
         badges += '<span class="badge badge-focus">🎯 영업방향</span>'
     body = ""
     if is_yt:
@@ -116,12 +118,16 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
     trend_html = build_trend_html(trend_top)
     card_elements = []
     
+    core_first = []
     for cat_id in CATEGORIES:
         for item in data.get(cat_id, []):
             if cat_id == "assembly_petition":
                 card_elements.append(_petition_card_html(item))
+            elif item.get("core_first") and cat_id != "youtube":
+                core_first.append(_news_card_html(cat_id, item))   # 주력 담보 기사는 맨 위로 (data/core_coverages.json show_first)
             else:
                 card_elements.append(_news_card_html(cat_id, item))
+    card_elements = core_first + card_elements
 
     # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
     tab_cards = [(cid, bf.card_badge_label(cid, it)) for cid in CATEGORIES for it in data.get(cid, [])]

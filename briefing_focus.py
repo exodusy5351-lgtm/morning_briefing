@@ -242,6 +242,64 @@ def tag_focus(item, focus):
     return bonus
 
 
+# -------------------------------------------------------------------------
+# 1-2. 주력 담보 (아침열기가 없는 날에도 늘 가중) — 설정: data/core_coverages.json
+# -------------------------------------------------------------------------
+CORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "core_coverages.json")
+
+
+def load_core_coverages(path=CORE_FILE):
+    """{"topics": [사전 주제 dict...], "title_bonus", "body_bonus", "show_first"} — 파일이 없거나 비면 None"""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+    except Exception as e:
+        print(f"[주력담보] 설정({path}) 읽기 실패 → 주력 담보 가중 없이 진행: {e}")
+        return None
+    spec = focus_from_topic_list({"topics": cfg.get("topics") or []})
+    if not spec:
+        return None
+    return {"topics": spec["topics"], "title_bonus": int(cfg.get("title_bonus", 8)),
+            "body_bonus": int(cfg.get("body_bonus", 4)), "show_first": bool(cfg.get("show_first", True))}
+
+
+def core_queries(core, focus=None):
+    """주력 담보 추가 검색(아침열기 영업 방향이 같은 주제를 이미 찾으면 빼서 RSS 요청이 겹치지 않게)"""
+    if not core:
+        return []
+    taken = {t["name"] for t in (focus or {}).get("topics", [])} if focus else set()
+    out = []
+    for i, t in enumerate(core["topics"], 1):
+        if t["name"] in taken:
+            continue
+        out.append((f"core_{i}", {
+            "label": f"주력 담보({t['name']})",
+            "query": f"{t['query']} {_NEWS_EXCLUDES}",
+            "badge_color": "#B45309", "badge_bg": "rgba(245, 158, 11, 0.14)",
+        }))
+    return out
+
+
+def tag_core(item, core):
+    """기사에 주력 담보 적중을 붙이고 가산점을 반환 (sales_score에 더한다)"""
+    item["core_hits"] = []
+    if not core:
+        return 0
+    title = item.get("title", "").lower()
+    body = (item.get("summary", "") or "").lower()
+    bonus = 0
+    for t in core["topics"]:
+        kws = [k.lower() for k in t["keywords"]]
+        if any(k in title for k in kws):
+            item["core_hits"].append(t["name"])
+            bonus = max(bonus, core["title_bonus"])
+        elif any(k in body for k in kws):
+            item["core_hits"].append(t["name"])
+            bonus = max(bonus, core["body_bonus"])
+    item["core_first"] = bool(item["core_hits"]) and core["show_first"]
+    return bonus
+
+
 # =========================================================================
 # 2. 주제 단위 반복 차단
 # =========================================================================

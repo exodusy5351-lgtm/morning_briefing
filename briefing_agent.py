@@ -29,7 +29,8 @@ from briefing_config import (CATEGORIES, DISABLE_GEMINI_FLAG, DRY_RUN, HEADERS, 
                              LOCAL_GOV_KEYWORDS, PROVINCE_RE, RECENT_URLS_FILE, RSS_BASE_URL, SHOW_TODAY_PICK,
                              TOPIC_GENERIC, TOPIC_HISTORY, is_local_gov_news)
 from briefing_delivery import post_to_mailbox, send_private_draft
-from briefing_history import load_recent_urls, ran_earlier_today, save_recent_urls, update_keyword_history
+from briefing_history import (load_recent_urls, ran_earlier_today, save_daily_records, save_recent_urls,
+                              update_keyword_history)
 from briefing_sources import fetch_assembly_petitions, fetch_fss_official, fetch_youtube_trends, fss_overlap
 
 SALES_FOCUS = None        # 오늘 적용할 아침열기 영업 방향 (compile_briefing_data에서 로딩)
@@ -1506,8 +1507,12 @@ def compile_briefing_data():
     # 0. 아침열기 영업 방향 + 최근 14일 다룬 주제 로딩
     global SALES_FOCUS, TODAY_PICK
     SALES_FOCUS = bf.load_sales_focus()
+    core = bf.load_core_coverages()   # 주력 담보(data/core_coverages.json): 아침열기가 없는 날에도 늘 가중
+    if core:
+        print(f"[주력담보] {', '.join(t['name'] for t in core['topics'])} 기사 가중")
     TOPIC_GENERIC.clear()
     TOPIC_GENERIC.update(bf.focus_generic_words(SALES_FOCUS))
+    TOPIC_GENERIC.update(bf.focus_generic_words(core))   # 주력 담보 단어가 매일 나오는 건 정상(같은 이야기 판별에서 뺌)
     TOPIC_HISTORY[:] = bf.load_topic_history(KEYWORD_HISTORY_FILE, RECENT_URLS_FILE)
     print(f"[정보] 주제 반복 차단 기준: 최근 {bf.TOPIC_WINDOW_DAYS}일 게재 제목 {len(TOPIC_HISTORY)}건")
 
@@ -1515,6 +1520,7 @@ def compile_briefing_data():
     import concurrent.futures
     _targets = [(cid, cinfo) for cid, cinfo in CATEGORIES.items() if cid not in ("youtube", "fss_official")]
     _targets += bf.focus_queries(SALES_FOCUS)
+    _targets += bf.core_queries(core, SALES_FOCUS)
     _results = {}
     print(f"[정보] 테마 {len(_targets)}개 병렬 수집 시작...")
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as _ex:
@@ -1587,6 +1593,10 @@ def compile_briefing_data():
         if _bonus:
             item["sales_score"] += _bonus
             item["score_details"] += f", 영업방향({'/'.join(item['focus_hits'])})(+{_bonus})"
+        _core = bf.tag_core(item, core)
+        if _core:
+            item["sales_score"] += _core
+            item["score_details"] += f", 주력담보({'/'.join(item['core_hits'])})(+{_core})"
         # RC가 고객 앞에서 쓰기 어려운 기사(병원 수상·해외 인허가 등) 감점 — 기준: data/quality_rules.json
         if bf.quality_penalty(item):
             print(f"      [약한 기사 감점] {item['title'][:40]} -> {item['sales_score']}점 ({item['score_details']})")
@@ -1807,6 +1817,9 @@ def main():
 
     # 1.3. 이달의 빈출 키워드 랭킹 (기사 제목 이력 누적 -> 최근 30일 TOP 5)
     trend_top = update_keyword_history(data)
+
+    # 1.4. 오늘 요약(앱 아침 알림)·주간 기록(금요일 주간 묶음) — 기사 제목·링크·점수만
+    save_daily_records(data, today)
 
     # 2. 사이트(index.html) 만들기
     print("[정보] 사이트 화면 만드는 중...")

@@ -476,6 +476,7 @@ footer {
 .card-header .badge + .badge { margin-left: 6px; }
 .card-header .badge.badge-promo { background-color: rgba(217, 119, 6, 0.15); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.3); }
 .card-header .badge.badge-focus { background-color: rgba(14, 165, 233, 0.12); color: #0284c7; }
+.card-header .badge.badge-core { background-color: rgba(245, 158, 11, 0.16); color: #b45309; }
 .card.youtube-card .source-tag { color: var(--yt-color); }
 .card-date .yt-views { font-weight: 800; color: var(--yt-color); margin-right: 5px; }
 

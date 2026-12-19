@@ -205,6 +205,7 @@ SALES_PENALTY = {
 }
 
 
+CORE_CARD_BONUS = 5   # 주력 담보 기사 카드 후보 가산
 NEWTECH_WORDS = ("신의료기술", "혁신의료기술", "선진입", "혁신의료기기")
 
 
@@ -264,7 +265,9 @@ def collect_candidates(data, extra_items=None, limit=12):
         latest = max(_naive(x.get("datetime")) or oldest for x in g)
         site = any(x.get("from_site") for x in g)
         medical = any(x.get("source_kind") == "medical" for x in g)   # 의료 전문지 = 질병 카드용 (12-15 승현님 '질병 기사 먼저')
-        score = max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site or medical else 0) + (len(g) - 1)
+        core = any(x.get("core_hits") for x in g)   # 주력 담보 기사(data/core_coverages.json)는 카드에도 먼저
+        score = (max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site or medical else 0) + (len(g) - 1)
+                 + (CORE_CARD_BONUS if core else 0))
         return (score, latest)
 
     groups.sort(key=rank, reverse=True)

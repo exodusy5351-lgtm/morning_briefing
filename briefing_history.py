@@ -140,3 +140,68 @@ def ran_earlier_today():
             return any(isinstance(v, dict) and v.get("date") == today for v in json.load(f).values())
     except Exception:
         return False
+
+
+# =========================================================================
+# 오늘 요약·주간 기록 (앱 아침 알림·금요일 주간 묶음용)
+# 기사 제목·링크·분야·점수만 담는다(사이트에 이미 공개된 내용). 아침열기 원문은 절대 넣지 않는다.
+# =========================================================================
+TODAY_SUMMARY_FILE = os.path.join("data", "today_summary.json")
+WEEK_LOG_FILE = os.path.join("data", "week_log.json")
+WEEK_LOG_DAYS = 10
+
+
+def build_today_summary(data, today=None):
+    today = today or datetime.now()
+    news = [it for cid, items in data.items() if cid not in ("youtube", "assembly_petition")
+            for it in items if isinstance(it, dict) and it.get("title")]
+    news.sort(key=lambda x: x.get("sales_score", 0), reverse=True)
+    return {
+        "date": today.strftime("%Y-%m-%d"),
+        "articles": len(news),
+        "petitions": len(data.get("assembly_petition") or []),
+        "videos": len(data.get("youtube") or []),
+        "core": sum(1 for it in news if it.get("core_hits")),
+        "top": news[0]["title"][:60] if news else "",
+    }
+
+
+def update_week_log(data, today=None, path=WEEK_LOG_FILE, keep_days=WEEK_LOG_DAYS):
+    """오늘 사이트에 오른 기사(유튜브 빼고)를 날짜별로 남긴다. 같은 날 다시 돌면 그날 것을 새로 바꾼다."""
+    today = today or datetime.now()
+    day = today.strftime("%Y-%m-%d")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            log = json.load(f)
+    except Exception:
+        log = {}
+    rows = []
+    for cid, items in data.items():
+        if cid == "youtube":
+            continue
+        for it in items or []:
+            if not isinstance(it, dict) or not it.get("link"):
+                continue
+            rows.append({"link": it["link"], "title": (it.get("title") or "")[:120], "cat": cid,
+                         "label": it.get("category_label", ""), "score": int(it.get("sales_score", 0) or 0),
+                         "core": list(it.get("core_hits") or [])})
+    log[day] = rows
+    cutoff = (today - timedelta(days=keep_days)).strftime("%Y-%m-%d")
+    log = {d: v for d, v in sorted(log.items()) if d >= cutoff}
+    return log
+
+
+def save_daily_records(data, today=None):
+    """today_summary.json·week_log.json 저장 (DRY_RUN이면 생략)"""
+    if DRY_RUN:
+        print("[DRY-RUN] 오늘 요약·주간 기록 저장 생략")
+        return
+    try:
+        os.makedirs("data", exist_ok=True)
+        with open(TODAY_SUMMARY_FILE, "w", encoding="utf-8") as f:
+            json.dump(build_today_summary(data, today), f, ensure_ascii=False, indent=1)
+        with open(WEEK_LOG_FILE, "w", encoding="utf-8") as f:
+            json.dump(update_week_log(data, today), f, ensure_ascii=False, indent=1)
+        print("[완료] 오늘 요약·주간 기록 저장 (앱 알림·주간 묶음용)")
+    except Exception as e:
+        print(f"[경고] 오늘 요약·주간 기록 저장 실패: {type(e).__name__}")
