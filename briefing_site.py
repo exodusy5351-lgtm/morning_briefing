@@ -119,15 +119,6 @@ def _petition_card_html(item):
             f'{_hook_details("청원 배경 보기", (item.get("situation") or "").strip())}</div>')
 
 
-def _first_sentence(text, limit=70):
-    t = " ".join((text or "").split())
-    for mark in (". ", "다. ", "요. "):
-        i = t.find(mark)
-        if 0 < i < limit:
-            return t[:i + len(mark)].strip()
-    return t if len(t) <= limit else t[:limit].rstrip() + "…"
-
-
 def pick_top3(data):
     """맨 위 '오늘 꼭 볼 3건': 주력 담보 > 영업방향 > 영업 점수 > 최신 순, 한 분야에서 2건까지.
     청원·유튜브는 빼고 기사만 고른다."""
@@ -159,12 +150,17 @@ def build_top3_html(picks):
     esc = lambda x: _html_escape(str(x or ""), quote=True)
     cards = []
     for n, (cat_id, item) in enumerate(picks, 1):
-        tag = "⭐ 주력 담보" if item.get("core_hits") else "🎯 영업방향" if item.get("focus_hits") else item.get("category_label", "")
+        if item.get("core_hits"):
+            tag, tag_cls = "⭐ 주력 담보", "core"
+        elif item.get("focus_hits"):
+            tag, tag_cls = "🎯 영업방향", "focus"
+        else:
+            tag, tag_cls = item.get("category_label", ""), "cat"
         ts_attr, when = _time_attrs(item)
-        hook = _first_sentence(_hook_text(item.get("insight")))
+        hook = _hook_text(item.get("insight"))   # 화면에서 3줄까지만 보임(site.css)
         cards.append(
             f'<a class="top3-card" href="{esc(item["link"])}" target="_blank" rel="noopener noreferrer" data-href="{esc(item["link"])}">'
-            f'<span class="top3-meta"><b class="top3-tag" style="color:{esc(item.get("badge_color", ""))}">{esc(tag)}</b>'
+            f'<span class="top3-meta"><b class="top3-tag top3-{tag_cls}">{esc(tag)}</b>'
             f'<span>{esc(item["source"])} · <time{ts_attr}>{esc(when)}</time></span></span>'
             f'<span class="top3-title">{esc(item["title"])}</span>'
             + (f'<span class="top3-hook">💡 {esc(hook)}</span>' if hook else "")
