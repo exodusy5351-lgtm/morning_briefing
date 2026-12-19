@@ -345,12 +345,31 @@ def benefits_in(body):
     return names[:3]
 
 
-def _point(paragraph):
-    """문단 → 굵은 첫 문장 + 이어지는 한두 문장 (두 줄까지 보이게 넉넉히)"""
+_ISSUE_WORDS = ("결국", "지금", "때문", "인상", "축소", "중지", "시작", "늘어", "낫는", "치료", "보험료", "손해율", "부담", "급증",
+                "바뀌", "달라", "1월", "내년", "올해", "환자", "비용")
+_SKIP_LEAD = re.compile(r"^(제가|요즘|오늘\s*고객|이렇게|그러면서)")
+
+
+def _issue_point(paragraph):
+    """이슈 문단 → 결론에 가까운 마지막 문장을 굵게, 바로 앞 문장을 설명으로"""
     ss = sentences(paragraph)
     if not ss:
         return {"head": cn._shorten(paragraph, 70), "body": ""}
-    return {"head": cn._shorten(ss[0], 70), "body": cn._shorten(" ".join(ss[1:3]), 90)}
+    return {"head": cn._shorten(ss[-1], 70), "body": cn._shorten(ss[-2], 90) if len(ss) > 1 else ""}
+
+
+def _issue_score(paragraph):
+    return sum(w in paragraph for w in _ISSUE_WORDS) + (2 if re.search(r"\d", paragraph) else 0) - (3 if _SKIP_LEAD.match(paragraph) else 0)
+
+
+def _offer_points(paragraphs, bens):
+    """담보 이름·보장·지급이 들어간 문장만 골라 제안 칸으로"""
+    out = []
+    for b in paragraphs:
+        for x in sentences(b):
+            if any(n in x for n in bens) or any(w in x for w in ("보장합니다", "지급합니다", "보장해", "지급해", "나옵니다")):
+                out.append({"head": cn._shorten(x, 95), "body": ""})
+    return out[:3]
 
 
 def rule_spec(channel, subject, head, body):
@@ -360,24 +379,21 @@ def rule_spec(channel, subject, head, body):
     bens = benefits_in(body)
     title = head or subject_tagline(subject) or "오늘의 영업방향"
     t1, t2 = split_title(title)
-    # 이슈: 화법·담보 문단을 뺀 앞쪽 문단의 첫 문장
-    issue_src = [b for b in bl if not (quote and quote[:12] in b) and not any(n in b for n in bens)] or bl
-    issue_pts = [_point(b) for b in issue_src[:3]]
-    # 제안: 담보 이름이 들어간 문단, 없으면 '보장·지급'이 들어간 문단
-    offer_src = [b for b in bl if any(n in b for n in bens)] or [b for b in bl if any(w in b for w in _BENEFIT_WORDS)]
-    offer_pts = [_point(b) for b in offer_src[:3]]
+    is_talk = lambda b: bool(quote) and quote[:12] in b
+    is_offer = lambda b: any(n in b for n in bens)
+    # 이슈: 화법·담보 문단을 뺀 문단 중 '왜 지금'에 가까운 3개(원래 순서 유지)
+    pool = [b for b in bl if not is_talk(b) and not is_offer(b)] or [b for b in bl if not is_talk(b)]
+    best = sorted(sorted(range(len(pool)), key=lambda i: -_issue_score(pool[i]))[:3])
+    issue_pts = [_issue_point(pool[i]) for i in best]
+    offer_pts = _offer_points([b for b in bl if not is_talk(b)], bens)
     tagline = subject_tagline(subject)
     cards = []
     if issue_pts:
-        # 한 줄 정리: 이슈 문단 마지막 문장 중 위 칸에 안 쓴 것(없으면 생략)
-        used = " ".join(p["head"] + " " + p["body"] for p in issue_pts)
-        last = [x for b in issue_src[:3] for x in sentences(b)]
-        tail = next((x for x in reversed(last) if x not in used), "")
         cards.append({"kind": "이슈", "title1": "지금 고객에게", "title2": "꺼낼 이야기", "sub": cn._shorten(tagline, 44),
-                      "points": issue_pts, "insight": [cn._shorten(tail, 70)] if tail else []})
+                      "points": issue_pts, "insight": []})
     if offer_pts or bens:
         cards.append({"kind": "제안", "title1": "이렇게", "title2": "제안해 보세요", "sub": cn._shorten(tagline, 44),
-                      "benefits": bens, "points": offer_pts})
+                      "benefits": bens, "points": offer_pts, "label": "보장 포인트"})
     if quote:
         cards.append({"kind": "화법", "title1": "고객에게", "title2": "이렇게 말해 보세요", "sub": "", "quote": cn._shorten(quote, 240)})
     return {"channel": channel, "title1": t1, "title2": t2, "sub": cn._shorten(tagline, 44), "cards": cards, "engine": "규칙"}
@@ -485,7 +501,7 @@ def render_pages(spec, date_label, prefix):
                 f'<div class="ben"><div class="htag">담보</div><div class="btxt">{html.escape(b)}</div></div>' for b in c["benefits"]))
         pts = "".join(f'<div class="pt"><div class="pn">{k:02d}</div><div style="min-width:0;flex:1"><div class="ph">{cn._plain(p.get("head"))}</div>'
                       f'<div class="pb">{cn._plain(p.get("body"))}</div></div></div>' for k, p in enumerate(c.get("points", []), 1))
-        label = "이런 고객께" if c["kind"] == "제안" else "핵심 내용"
+        label = c.get("label") or ("이런 고객께" if c["kind"] == "제안" else "왜 지금인가")
         sec_gap = ' style="margin-top:26px"' if bens else ""
         ins = ""
         if c.get("insight"):
