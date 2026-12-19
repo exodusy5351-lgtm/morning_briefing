@@ -3,6 +3,7 @@
 화면 모양은 site.css, 동작(테마·탭·카드 누르기)은 site.js, 설치형 앱은 app.css·app.js에 있다.
 """
 import os
+from datetime import datetime, timedelta, timezone
 from html import escape as _html_escape
 
 import briefing_focus as bf
@@ -12,13 +13,14 @@ from briefing_config import BRIEFING_TITLE, CATEGORIES
 def build_trend_html(trend_top):
     if not trend_top:
         return ""
-    chips = "".join(f"<li><b>{i}</b>{label}<em>{cnt}</em></li>" for i, (label, cnt) in enumerate(trend_top, 1))
-    return f'<div class="trend-radar"><span class="trend-title">📈 최근 30일 빈출 키워드</span><ol class="trend-list">{chips}</ol></div>'
+    # 첫 화면에서는 빼고(hidden), 지난 기사 탭(history.js)이 '자주 나온 말' 칩으로 꺼내 쓴다
+    chips = "".join(f"<li><b>{i}</b>{_html_escape(str(label))}<em>{cnt}</em></li>" for i, (label, cnt) in enumerate(trend_top, 1))
+    return f'<div class="trend-radar" id="trend-radar" hidden><span class="trend-title">최근 30일 많이 나온 말</span><ol class="trend-list">{chips}</ol></div>'
 
 
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "6"
+APP_ASSET_VERSION = "7"
 
 
 SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")
@@ -34,14 +36,6 @@ PWA_HEAD = f"""    <meta name="theme-color" content="#1e3a8a">
     <link rel="stylesheet" href="app.css?v={APP_ASSET_VERSION}">
     <script src="history.js?v={APP_ASSET_VERSION}" defer></script>
     <script src="app.js?v={APP_ASSET_VERSION}" defer></script>"""
-
-
-CARD_ICON_PATHS = {   # 카드 오른쪽 위 작은 그림 (분야별)
-    "motivation": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path></svg>',
-    "product_trend": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path></svg>',
-    "youtube": '<svg class="card-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.518 3.545 12 3.545 12 3.545s-7.518 0-9.388.508a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.87.508 9.388.508 9.388.508s7.518 0 9.388-.508a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
-    "default": '<svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>',
-}
 
 
 _HOOK_LABELS = ("💡 현장 화법 포인트:", "💡 경쟁사 상품 참고 메모:", "현장 화법 포인트:")
@@ -61,73 +55,144 @@ def _badge_style(item):
     return f"background-color: {item['badge_bg']}; color: {item['badge_color']};"
 
 
-def _news_card_html(cat_id, item):
-    """기사·유튜브 카드 한 장 (모양은 site.css, 카드 누르면 원문은 site.js)"""
+KST = timezone(timedelta(hours=9))
+
+
+def _time_attrs(item):
+    """기사 시각: 화면에는 한국 시각으로, 폰에서는 site.js가 '3시간 전'처럼 바꿔 보여 준다.
+    (구글 뉴스 시각은 영국 시각이라 그대로 쓰면 9시간 늦게 보였다)"""
+    dt = item.get("datetime")
+    if isinstance(dt, datetime) and dt.tzinfo is not None:
+        k = dt.astimezone(KST)
+        return f' data-ts="{k.isoformat()}"', f"{k.month}월 {k.day}일 {k:%H:%M}"
+    return "", str(item.get("pub_date_str") or "")
+
+
+def _hook_details(label, text, extra_cls=""):
+    """화법·요약은 접어 두고 눌러서 펼친다 (<details>라 스크립트 없이도 동작)"""
+    if not text:
+        return ""
+    esc = lambda x: _html_escape(str(x or ""), quote=True)
+    return (f'<details class="row-hook{extra_cls}"><summary>{esc(label)}</summary>'
+            f'<p class="hook-text">{esc(text)}</p></details>')
+
+
+def _news_card_html(cat_id, item, in_top3=False):
+    """기사·유튜브 한 줄 (모양은 site.css, 줄 누르면 원문·읽음 표시는 site.js)"""
     esc = lambda x: _html_escape(str(x or ""), quote=True)
     is_yt = cat_id == "youtube"
     link, title, source = esc(item["link"]), esc(item["title"]), esc(item["source"])
     badges = f'<span class="badge" style="{_badge_style(item)}">{esc(item["category_label"])}</span>'
-    if item.get("is_promo"):
-        badges += '<span class="badge badge-promo">타사 상품 동향 참고</span>'
     if item.get("core_hits"):
         badges += '<span class="badge badge-core">⭐ 주력 담보</span>'
     elif item.get("focus_hits"):
         badges += '<span class="badge badge-focus">🎯 영업방향</span>'
-    body = ""
+    if item.get("is_promo"):
+        badges += '<span class="badge badge-promo">타사 상품</span>'
+    ts_attr, when = _time_attrs(item)
     if is_yt:
         ans = item.get("analysis") or {}
-        summary = (ans.get("summary") or "").strip()
-        if summary:
-            tags = " ".join(f'<span class="hook-badge yt-tag">{esc(t)}</span>' for t in ans.get("hashtags", []))
-            body = f'<div class="sales-hook-card yt-summary"><div class="yt-tags">{tags}</div><p class="hook-text">{esc(summary)}</p></div>'
-        date_html = (f'<span class="card-date"><span class="yt-views">{esc(item.get("view_count_str", ""))}</span>'
-                     f'({esc(item["pub_date_str"])})</span>')
+        views = esc(item.get("view_count_str", ""))
+        meta = f'<span class="source-tag">{source}</span>' + (f'<span class="yt-views">{views}</span>' if views else "")
+        body = _hook_details("영상 요약 보기", (ans.get("summary") or "").strip())
     else:
-        hook = _hook_text(item.get("insight"))
-        if hook:
-            promo = item.get("is_promo")
-            label = "💡 경쟁사 상품 참고 메모" if promo else "💡 현장 화법 포인트"
-            body = (f'<div class="sales-hook-card{" promo" if promo else ""}"><span class="hook-badge">{label}</span>'
-                    f'<p class="hook-text">{esc(hook)}</p></div>')
-        date_html = f'<span class="card-date">{esc(item["pub_date_str"])}</span>'
-    icon = CARD_ICON_PATHS.get(cat_id, CARD_ICON_PATHS["default"])
-    return (f'<div class="card{" youtube-card" if is_yt else ""}" data-category="{cat_id}" data-href="{link}">'
-            f'<div class="card-header">{badges}<span class="source-tag">{source}</span></div>'
-            f'<div class="card-title-row"><h3 class="card-title">{title}</h3>{icon}</div>'
-            f'{body}'
-            f'<div class="card-footer">{date_html}<a href="{link}" target="_blank" class="card-link" rel="noopener noreferrer">바로가기 -></a></div></div>')
+        meta = f'<span class="source-tag">{source}</span>'
+        promo = item.get("is_promo")
+        body = _hook_details("경쟁사 참고 메모 보기" if promo else "현장 화법 보기", _hook_text(item.get("insight")),
+                             " promo" if promo else "")
+    cls = "card news-row" + (" youtube-card" if is_yt else "") + (" in-top3" if in_top3 else "")
+    return (f'<div class="{cls}" data-category="{cat_id}" data-href="{link}">'
+            f'<div class="card-header row-meta">{badges}{meta}'
+            f'<time class="card-date"{ts_attr}>{esc(when)}</time></div>'
+            f'<h3 class="card-title"><a href="{link}" target="_blank" rel="noopener noreferrer">{title}</a></h3>'
+            f'{body}</div>')
 
 
 def _petition_card_html(item):
-    """국회청원 카드 한 장 (청원 글은 누구나 쓰므로 모두 이스케이프)"""
+    """국회청원 한 줄 (청원 글은 누구나 쓰므로 모두 이스케이프)"""
     esc = lambda x: _html_escape(str(x or ""), quote=True)
     link = esc(item["link"])
-    summary = esc((item.get("situation") or "").strip())
-    summary_html = (f'<div class="sales-hook-card"><span class="hook-badge">📋 청원 배경</span><p class="hook-text">{summary}</p></div>'
-                    if summary else "")
-    return (f'<article class="card petition-item" data-category="assembly_petition">'
-            f'<div class="card-header petition-meta"><span class="badge disease-tag" style="{_badge_style(item)}">{esc(item.get("disease_tag", "국회청원"))}</span>'
+    return (f'<div class="card news-row petition-item" data-category="assembly_petition" data-href="{link}">'
+            f'<div class="card-header row-meta"><span class="badge disease-tag" style="{_badge_style(item)}">{esc(item.get("disease_tag", "국회청원"))}</span>'
             f'<span class="source-tag petition-period">{esc(item["pub_date_str"])}</span></div>'
-            f'<h3 class="card-title petition-item-title"><a href="{link}" target="_blank" rel="noopener">[국회청원] {esc(item["title"].replace("[청원] ", ""))}</a></h3>'
-            f'{summary_html}'
-            f'<div class="card-footer petition-footer"><span class="card-date">{esc(item["source"].replace("국민동의청원", "국회청원"))}</span>'
-            f'<a href="{link}" class="card-link btn-link" target="_blank" rel="noopener">청원내용 확인하기 -></a></div></article>')
+            f'<h3 class="card-title"><a href="{link}" target="_blank" rel="noopener noreferrer">[국회청원] {esc(item["title"].replace("[청원] ", ""))}</a></h3>'
+            f'{_hook_details("청원 배경 보기", (item.get("situation") or "").strip())}</div>')
+
+
+def _first_sentence(text, limit=70):
+    t = " ".join((text or "").split())
+    for mark in (". ", "다. ", "요. "):
+        i = t.find(mark)
+        if 0 < i < limit:
+            return t[:i + len(mark)].strip()
+    return t if len(t) <= limit else t[:limit].rstrip() + "…"
+
+
+def pick_top3(data):
+    """맨 위 '오늘 꼭 볼 3건': 주력 담보 > 영업방향 > 영업 점수 > 최신 순, 한 분야에서 2건까지.
+    청원·유튜브는 빼고 기사만 고른다."""
+    cands = []
+    for cat_id in CATEGORIES:
+        if cat_id in ("assembly_petition", "youtube"):
+            continue
+        for item in data.get(cat_id, []):
+            dt = item.get("datetime")
+            stamp = dt.timestamp() if isinstance(dt, datetime) else 0
+            cands.append(((2 if item.get("core_hits") else 1 if item.get("focus_hits") else 0,
+                           int(item.get("sales_score", 0) or 0), stamp), cat_id, item))
+    cands.sort(key=lambda c: c[0], reverse=True)
+    picked, per_label = [], {}
+    for _, cat_id, item in cands:
+        lab = item.get("category_label", "")
+        if per_label.get(lab, 0) >= 2:
+            continue
+        picked.append((cat_id, item))
+        per_label[lab] = per_label.get(lab, 0) + 1
+        if len(picked) == 3:
+            break
+    return picked
+
+
+def build_top3_html(picks):
+    if not picks:
+        return ""
+    esc = lambda x: _html_escape(str(x or ""), quote=True)
+    cards = []
+    for n, (cat_id, item) in enumerate(picks, 1):
+        tag = "⭐ 주력 담보" if item.get("core_hits") else "🎯 영업방향" if item.get("focus_hits") else item.get("category_label", "")
+        ts_attr, when = _time_attrs(item)
+        hook = _first_sentence(_hook_text(item.get("insight")))
+        cards.append(
+            f'<a class="top3-card" href="{esc(item["link"])}" target="_blank" rel="noopener noreferrer" data-href="{esc(item["link"])}">'
+            f'<span class="top3-meta"><b class="top3-tag" style="color:{esc(item.get("badge_color", ""))}">{esc(tag)}</b>'
+            f'<span>{esc(item["source"])} · <time{ts_attr}>{esc(when)}</time></span></span>'
+            f'<span class="top3-title">{esc(item["title"])}</span>'
+            + (f'<span class="top3-hook">💡 {esc(hook)}</span>' if hook else "")
+            + f'<span class="top3-no">{n} / {len(picks)}</span></a>')
+    return ('<section class="top3" aria-label="오늘 꼭 볼 기사">'
+            f'<div class="top3-h"><h2>오늘 꼭 볼 {len(picks)}건</h2><span>옆으로 넘기기</span></div>'
+            f'<div class="top3-row">{"".join(cards)}</div></section>')
 
 
 def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
-    """오늘 기사로 index.html 한 장을 만든다. today_pick_html은 '오늘의 한 건'(꺼져 있으면 빈칸)."""
+    """오늘 기사로 index.html 한 장을 만든다. today_pick_html은 '오늘의 한 건'(꺼져 있으면 빈칸).
+    맨 위는 '오늘 꼭 볼 3건', 그 아래는 한 줄 요약형 목록(3건은 '전체'에서는 목록에서 숨김)."""
     trend_html = build_trend_html(trend_top)
+    picks = pick_top3(data)
+    top_links = {it["link"] for _, it in picks}
     card_elements = []
-    
+
     core_first = []
     for cat_id in CATEGORIES:
         for item in data.get(cat_id, []):
             if cat_id == "assembly_petition":
                 card_elements.append(_petition_card_html(item))
-            elif item.get("core_first") and cat_id != "youtube":
-                core_first.append(_news_card_html(cat_id, item))   # 주력 담보 기사는 맨 위로 (data/core_coverages.json show_first)
+                continue
+            row = _news_card_html(cat_id, item, in_top3=item["link"] in top_links)
+            if item.get("core_first") and cat_id != "youtube":
+                core_first.append(row)   # 주력 담보 기사는 맨 위로 (data/core_coverages.json show_first)
             else:
-                card_elements.append(_news_card_html(cat_id, item))
+                card_elements.append(row)
     card_elements = core_first + card_elements
 
     # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
@@ -136,8 +201,9 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
     html_template = open(SITE_TEMPLATE, encoding="utf-8").read()
     fill = {
         "$PWA_HEAD": PWA_HEAD, "$ASSET_VERSION": APP_ASSET_VERSION, "$BRIEFING_TITLE": BRIEFING_TITLE,
-        "$TODAY_STR": today_str, "$TODAY_PICK": today_pick_html, "$TREND_RADAR": trend_html,
-        "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$CARDS_GRID": cards_grid_html,
+        "$TODAY_STR": today_str, "$ARTICLE_COUNT": str(len(tab_cards)),
+        "$TODAY_PICK": today_pick_html, "$TREND_RADAR": trend_html,
+        "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$TOP3": build_top3_html(picks), "$CARDS_GRID": cards_grid_html,
     }
     for key, val in fill.items():   # 순서대로 채운다 (기사 카드는 맨 끝이라 카드 글자가 틀을 건드리지 않음)
         html_template = html_template.replace(key, val)

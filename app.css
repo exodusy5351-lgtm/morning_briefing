@@ -177,3 +177,9 @@ body:not(.view-hist) #hist-view { display: none; }
 .hs-meta { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-muted); }
 .hs-row mark { background: rgba(251,146,60,.35); color: inherit; border-radius: 3px; padding: 0 1px; }
 .hs-more { display: block; width: 100%; margin-top: 14px; }
+
+/* 지난 기사: 최근 30일 많이 나온 말 (오늘 기사 화면에서 옮겨 옴) */
+.hs-trend { display: flex; gap: 6px; align-items: center; overflow-x: auto; margin: 0 0 10px; padding-bottom: 2px; white-space: nowrap; }
+.hs-trend::-webkit-scrollbar { display: none; }
+.hs-trend-t { flex: none; font-size: 0.75rem; font-weight: 800; color: var(--text-muted); margin-right: 2px; }
+.hs-trend .cv-chip { flex: none; }

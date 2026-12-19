@@ -116,10 +116,31 @@
     listEl = h('div', { class: 'hs-list' });
     st.root.appendChild(h('div', { class: 'cv-box hs-box' }, [
       h('div', { class: 'cv-h' }, [h('h2', { text: '지난 기사' }), countEl]),
+      trendChips(search),
       h('div', { class: 'hs-tools' }, [search, monthSel]),
       chipsEl,
       listEl
     ]));
+  }
+
+  // 최근 30일 많이 나온 말 (오늘 기사 화면에 숨겨 둔 #trend-radar에서 읽음). 누르면 그 말로 찾기
+  function trendChips(search) {
+    var src = document.getElementById('trend-radar');
+    if (!src) return null;
+    var words = [];
+    src.querySelectorAll('li').forEach(function (li) {
+      var w = '';
+      li.childNodes.forEach(function (n) { if (n.nodeType === 3) w += n.textContent; });
+      var em = li.querySelector('em');
+      if (w.trim()) words.push({ w: w.trim(), n: em ? em.textContent : '' });
+    });
+    if (!words.length) return null;
+    var row = h('div', { class: 'hs-trend' }, [h('span', { class: 'hs-trend-t', text: '최근 30일 많이 나온 말' })]);
+    words.forEach(function (x) {
+      row.appendChild(h('button', { type: 'button', class: 'cv-chip', text: x.w + (x.n ? ' ' + x.n : ''),
+        onclick: function () { search.value = x.w; st.q = x.w; st.shown = PAGE_DAYS; drawList(); } }));
+    });
+    return row;
   }
 
   // 분야 칩: 불러온 기사에 있는 분야만 (달을 더 받아 오면 늘어날 수 있어 매번 확인)
