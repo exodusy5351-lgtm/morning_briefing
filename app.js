@@ -146,9 +146,10 @@
       .catch(function () {});
     return apiReady;
   }
-  var KEY_CODE = 'achim_card_code', KEY_VIEW = 'achim_view';
+  var KEY_CODE = 'achim_card_code', KEY_VIEW = 'achim_view', KEY_ROLE = 'achim_role', KEY_SRC = 'achim_card_src';
   var MOCK = window.ACHIM_CARD_MOCK || null;   // 시험판 미리보기용
-  var state = { code: '', index: [], day: null, pos: 0, tag: '전체', q: '' };
+  // src: 'news' = 뉴스 카드(공통), 'owner' = 아침열기 카드(전속·GA, 승현님 코드로만 보임)
+  var state = { code: '', role: '', src: 'news', index: [], day: null, pos: 0, tag: '전체', q: '' };
   var blobCache = {};
   var root;
 
@@ -171,16 +172,19 @@
     clearTimeout(t._achim); t._achim = setTimeout(function () { t.classList.remove('show'); t.textContent = t._orig; }, 2200);
   }
   function getCode() { try { return localStorage.getItem(KEY_CODE) || ''; } catch (e) { return ''; } }
-  function setCode(c) { try { c ? localStorage.setItem(KEY_CODE, c) : localStorage.removeItem(KEY_CODE); } catch (e) {} }
+  function setCode(c) { try { c ? localStorage.setItem(KEY_CODE, c) : localStorage.removeItem(KEY_CODE); } catch (e) {} if (!c) setRole(''); }
+  function setRole(r) { state.role = r || ''; try { r ? localStorage.setItem(KEY_ROLE, r) : localStorage.removeItem(KEY_ROLE); } catch (e) {} }
+  function base() { return state.src === 'owner' ? '/api/owner' : '/api'; }
 
   // ---------- 데이터 ----------
   function api(path) {
     if (MOCK) {
       if (state.code !== MOCK.code) return Promise.reject({ status: 401 });
       if (path === '/api/check') return Promise.resolve({ role: 'owner' });
-      if (path === '/api/index') return Promise.resolve(MOCK.index);
-      var d = path.replace('/api/day/', '');
-      return MOCK.days[d] ? Promise.resolve(MOCK.days[d]) : Promise.reject({ status: 404 });
+      var m = path.indexOf('/api/owner/') === 0 ? (MOCK.owner || { index: { days: [] }, days: {} }) : MOCK;
+      if (/\/index$/.test(path)) return Promise.resolve(m.index);
+      var d = path.replace(/^.*\/day\//, '');
+      return m.days[d] ? Promise.resolve(m.days[d]) : Promise.reject({ status: 404 });
     }
     return whenApi().then(function () { return fetch(CARD_API + path, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
       if (!r.ok) throw { status: r.status };
@@ -188,20 +192,21 @@
     });
   }
   function imgBlob(date, file) {
-    var k = date + '/' + file;
-    if (blobCache[k]) return blobCache[k];
+    var k = date + '/' + file, pre = base();
+    var ck = pre + '/' + k;
+    if (blobCache[ck]) return blobCache[ck];
     var p;
     if (MOCK) p = new Promise(function (ok) {
-      var u = MOCK.images[k], bin = atob(u.split(',')[1]), arr = new Uint8Array(bin.length);
+      var u = (pre === '/api/owner' && MOCK.owner ? MOCK.owner.images : MOCK.images)[k], bin = atob(u.split(',')[1]), arr = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       ok(new Blob([arr], { type: 'image/png' }));
     });
-    else p = whenApi().then(function () { return fetch(CARD_API + '/api/img/' + k, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
+    else p = whenApi().then(function () { return fetch(CARD_API + pre + '/img/' + k, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
       if (!r.ok) throw { status: r.status };
       return r.blob();
     });
-    blobCache[k] = p.catch(function (e) { delete blobCache[k]; throw e; });
-    return blobCache[k];
+    blobCache[ck] = p.catch(function (e) { delete blobCache[ck]; throw e; });
+    return blobCache[ck];
   }
   function fillImg(img, date, file) {
     imgBlob(date, file).then(function (b) { img.src = URL.createObjectURL(b); }).catch(function () { img.alt = '이미지를 못 불러왔어요'; });
@@ -241,8 +246,8 @@
       var c = input.value.trim();
       if (!c) { err.textContent = '코드를 넣어 주세요.'; return; }
       state.code = c; err.textContent = '확인 중…';
-      api('/api/check').then(function () {
-        setCode(c);
+      api('/api/check').then(function (r) {
+        setCode(c); setRole(r && r.role);
         // 폰이 저장 공간을 정리할 때도 코드가 지워지지 않게 '오래 보관'을 요청
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e2) {}
         loadIndex();
@@ -265,12 +270,40 @@
     state.code = getCode();
     if (!state.code) return showLock();
     root.innerHTML = '<div class="cv-box cv-empty">카드를 불러오는 중…</div>';
-    loadIndex();
+    try { state.role = localStorage.getItem(KEY_ROLE) || ''; } catch (e) {}
+    if (state.role) return loadIndex();
+    api('/api/check').then(function (r) { setRole(r && r.role); }).catch(function () {}).then(loadIndex);
+  }
+  // 승현님(owner)에게만: 뉴스 카드 | 아침열기 카드(전속·GA) 고르기
+  function srcSwitch() {
+    if (state.role !== 'owner') return null;
+    var box = h('div', { class: 'cv-src', role: 'tablist' });
+    [['news', '뉴스 카드'], ['owner', '아침열기 카드 (전속·GA)']].forEach(function (t) {
+      box.appendChild(h('button', { type: 'button', class: state.src === t[0] ? 'on' : '', text: t[1], onclick: function () {
+        if (state.src === t[0]) return;
+        state.src = t[0]; state.tag = '전체'; state.q = '';
+        try { localStorage.setItem(KEY_SRC, t[0]); } catch (e) {}
+        root.innerHTML = '<div class="cv-box cv-empty">카드를 불러오는 중…</div>';
+        loadIndex();
+      } }));
+    });
+    return box;
+  }
+  function emptyMsg() {
+    return state.src === 'owner'
+      ? '아직 아침열기 카드가 없어요. 평일 아침 아침열기 메일이 오면 9시~10시 사이에 만들어져요.'
+      : '아직 올라온 카드가 없어요. 새벽 카드가 만들어지면 여기에 쌓여요.';
   }
   function loadIndex() {
-    api('/api/index').then(function (ix) {
+    if (state.role === 'owner') { try { state.src = localStorage.getItem(KEY_SRC) || 'news'; } catch (e) {} } else state.src = 'news';
+    api(base() + '/index').then(function (ix) {
       state.index = (ix && ix.days) || [];
-      if (!state.index.length) { root.innerHTML = '<div class="cv-box cv-empty">아직 올라온 카드가 없어요. 새벽 카드가 만들어지면 여기에 쌓여요.</div>'; return; }
+      if (!state.index.length) {
+        root.innerHTML = '';
+        var sw = srcSwitch(); if (sw) root.appendChild(sw);
+        root.appendChild(h('div', { class: 'cv-box cv-empty', text: emptyMsg() }));
+        return;
+      }
       openDay(state.index[0].date);
     }).catch(function (e) {
       if (e && e.status === 401) { setCode(''); state.code = ''; return showLock('코드가 바뀌었어요. 새 코드를 넣어 주세요.'); }
@@ -278,7 +311,7 @@
     });
   }
   function openDay(date, keepScroll) {
-    api('/api/day/' + date).then(function (day) {
+    api(base() + '/day/' + date).then(function (day) {
       state.day = day; state.pos = 0;
       render();
       if (!keepScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -341,11 +374,13 @@
     });
 
     var top = h('div', { class: 'cv-box' }, [
-      h('div', { class: 'cv-h' }, [h('h2', { text: isLatest ? '오늘의 카드뉴스' : '지난 카드뉴스' }), h('span', { text: d.label })]),
+      h('div', { class: 'cv-h' }, [h('h2', { text: (state.src === 'owner' ? (isLatest ? '오늘의 아침열기 카드' : '지난 아침열기 카드') : (isLatest ? '오늘의 카드뉴스' : '지난 카드뉴스')) }), h('span', { text: d.label })]),
       viewer, dots, cap, acts,
-      h('div', { class: 'cv-h', style: 'margin-top:18px' }, [h('h2', { text: '이날 카드 ' + d.cards.length + '장' }), h('span', { text: '누르면 원문 기사' })]),
+      h('div', { class: 'cv-h', style: 'margin-top:18px' }, [h('h2', { text: '이날 카드 ' + d.cards.length + '장' }), h('span', { text: state.src === 'owner' ? '승현님 전용' : '누르면 원문 기사' })]),
       rows
     ]);
+    var sw = srcSwitch();
+    if (sw) root.appendChild(sw);
     root.appendChild(top);
     root.appendChild(renderArchive());
     syncPos();
@@ -403,7 +438,7 @@
   }
 
   // ---------- 저장·공유 ----------
-  function fname(s) { return '아침열기_' + state.day.date + '_' + s.file; }
+  function fname(s) { return (state.src === 'owner' ? '아침열기카드_' : '아침열기_') + state.day.date + '_' + s.file; }
   function saveOne(s) {
     imgBlob(state.day.date, s.file).then(function (b) {
       var a = h('a', { href: URL.createObjectURL(b), download: fname(s) });
@@ -422,6 +457,93 @@
     }).catch(function () { toast('이미지를 준비하지 못했어요'); });
   }
 
+
+  // ---------- 아침 알림(웹 푸시) ----------
+  // 매일 아침 "오늘 기사 n건"을 알림으로. 알림을 켜면 이 폰의 알림 주소만 보관함 서버에 등록된다(이름·번호 없음).
+  var KEY_PUSH_DISMISS = 'achim_push_dismissed';
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.indexOf('Mac') > -1 && 'ontouchend' in document);
+  var standaloneNow = document.documentElement.classList.contains('standalone');
+  function pushSupported() {
+    return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !MOCK &&
+      (!isIOS || standaloneNow);   // 아이폰은 홈 화면에 추가한 앱에서만 알림이 된다
+  }
+  function b64ToBytes(b64) {
+    var s = b64.replace(/-/g, '+').replace(/_/g, '/'); s += '==='.slice((s.length + 3) % 4);
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function postJson(path, obj) {
+    // text/plain 으로 보내면 브라우저가 사전 확인 요청 없이 바로 보낸다(서버는 사이트 주소에서 온 요청만 받음)
+    return whenApi().then(function () {
+      return fetch(CARD_API + path, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(obj) });
+    });
+  }
+  function subscribePush(quiet) {
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (old) {
+        if (old) return old;
+        return whenApi().then(function () { return fetch(CARD_API + '/api/push/key'); })
+          .then(function (r) { if (!r.ok) throw new Error('key'); return r.json(); })
+          .then(function (k) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.publicKey) }); });
+      });
+    }).then(function (sub) {
+      return postJson('/api/push/sub', sub.toJSON ? sub.toJSON() : sub);
+    }).then(function (r) {
+      if (!r.ok) throw new Error('sub');
+      if (!quiet) toast('아침 알림을 켰어요. 매일 아침 오늘 기사 수를 알려 드려요.');
+    }).catch(function () { if (!quiet) toast('알림을 켜지 못했어요. 잠시 뒤 다시 해 주세요.'); });
+  }
+  function showPushBar() {
+    if (!pushSupported() || document.getElementById('push-bar')) return;
+    if (Notification.permission === 'granted') { subscribePush(true); return; }   // 예전에 허락한 폰은 조용히 다시 등록
+    if (Notification.permission === 'denied') return;
+    var v = +localStorage.getItem(KEY_PUSH_DISMISS) || 0;
+    if (Date.now() - v < 30 * 24 * 3600 * 1000) return;
+    var bar = h('div', { id: 'push-bar', class: 'push-bar' }, [
+      h('span', { class: 'ico', text: '🔔' }),
+      h('span', { class: 'txt' }, [h('b', { text: '아침 알림 받기' }), h('span', { text: '평일 아침 7시쯤 "오늘 기사 n건"을 알려 드려요.' })]),
+      h('button', { type: 'button', class: 'go', text: '켜기', onclick: function () {
+        Notification.requestPermission().then(function (p) {
+          bar.remove();
+          if (p === 'granted') subscribePush(false); else toast('휴대폰 설정에서 알림을 허용하면 받을 수 있어요.');
+        });
+      } }),
+      h('button', { type: 'button', class: 'close', text: '닫기', onclick: function () {
+        try { localStorage.setItem(KEY_PUSH_DISMISS, String(Date.now())); } catch (e) {}
+        bar.remove();
+      } })
+    ]);
+    var header = $('.container > header');
+    if (header) header.insertAdjacentElement('afterend', bar);
+  }
+
+  // ---------- 익명 조회 수 ----------
+  // 기사를 누른 횟수와 하루 앱 연 기기 수만 센다. 누가 봤는지(이름·번호·기기 정보)는 보내지 않는다.
+  // 승현님 폰(owner 코드)은 세지 않는다.
+  function beacon(obj) {
+    if (MOCK || state.role === 'owner' || (function () { try { return localStorage.getItem(KEY_ROLE) === 'owner'; } catch (e) { return false; } })()) return;
+    whenApi().then(function () {
+      var body = new Blob([JSON.stringify(obj)], { type: 'text/plain' });
+      if (navigator.sendBeacon && navigator.sendBeacon(CARD_API + '/api/hit', body)) return;
+      fetch(CARD_API + '/api/hit', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(obj), keepalive: true }).catch(function () {});
+    });
+  }
+  function countOpen() {
+    var today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    try { if (localStorage.getItem('achim_open_day') === today) return; localStorage.setItem('achim_open_day', today); } catch (e) { return; }
+    beacon({ k: 'open' });
+  }
+  document.addEventListener('click', function (e) {
+    var card = e.target.closest && e.target.closest('.grid .card');
+    if (!card || e.target.closest('.share-btn')) return;
+    var a = card.querySelector('a.card-link') || card.querySelector('.card-title a');
+    var link = card.getAttribute('data-href') || (a && a.href);
+    if (!link) return;
+    var t = card.querySelector('.card-title');
+    beacon({ k: 'click', link: link, title: ((t && t.textContent) || '').trim().slice(0, 120), cat: card.getAttribute('data-category') || '' });
+  }, true);
+
   // ---------- 시작 ----------
   function init() {
     var header = $('.container > header');
@@ -434,6 +556,8 @@
     // 코드를 넣은 사람·앱 아이콘으로 연 사람은 카드부터, 처음 온 RC는 기사부터(코드 화면에 막히지 않게)
     if (!first) first = (getCode() || document.documentElement.classList.contains('standalone')) ? 'cards' : 'news';
     setView(first);
+    showPushBar();
+    countOpen();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

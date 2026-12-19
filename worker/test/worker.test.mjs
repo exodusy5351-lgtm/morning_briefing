@@ -1,0 +1,69 @@
+// 실행: node worker/test/worker.test.mjs "$PWD/worker/src" /tmp/push.json && python worker/test/check_push.py /tmp/push.json (http_ece 필요)
+// 워커 시험: 가짜 KV·Durable Object(node:sqlite)로 경로·권한·푸시 암호화 확인
+import { DatabaseSync } from "node:sqlite";
+import { writeFileSync } from "node:fs";
+const dir = process.argv[2];
+const { default: worker, Hub } = await import(dir + "/index.js");
+const push = await import(dir + "/push.js");
+
+const db = new DatabaseSync(":memory:");
+const sql = { exec(q, ...b) { const st = db.prepare(q); const isSel = /^\s*select/i.test(q); const rows = isSel ? st.all(...b) : (st.run(...b), []); return { toArray: () => rows }; } };
+const hubObj = new Hub({ storage: { sql } });
+const kvStore = new Map();
+const env = {
+  OWNER_CODE: "owner-123456", RC_CODE: "rc-654321", ALLOWED_ORIGINS: "https://exodusy5351-lgtm.github.io",
+  CARDS: { async get(k, t) { const v = kvStore.get(k); return v === undefined ? null : v; } },
+  HUB: { idFromName: () => "x", get: () => ({ fetch: (u, init) => hubObj.fetch(new Request(u, init)) }) },
+};
+kvStore.set("cards/index.json", new TextEncoder().encode('{"days":[1]}').buffer);
+kvStore.set("owner/cards/index.json", new TextEncoder().encode('{"days":[2]}').buffer);
+kvStore.set("owner/cards/2026-12-19/00_cover.png", new Uint8Array([1,2,3]).buffer);
+let fails = 0;
+const ok = (c, m) => { if (!c) { fails++; console.log("FAIL", m); } };
+const O = "https://exodusy5351-lgtm.github.io";
+const call = (path, { code, method = "GET", body, origin = O } = {}) => worker.fetch(new Request("https://w" + path, {
+  method, headers: { ...(code ? { "X-Card-Code": code } : {}), ...(origin ? { Origin: origin } : {}), "Content-Type": "text/plain" }, body }), env);
+
+ok((await call("/api/index", { code: "rc-654321" })).status === 200, "rc index");
+ok((await (await call("/api/owner/index", { code: "owner-123456" })).json()).days[0] === 2, "owner index");
+ok((await call("/api/owner/index", { code: "rc-654321" })).status === 403, "rc blocked from owner");
+ok((await call("/api/owner/img/2026-12-19/00_cover.png", { code: "owner-123456" })).status === 200, "owner img");
+ok((await call("/api/owner/img/2026-12-19/../x.png", { code: "owner-123456" })).status !== 200, "bad path");
+ok((await call("/api/stats", { code: "rc-654321" })).status === 403, "rc no stats");
+
+// hits
+ok((await call("/api/hit", { method: "POST", body: '{"k":"open"}' })).status === 204, "open hit");
+ok((await call("/api/hit", { method: "POST", body: '{"k":"open"}', origin: "https://evil.example" })).status === 403, "foreign origin");
+for (let i = 0; i < 3; i++) await call("/api/hit", { method: "POST", body: JSON.stringify({ k: "click", link: "https://news.example/a", title: "간병비 기사", cat: "caregiving" }) });
+await call("/api/hit", { method: "POST", body: JSON.stringify({ k: "click", link: "https://news.example/b", title: "투석", cat: "hospital_cost" }) });
+ok((await call("/api/hit", { method: "POST", body: JSON.stringify({ k: "click", link: "javascript:alert(1)" }) })).status === 400, "bad link");
+const st = await (await call("/api/stats", { code: "owner-123456" })).json();
+ok(st.articles[0].link === "https://news.example/a" && st.articles[0].views === 3 && st.opens[0].n === 1, "stats " + JSON.stringify(st));
+
+// push: 가짜 폰 키로 구독 → 알림 암호문을 파이썬(http_ece)으로 풀어 확인
+const ua = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+const uaPub = push.b64u(await crypto.subtle.exportKey("raw", ua.publicKey));
+const auth = push.b64u(crypto.getRandomValues(new Uint8Array(16)));
+const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/abc123", keys: { p256dh: uaPub, auth } };
+ok((await call("/api/push/sub", { method: "POST", body: JSON.stringify({ endpoint: "https://evil.example/x", keys: sub.keys }) })).status === 400, "bad endpoint");
+ok((await call("/api/push/sub", { method: "POST", body: JSON.stringify(sub) })).status === 200, "sub ok");
+await call("/api/push/sub", { method: "POST", body: JSON.stringify(sub) });   // 같은 폰 두 번 → 하나
+const gone = { endpoint: "https://fcm.googleapis.com/fcm/send/gone1", keys: sub.keys };
+await call("/api/push/sub", { method: "POST", body: JSON.stringify(gone) });
+const key = await (await call("/api/push/key")).json();
+ok(key.publicKey && key.publicKey.length > 80, "public key");
+const captured = [];
+globalThis.fetch = async (u, init) => { captured.push({ u, init }); return new Response(null, { status: u.includes("gone1") ? 410 : 201 }); };
+const sr = await (await call("/api/push/send", { code: "owner-123456", method: "POST", body: JSON.stringify({ title: "아침열기", body: "오늘 기사 12건", url: O + "/morning_briefing/" }) })).json();
+ok(sr.sent === 1 && sr.gone === 1 && sr.total === 2 && sr.next === null, "send " + JSON.stringify(sr));
+const st2 = await (await call("/api/stats", { code: "owner-123456" })).json();
+ok(st2.subscribers === 1, "gone removed");
+ok((await call("/api/push/send", { code: "rc-654321", method: "POST", body: "{}" })).status === 403, "rc cannot push");
+const sent = captured.find(c => c.u.includes("abc123"));
+writeFileSync(process.argv[3], JSON.stringify({
+  body: Buffer.from(sent.init.body).toString("base64"),
+  headers: sent.init.headers, vapidPub: key.publicKey,
+  uaPriv: Buffer.from(await crypto.subtle.exportKey("pkcs8", ua.privateKey)).toString("base64"), auth,
+}));
+console.log(fails ? `worker test: ${fails} fail` : "worker test ok");
+process.exit(fails ? 1 : 0);

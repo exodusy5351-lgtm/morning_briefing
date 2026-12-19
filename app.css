@@ -133,3 +133,17 @@ body:not(.view-cards) #cards-view { display: none; }
 .cv-day .ti { display: block; margin-top: 3px; font-size: 0.85rem; font-weight: 800; color: var(--text-main); line-height: 1.35; word-break: keep-all; }
 .cv-empty { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 20px 0; }
 .cv-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 0.78rem; color: var(--text-muted); }
+
+/* 승현님 전용: 뉴스 카드 | 아침열기 카드 */
+.cv-src { display: flex; gap: 6px; margin: 0 0 12px; padding: 4px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); }
+.cv-src button { flex: 1; padding: 9px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--text-sub); font: inherit; font-size: 0.86rem; font-weight: 800; cursor: pointer; }
+.cv-src button.on { background: #1e3a8a; color: #fff; }
+
+/* 아침 알림 켜기 */
+.push-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: rgba(30,58,138,.07); border: 1px solid rgba(30,58,138,.18); }
+[data-theme="dark"] .push-bar { background: rgba(147,197,253,.08); border-color: rgba(147,197,253,.2); }
+.push-bar .ico { font-size: 1.3rem; }
+.push-bar .txt { flex: 1; min-width: 0; font-size: 0.82rem; color: var(--text-sub); line-height: 1.4; word-break: keep-all; }
+.push-bar .txt b { display: block; font-size: 0.92rem; color: var(--text-main); }
+.push-bar .go { padding: 8px 14px; border: 0; border-radius: 10px; background: #1e3a8a; color: #fff; font: inherit; font-weight: 800; font-size: 0.85rem; cursor: pointer; }
+.push-bar .close { padding: 8px 6px; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 0.8rem; cursor: pointer; }

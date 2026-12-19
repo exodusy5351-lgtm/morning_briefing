@@ -5,10 +5,25 @@
 // GET /api/index          날짜별 카드 목록(cards/index.json)
 // GET /api/day/YYYY-MM-DD 그날 카드 정보(cards/날짜/day.json): 카드별 제목·분야·원문 링크
 // GET /api/img/YYYY-MM-DD/파일.png  카드 이미지
+// 승현님 전용(owner 코드만): 아침열기 글로 만든 영업 방향 카드(전속·GA) — KV의 owner/ 아래
+// GET /api/owner/index · /api/owner/day/날짜 · /api/owner/img/날짜/파일.png
 //
-// 모든 요청은 헤더 X-Card-Code에 접속 코드가 있어야 한다.
+// 접속 코드 없이 되는 것(사이트 주소에서 온 요청만):
+// GET  /api/push/key      앱 아침 알림 공개 키
+// POST /api/push/sub      알림 받기 등록 {endpoint, keys} · POST /api/push/unsub 해제
+// POST /api/hit           익명 조회 수 {k: "open"} 또는 {k: "click", link, title, cat} — 누가 봤는지는 저장 안 함
+// 승현님 코드로만:
+// POST /api/push/send     {title, body, url, offset} → 구독자에게 알림(한 번에 40명씩, next로 이어서)
+// GET  /api/stats?from=&to=  기간별 기사 조회 수·앱 연 기기 수·알림 구독자 수
+//
+// 모든 /api/ 요청(위 '코드 없이' 빼고)은 헤더 X-Card-Code에 접속 코드가 있어야 한다.
 // OWNER_CODE = 승현님 코드, RC_CODE = RC 공용 코드(비워 두면 RC 접속 꺼짐).
 // 코드를 바꾸면(비밀값 다시 넣기) 예전 코드로 들어오던 사람은 바로 막힌다.
+import { sendWebPush, validSubscription, b64u } from "./push.js";
+export { Hub } from "./hub.js";
+
+const PUSH_SUBJECT = "https://exodusy5351-lgtm.github.io/morning_briefing/";
+const PUSH_BATCH = 40;   // 무료 Worker는 요청 하나에서 바깥 호출 50번까지 → 40명씩 나눠 보냄
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const FILE_RE = /^[0-9A-Za-z_-]{1,40}\.png$/;
@@ -17,8 +32,8 @@ function corsHeaders(req, env) {
   const origin = req.headers.get("Origin") || "";
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean);
   const h = {
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "X-Card-Code",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "X-Card-Code, Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
@@ -48,16 +63,118 @@ export function roleFor(code, env) {
   return null;
 }
 
+function kstToday() {
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function hub(env) {
+  return env.HUB.get(env.HUB.idFromName("hub"));
+}
+
+async function hubCall(env, path, body) {
+  const sep = path.includes("?") ? "&" : "?";
+  const init = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await hub(env).fetch(`https://hub${path}${sep}today=${kstToday()}`, init);
+  return r.json();
+}
+
+async function sha(text) {
+  return b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).slice(0, 32);
+}
+
+function fromSite(req, env) {
+  const origin = req.headers.get("Origin") || "";
+  return (env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean).includes(origin);
+}
+
+async function readBody(req, max = 4000) {
+  const text = await req.text();
+  if (text.length > max) return null;
+  try { return JSON.parse(text); } catch (e) { return null; }
+}
+
+function kvJson(obj, cors) {
+  return new Response(obj, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
+}
+
+// 카드 보관함 읽기(뉴스 카드: cards/, 승현님 전용 아침열기 카드: owner/cards/)
+async function cardRoute(path, prefix, env, cors) {
+  if (path === "/index") {
+    const obj = await env.CARDS.get(`${prefix}index.json`, "arrayBuffer");
+    return obj ? kvJson(obj, cors) : json({ days: [] }, 200, cors);
+  }
+  let m = path.match(/^\/day\/([^/]+)$/);
+  if (m) {
+    if (!DATE_RE.test(m[1])) return json({ error: "date" }, 400, cors);
+    const obj = await env.CARDS.get(`${prefix}${m[1]}/day.json`, "arrayBuffer");
+    return obj ? kvJson(obj, cors) : json({ error: "none" }, 404, cors);
+  }
+  m = path.match(/^\/img\/([^/]+)\/([^/]+)$/);
+  if (m) {
+    if (!DATE_RE.test(m[1]) || !FILE_RE.test(m[2])) return json({ error: "file" }, 400, cors);
+    const obj = await env.CARDS.get(`${prefix}${m[1]}/${m[2]}`, "arrayBuffer");
+    if (!obj) return json({ error: "none" }, 404, cors);
+    // 기기 안에서만 하루 보관(공용 캐시 금지)
+    return new Response(obj, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", ...cors } });
+  }
+  return null;
+}
+
+async function pushSend(body, env, cors) {
+  const title = String(body.title || "아침열기 News").slice(0, 60);
+  const text = String(body.body || "").slice(0, 160);
+  const url = /^https:\/\/exodusy5351-lgtm\.github\.io\//.test(body.url || "") ? body.url : PUSH_SUBJECT;
+  const offset = Math.max(0, +body.offset || 0);
+  const vapid = await hubCall(env, "/vapid");
+  const { subs, total } = await hubCall(env, `/subs?offset=${offset}&limit=${PUSH_BATCH}`);
+  let sent = 0, failed = 0;
+  const gone = [];
+  await Promise.all(subs.map(async (s) => {
+    try {
+      const r = await sendWebPush(s, { title, body: text, url, tag: "achim-" + kstToday() }, vapid, PUSH_SUBJECT);
+      if (r.ok) sent++; else if (r.gone) gone.push(s.id); else failed++;
+    } catch (e) { failed++; }
+  }));
+  if (gone.length) await hubCall(env, "/gone", { ids: gone });
+  // 지워진 구독만큼 뒤 순번이 당겨지므로 다음 시작점은 '보낸 수 - 지운 수'만큼 이동
+  const next = offset + subs.length - gone.length;
+  return json({ sent, failed, gone: gone.length, total, next: subs.length < PUSH_BATCH ? null : next }, 200, cors);
+}
+
 export default {
   async fetch(req, env) {
     const cors = corsHeaders(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-    if (req.method !== "GET") return json({ error: "method" }, 405, cors);
 
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, "");
     if (!path.startsWith("/api/")) return json({ ok: true, name: "achim-cards" }, 200, cors);
 
+    // ---- 코드 없이 되는 것: 사이트에서 온 요청만 ----
+    if (path === "/api/push/key" && req.method === "GET") {
+      const v = await hubCall(env, "/vapid");
+      return json({ publicKey: v.publicKey }, 200, { ...cors, "Cache-Control": "public, max-age=3600" });
+    }
+    if ((path === "/api/push/sub" || path === "/api/push/unsub" || path === "/api/hit") && req.method === "POST") {
+      if (!fromSite(req, env)) return json({ error: "origin" }, 403, cors);
+      const body = await readBody(req);
+      if (!body) return json({ error: "body" }, 400, cors);
+      if (path === "/api/hit") {
+        if (body.k === "open") await hubCall(env, "/hit", { k: "open" });
+        else if (body.k === "click" && /^https?:\/\/\S{4,600}$/.test(body.link || "")) {
+          await hubCall(env, "/hit", { k: "click", link: body.link, title: String(body.title || "").slice(0, 120), cat: String(body.cat || "").slice(0, 30) });
+        } else return json({ error: "hit" }, 400, cors);
+        return new Response(null, { status: 204, headers: cors });
+      }
+      const sub = validSubscription(body.sub || body);
+      if (!sub) return json({ error: "sub" }, 400, cors);
+      const id = await sha(sub.endpoint);
+      if (path === "/api/push/unsub") { await hubCall(env, "/unsub", { id }); return json({ ok: true }, 200, cors); }
+      const r = await hubCall(env, "/sub", { id, sub });
+      return json({ ok: r.ok }, r.ok ? 200 : 507, cors);
+    }
+
+    // ---- 여기부터 접속 코드 필요 ----
     const role = roleFor(req.headers.get("X-Card-Code") || "", env);
     if (!role) {
       await new Promise(r => setTimeout(r, 600));   // 코드 맞히기 시도를 느리게
@@ -66,29 +183,20 @@ export default {
 
     if (path === "/api/check") return json({ role }, 200, cors);
 
-    if (path === "/api/index") {
-      const obj = await env.CARDS.get("cards/index.json", "arrayBuffer");
-      if (!obj) return json({ days: [] }, 200, cors);
-      return new Response(obj, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
+    if (path.startsWith("/api/owner/") || path === "/api/push/send" || path === "/api/stats") {
+      if (role !== "owner") return json({ error: "owner" }, 403, cors);
+      if (path === "/api/push/send" && req.method === "POST") return pushSend((await readBody(req)) || {}, env, cors);
+      if (path === "/api/stats") {
+        const from = url.searchParams.get("from") || kstToday(), to = url.searchParams.get("to") || kstToday();
+        if (!DATE_RE.test(from) || !DATE_RE.test(to)) return json({ error: "date" }, 400, cors);
+        return json(await hubCall(env, `/stats?from=${from}&to=${to}`), 200, cors);
+      }
+      const r = await cardRoute(path.slice("/api/owner".length), "owner/cards/", env, cors);
+      return r || json({ error: "path" }, 404, cors);
     }
 
-    let m = path.match(/^\/api\/day\/([^/]+)$/);
-    if (m) {
-      if (!DATE_RE.test(m[1])) return json({ error: "date" }, 400, cors);
-      const obj = await env.CARDS.get(`cards/${m[1]}/day.json`, "arrayBuffer");
-      if (!obj) return json({ error: "none" }, 404, cors);
-      return new Response(obj, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors } });
-    }
-
-    m = path.match(/^\/api\/img\/([^/]+)\/([^/]+)$/);
-    if (m) {
-      if (!DATE_RE.test(m[1]) || !FILE_RE.test(m[2])) return json({ error: "file" }, 400, cors);
-      const obj = await env.CARDS.get(`cards/${m[1]}/${m[2]}`, "arrayBuffer");
-      if (!obj) return json({ error: "none" }, 404, cors);
-      // 기기 안에서만 하루 보관(공용 캐시 금지)
-      return new Response(obj, { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", ...cors } });
-    }
-
-    return json({ error: "path" }, 404, cors);
+    if (req.method !== "GET") return json({ error: "method" }, 405, cors);
+    const r = await cardRoute(path.slice("/api".length), "cards/", env, cors);
+    return r || json({ error: "path" }, 404, cors);
   },
 };

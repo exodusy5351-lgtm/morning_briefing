@@ -42,6 +42,12 @@ def test_card_tab_and_worker():
     assert "OWNER_CODE =" not in toml and "RC_CODE =" not in toml   # 코드는 비밀값으로만
     assert "kv_namespaces" in toml and "__KV_ID__" in toml and "r2_buckets" not in toml   # 카드 등록 없는 KV
     assert "card_api.json" in js   # 계정마다 다른 보관함 주소
+    # 아침 알림·익명 조회 수·승현님 전용 아침열기 카드
+    assert "/api/push/sub" in js and "/api/hit" in js and "/api/owner" in js and "applicationServerKey" in js
+    sw = open("sw.js", encoding="utf-8").read()
+    assert "addEventListener('push'" in sw and "notificationclick" in sw
+    assert "export { Hub }" in w and "/api/push/send" in w and "role !== \"owner\"" in w
+    assert "new_sqlite_classes" in toml and 'class_name = "Hub"' in toml
 
 
 def test_day_record_keeps_links():
