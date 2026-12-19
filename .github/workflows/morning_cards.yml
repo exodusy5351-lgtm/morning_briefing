@@ -46,8 +46,9 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           GEMINI_CARD_API_KEY: ${{ secrets.GEMINI_CARD_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          # 구글 AI로 문구 다듬기: "0"이면 원문 문장만으로 만든다(영업방향 글이 밖으로 안 나감). 켜려면 "1"
-          MORNING_CARD_AI: "0"
+          # 구글 AI로 문구 다듬기(2026-12-19 승현님 '켜기'): 영업방향 부분만 카드 전용 키로 보내고, 원문에 없는 숫자·담보는 뺀다.
+          # 끄려면 "0" — 원문 문장만으로 만든다(영업방향 글이 밖으로 안 나감)
+          MORNING_CARD_AI: "1"
           MORNING_CARDS_FORCE: ${{ inputs.force && '1' || '0' }}
           TZ: Asia/Seoul
         run: python morning_cards.py
