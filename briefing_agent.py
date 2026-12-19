@@ -26,6 +26,7 @@ import time
 import threading
 import briefing_focus as bf  # 아침열기 영업 방향 · 주제 반복 차단 · 오늘의 한 건
 import briefing_site
+import gnews_link  # 구글 뉴스 링크 -> 언론사 원문 주소
 from briefing_archive import save_history
 from briefing_config import (CATEGORIES, DISABLE_GEMINI_FLAG, DRY_RUN, HEADERS, KEYWORD_HISTORY_FILE,
                              LOCAL_GOV_KEYWORDS, PROVINCE_RE, RECENT_URLS_FILE, RSS_BASE_URL, SHOW_TODAY_PICK,
@@ -735,7 +736,10 @@ def generate_smart_fact_hook(title: str, body: str, category: str, is_promo: boo
 
 
 def resolve_google_news_url(google_url, timeout=5):
-    # 구글뉴스 RSS URL을 실제 기사 원본 URL로 변환
+    # 구글뉴스 RSS URL을 실제 기사 원본 URL로 변환 (먼저 구글 뉴스 화면 방식으로 풀고, 안 되면 예전 방식)
+    real = gnews_link.resolve(google_url, timeout=max(timeout, 6))
+    if real:
+        return real
     try:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -1339,9 +1343,12 @@ def fetch_category_news(cat_id, info, limit=8):
             if is_dup:
                 continue
 
+            # 사이트·히스토리에는 언론사 원문 주소를 건다 (구글 링크는 폰에서 '구글 뉴스로 열까요?' 창이 먼저 뜸)
+            shown_link = real_url if (real_url and "news.google.com" not in real_url) else link
             items.append({
                 "title": clean_title.strip(),
-                "link": link.strip(),
+                "link": shown_link.strip(),
+                "gnews_link": link.strip(),
                 "pub_date_str": pub_date_str,
                 "datetime": pub_dt,
                 "source": source.strip(),
@@ -1812,6 +1819,8 @@ def main():
         for item in items:
             if item.get("link"):
                 published_urls.append({"link": item.get("link"), "title": item.get("title", "")})
+            if item.get("gnews_link") and item.get("gnews_link") != item.get("link"):   # 구글 링크로도 중복 차단
+                published_urls.append({"link": item.get("gnews_link"), "title": item.get("title", "")})
     if not DRY_RUN:
         save_recent_urls(published_urls)
     else:

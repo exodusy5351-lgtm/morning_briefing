@@ -83,10 +83,10 @@ def _news_card_html(cat_id, item, in_top3=False):
     is_yt = cat_id == "youtube"
     link, title, source = esc(item["link"]), esc(item["title"]), esc(item["source"])
     badges = f'<span class="badge" style="{_badge_style(item)}">{esc(item["category_label"])}</span>'
-    if item.get("core_hits"):
-        badges += '<span class="badge badge-core">⭐ 주력 담보</span>'
-    elif item.get("focus_hits"):
+    if item.get("focus_hits"):
         badges += '<span class="badge badge-focus">🎯 영업방향</span>'
+    elif item.get("core_hits"):
+        badges += '<span class="badge badge-core">⭐ 주력 담보</span>'
     if item.get("is_promo"):
         badges += '<span class="badge badge-promo">타사 상품</span>'
     ts_attr, when = _time_attrs(item)
@@ -120,7 +120,7 @@ def _petition_card_html(item):
 
 
 def pick_top3(data):
-    """맨 위 '오늘 꼭 볼 3건': 주력 담보 > 영업방향 > 영업 점수 > 최신 순, 한 분야에서 2건까지.
+    """맨 위 '오늘 꼭 볼 3건': 최근 아침열기 영업방향 > 고정 주력 담보 > 영업 점수 > 최신 순, 한 분야에서 2건까지.
     청원·유튜브는 빼고 기사만 고른다."""
     cands = []
     for cat_id in CATEGORIES:
@@ -129,7 +129,7 @@ def pick_top3(data):
         for item in data.get(cat_id, []):
             dt = item.get("datetime")
             stamp = dt.timestamp() if isinstance(dt, datetime) else 0
-            cands.append(((2 if item.get("core_hits") else 1 if item.get("focus_hits") else 0,
+            cands.append(((2 if item.get("focus_hits") else 1 if item.get("core_hits") else 0,
                            int(item.get("sales_score", 0) or 0), stamp), cat_id, item))
     cands.sort(key=lambda c: c[0], reverse=True)
     picked, per_label = [], {}
@@ -150,10 +150,10 @@ def build_top3_html(picks):
     esc = lambda x: _html_escape(str(x or ""), quote=True)
     cards = []
     for n, (cat_id, item) in enumerate(picks, 1):
-        if item.get("core_hits"):
+        if item.get("focus_hits"):
+            tag, tag_cls = "🎯 영업방향 · " + item["focus_hits"][0], "focus"
+        elif item.get("core_hits"):
             tag, tag_cls = "⭐ 주력 담보", "core"
-        elif item.get("focus_hits"):
-            tag, tag_cls = "🎯 영업방향", "focus"
         else:
             tag, tag_cls = item.get("category_label", ""), "cat"
         ts_attr, when = _time_attrs(item)
@@ -178,18 +178,20 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
     top_links = {it["link"] for _, it in picks}
     card_elements = []
 
-    core_first = []
+    focus_first, core_first = [], []
     for cat_id in CATEGORIES:
         for item in data.get(cat_id, []):
             if cat_id == "assembly_petition":
                 card_elements.append(_petition_card_html(item))
                 continue
             row = _news_card_html(cat_id, item, in_top3=item["link"] in top_links)
-            if item.get("core_first") and cat_id != "youtube":
-                core_first.append(row)   # 주력 담보 기사는 맨 위로 (data/core_coverages.json show_first)
+            if item.get("focus_hits") and cat_id != "youtube":
+                focus_first.append(row)  # 최근 아침열기 영업방향 기사가 맨 위
+            elif item.get("core_first") and cat_id != "youtube":
+                core_first.append(row)   # 그다음 고정 주력 담보 (data/core_coverages.json show_first)
             else:
                 card_elements.append(row)
-    card_elements = core_first + card_elements
+    card_elements = focus_first + core_first + card_elements
 
     # 기사가 0건인 탭은 숨기고, 탭마다 기사 수 표시
     tab_cards = [(cid, bf.card_badge_label(cid, it)) for cid in CATEGORIES for it in data.get(cid, [])]

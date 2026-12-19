@@ -650,12 +650,19 @@ def write_focus(day, head, body, path="sales_focus.json"):
     if not names:
         return False
     new = {"date": day.strftime("%Y-%m-%d"), "topics": names}
+    old = {}
     try:
         with open(path, "r", encoding="utf-8") as fp:
-            if json.load(fp) == new:
-                return False
+            old = json.load(fp) or {}
     except Exception:
         pass
+    # 최근 며칠 아침열기 주제도 같이 남긴다(주제 이름·날짜만) — 새벽 기사 고르기가 '최근 강조 담보'를 보게
+    recent = [{"date": e.get("date"), "topics": e.get("topics")} for e in [old] + list(old.get("recent") or [])
+              if isinstance(e, dict) and e.get("date") and e.get("topics") and e.get("date") != new["date"]]
+    recent.sort(key=lambda e: e["date"], reverse=True)
+    new["recent"] = recent[:9]
+    if {k: old.get(k) for k in ("date", "topics", "recent")} == new:
+        return False
     with open(path, "w", encoding="utf-8") as fp:
         json.dump(new, fp, ensure_ascii=False, indent=2)
         fp.write("\n")

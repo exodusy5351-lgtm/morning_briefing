@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory() as d:
     p = os.path.join(d, "f.json")
     check(mc.write_focus(date(2026, 12, 17), head, body, path=p), "주제 적기 실패")
     saved = json.load(open(p, encoding="utf-8"))
-    check(saved["topics"] and saved["topics"][0] == "간·폐·신장 통합치료비" and set(saved) == {"date", "topics"}, f"주제: {saved}")
+    check(saved["topics"] and saved["topics"][0] == "간·폐·신장 통합치료비" and set(saved) == {"date", "topics", "recent"} and all(set(e) == {"date", "topics"} for e in saved["recent"]), f"주제: {saved}")
     check(not mc.write_focus(date(2026, 12, 17), head, body, path=p), "같은 내용이면 다시 안 씀")
 
 if fails:

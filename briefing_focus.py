@@ -173,6 +173,33 @@ def focus_from_topic_list(spec, today=None, source=""):
     return {"topics": topics, "headings": [], "date": written, "stale": stale, "text": text, "source": source}
 
 
+FOCUS_RECENT_DAYS = 7   # 최근 며칠 아침열기에서 강조한 주제를 함께 본다 (주말 포함 약 5영업일)
+
+
+def merge_recent_focus(spec, today=None, days=FOCUS_RECENT_DAYS):
+    """sales_focus.json의 오늘 주제 + recent(최근 며칠 기록)를 합쳐 주제 순서를 정한다.
+    여러 날 나온 주제 > 최근에 나온 주제 > 그날 순서. 가장 최근 날짜가 days보다 오래되면 None."""
+    today = today or datetime.now().date()
+    days_list = []
+    for e in [spec] + list(spec.get("recent") or []):
+        try:
+            d = datetime.strptime(str(e.get("date", "")), "%Y-%m-%d").date()
+        except (ValueError, AttributeError):
+            continue
+        if 0 <= (today - d).days <= days:
+            days_list.append((d, [n for n in (e.get("topics") or []) if isinstance(n, str)]))
+    if not days_list:
+        return None
+    seen_days = {}
+    for d, names in sorted(set((d, tuple(n)) for d, n in days_list), reverse=True):
+        for pos, n in enumerate(names):
+            cnt, last, first_pos = seen_days.get(n, (0, d, pos))
+            seen_days[n] = (cnt + 1, max(last, d), min(first_pos, pos))
+    ranked = sorted(seen_days, key=lambda n: (-seen_days[n][0], -seen_days[n][1].toordinal(), seen_days[n][2]))
+    latest = max(d for d, _ in days_list)
+    return {"date": latest.strftime("%Y-%m-%d"), "topics": ranked, "keywords": spec.get("keywords") or []}
+
+
 def load_sales_focus(today=None):
     for name, fn in FOCUS_SOURCES:
         try:
@@ -183,7 +210,11 @@ def load_sales_focus(today=None):
         if not raw:
             continue
         if isinstance(raw, dict):
-            focus = focus_from_topic_list(raw, today=today, source=name)
+            merged = merge_recent_focus(raw, today=today)
+            if not merged:
+                print(f"[영업방향] {name}의 최근 {FOCUS_RECENT_DAYS}일 기록이 없어 적용하지 않음")
+                return None
+            focus = focus_from_topic_list(merged, today=today, source=name + " (최근 아침열기 합산)")
         else:
             focus = parse_sales_focus(raw, today=today, source=name)
         if not focus or not focus["topics"]:
@@ -248,15 +279,32 @@ def tag_focus(item, focus):
 CORE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "core_coverages.json")
 
 
-def load_core_coverages(path=CORE_FILE):
+def _active_core_names(topics, today):
+    """topics: 이름 또는 {"name", "from": "YYYY-MM-DD"} — from 날짜 전이면 아직 빼 둔다"""
+    out = []
+    for t in topics or []:
+        if isinstance(t, str):
+            out.append(t)
+        elif isinstance(t, dict) and t.get("name"):
+            try:
+                start = datetime.strptime(str(t.get("from") or "1900-01-01"), "%Y-%m-%d").date()
+            except ValueError:
+                start = datetime(1900, 1, 1).date()
+            if today >= start:
+                out.append(t["name"])
+    return out
+
+
+def load_core_coverages(path=CORE_FILE, today=None):
     """{"topics": [사전 주제 dict...], "title_bonus", "body_bonus", "show_first"} — 파일이 없거나 비면 None"""
+    today = today or datetime.now().date()
     try:
         with open(path, "r", encoding="utf-8") as f:
             cfg = json.load(f)
     except Exception as e:
         print(f"[주력담보] 설정({path}) 읽기 실패 → 주력 담보 가중 없이 진행: {e}")
         return None
-    spec = focus_from_topic_list({"topics": cfg.get("topics") or []})
+    spec = focus_from_topic_list({"topics": _active_core_names(cfg.get("topics"), today)})
     if not spec:
         return None
     return {"topics": spec["topics"], "title_bonus": int(cfg.get("title_bonus", 8)),
