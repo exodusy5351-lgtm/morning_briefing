@@ -1,18 +1,22 @@
 name: Morning cards
 
-# 평일 아침, 승현님 Gmail로 온 아침열기 메일의 '영업방향'으로 카드(전속·GA)를 만들어
+# 바로 전 아침열기 메일의 '영업방향'으로 다음 영업일 아침 카드(전속·GA)를 만들어
 # 승현님 Gmail과 앱 보관함(승현님 코드로만 열림)에 보낸다. 아침열기 원문·카드는 리포·로그에 남지 않는다.
-# 메일이 아직 안 왔으면 조용히 끝내고 다음 실행(10시)에서 다시 본다. 오늘 만든 게 있으면 건너뛴다.
+# 2026-12-20 승현님: 새벽 6시 전에 열리게(전날 아침열기로). GitHub 예약이 몇 시간 늦는 날이 있어
+# 전날 저녁부터 새벽까지 네 번 본다. 같은 메일로 만든 카드가 있으면 건너뛰고, 새 메일(GA 등)이 오면 다시 만든다.
+# 주말·공휴일엔 카드가 열리지 않는다(금요일 메일 → 월요일 카드).
 # 필요한 Secrets(이미 있음): MAIL_USERNAME, MAIL_APP_PASSWORD, CF_ACCOUNT_ID, CF_API_TOKEN
 #   GA 카드: 제목에 [GA]를 넣은 아침열기 메일을 같은 Gmail로 받으면 GA 카드도 만든다.
 on:
   schedule:
-    - cron: '10 0 * * 1-5'   # KST 월~금 09:10
-    - cron: '10 1 * * 1-5'   # KST 월~금 10:10 (첫 실행 때 메일이 없었으면)
+    - cron: '47 9 * * *'     # KST 18:47 (그날 아침열기 → 다음 영업일 카드)
+    - cron: '47 13 * * *'    # KST 22:47 (전날 밤 예약 발송한 아침열기)
+    - cron: '47 17 * * *'    # KST 02:47
+    - cron: '47 19 * * *'    # KST 04:47 (마지막 기회)
   workflow_dispatch:
     inputs:
       force:
-        description: "오늘 카드를 다시 만들기 (이미 만들었어도)"
+        description: "다음 카드를 다시 만들기 (이미 만들었어도)"
         type: boolean
         default: false
 
@@ -34,7 +38,7 @@ jobs:
           python-version: '3.11'
       - name: Install Dependencies
         run: |
-          pip install requests google-genai python-dotenv playwright
+          pip install requests google-genai python-dotenv playwright holidays
           command -v google-chrome >/dev/null || python -m playwright install chromium || true
           sudo apt-get install -y -q fonts-noto-cjk >/dev/null 2>&1 || true
       - name: Make morning cards

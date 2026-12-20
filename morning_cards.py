@@ -1,8 +1,13 @@
 # -*- coding: utf-8 -*-
-"""아침열기 카드: 그날 아침열기 메일의 '영업방향'으로 이슈·제안·화법 카드를 만든다 (전속/GA 구분).
+"""아침열기 카드: 아침열기 메일의 '영업방향'으로 이슈·제안·화법 카드를 만든다 (전속/GA 구분).
 
-흐름 (평일 9시·10시쯤 GitHub Actions 'Morning cards'가 실행)
-  1) 승현님 Gmail(MAIL_USERNAME, 앱 비밀번호 MAIL_APP_PASSWORD)에서 오늘 온 "아침열기" 메일을 IMAP으로 읽는다.
+흐름 (2026-12-20 승현님 "전날 올린 거로 하면 되잖아" → 새벽 6시 전에 열리게)
+  0) 카드가 열리는 날 = 메일이 온 뒤 처음 오는 영업일(주말·공휴일 제외)의 아침 6시.
+     - 목 8:30에 온 아침열기 → 금 아침 카드, 금 메일 → 월 카드, 전날 밤 예약 발송 → 다음 날 카드,
+       새벽 0~6시에 온 메일 → 그날 카드. 같은 날에 여러 통이면 마지막 것.
+     - GitHub 예약이 몇 시간씩 늦는 일이 있어 전날 저녁 18:47부터 새벽 04:47까지 네 번 돌린다.
+       같은 메일로는 한 번만 만들고(보관함의 출처 표시로 확인), 새 메일(예: GA)이 오면 그날 카드를 다시 만든다.
+  1) 승현님 Gmail(MAIL_USERNAME, 앱 비밀번호 MAIL_APP_PASSWORD)에서 그날 카드용 "아침열기" 메일을 IMAP으로 읽는다.
      - 제목에 [GA]가 있으면 GA 카드, 아니면 전속 카드. 모닝브리핑이 보낸 메일([모닝브리핑])은 뺀다.
      - 같은 날 여러 통이면 회사 주소에서 온 마지막 것(없으면 마지막 것)을 쓴다.
   2) 본문에서 '영업방향' 부분만 떼어 쓴다. 마감 가이드·시상·실적 숫자는 카드에도, 구글 AI에도 넘기지 않는다.
@@ -14,13 +19,14 @@
 공개 리포·공개 로그 원칙: 아침열기 원문·카드 문구는 커밋하지도, 로그에 찍지도 않는다. 로그에는 장수·상태만.
 """
 import email
+import hashlib
 import html
 import imaplib
 import json
 import os
 import re
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from email.header import decode_header, make_header
 from email.utils import parseaddr, parsedate_to_datetime
 
@@ -34,6 +40,8 @@ MAX_BODY_BYTES = 400_000               # 본문 글자 부분만, 첨부(영상�
 FOOTNOTE = "※ 영업단 내부 교육용 · 고객 배포·외부 공유 금지 · 금액·담보는 아침열기 원문 기준"
 OWNER_PREFIX = "owner/cards/"          # 앱 보관함에서 승현님 코드로만 열리는 칸
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+OPEN_HOUR = 6                          # 카드가 열리는 시각(KST) — 이 시각 전에 온 메일까지 그날 카드
+LOOKBACK_DAYS = 10                     # 연휴 뒤에도 마지막 아침열기를 찾게
 CHANNEL_FILE = {"전속": "j", "GA": "g"}
 
 
@@ -168,6 +176,42 @@ def html_to_text(h):
     return html.unescape(h).replace("\xa0", " ")
 
 
+# =========================================================================
+# 0. 카드가 열리는 날 정하기 (주말·공휴일 건너뜀)
+# =========================================================================
+_HOLIDAYS = {}
+
+
+def is_holiday(d):
+    """한국 공휴일(대체공휴일 포함). holidays 패키지가 없으면 주말만 본다."""
+    if d.year not in _HOLIDAYS:
+        try:
+            import holidays
+            _HOLIDAYS[d.year] = set(holidays.KR(years=d.year).keys())
+        except Exception:
+            _HOLIDAYS[d.year] = set()
+    return d in _HOLIDAYS[d.year]
+
+
+def is_business_day(d):
+    return d.weekday() < 5 and not is_holiday(d)
+
+
+def show_day_for(when):
+    """메일(또는 지금) 시각 → 카드가 열릴 날: 그 시각 뒤에 오는 첫 영업일 06:00"""
+    when = when.astimezone(KST)
+    d = when.date()
+    if when.time() >= time(OPEN_HOUR):
+        d += timedelta(days=1)
+    while not is_business_day(d):
+        d += timedelta(days=1)
+    return d
+
+
+def day_label(d):
+    return f"{d.month}/{d.day}({'월화수목금토일'[d.weekday()]})"
+
+
 def _all_mail_box(M):
     typ, boxes = M.list()
     for b in boxes or []:
@@ -179,38 +223,57 @@ def _all_mail_box(M):
     return "INBOX"
 
 
-def fetch_morning_mails(user, password, day, own_address=None, max_scan=80):
-    """오늘(KST) 온 아침열기 메일 → {채널: {"subject", "text", "from_self"}} (메일 내용은 로그에 안 찍음)"""
+def _scan_headers(M, uids, chunk=150):
+    """UID 묶음으로 제목·보낸이·날짜 머리만 읽는다 → [(uid, header)]"""
+    out = []
+    for i in range(0, len(uids), chunk):
+        part = uids[i:i + chunk]
+        typ, resp = M.uid("FETCH", b",".join(part), "(UID BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE)])")
+        for p in resp or []:
+            if not isinstance(p, tuple):
+                continue
+            m = re.search(rb"UID (\d+)", p[0] or b"")
+            if m:
+                out.append((m.group(1), email.message_from_bytes(p[1] or b"")))
+    return out
+
+
+def pick_mails(headers, target, own_address=None):
+    """머리 목록 → 카드 열리는 날이 target인 아침열기 메일 {채널: info} (내용은 아직 안 읽음)"""
+    found = {}
+    for uid, hdr in headers:
+        subject = _dec(hdr.get("Subject", "")).strip()
+        if SUBJECT_KEY not in subject or subject.startswith(SELF_PREFIX):
+            continue
+        try:
+            when = parsedate_to_datetime(hdr.get("Date")).astimezone(KST)
+        except Exception:
+            continue
+        if show_day_for(when) != target:
+            continue
+        sender = parseaddr(_dec(hdr.get("From", "")))[1].lower()
+        channel = "GA" if GA_MARK.search(subject) else "전속"
+        from_self = bool(own_address) and sender == own_address.lower()
+        prev = found.get(channel)
+        # 회사 주소에서 보낸 최종본을 우선, 같은 조건이면 나중 것
+        if prev and (prev["from_self"] < from_self or (prev["from_self"] == from_self and prev["when"] > when)):
+            continue
+        found[channel] = {"uid": uid, "subject": subject, "when": when, "from_self": from_self}
+    return found
+
+
+def fetch_morning_mails(user, password, target, own_address=None, max_scan=1500):
+    """카드가 target 날 열릴 아침열기 메일 → {채널: {"subject", "text", "when", ...}} (메일 내용은 로그에 안 찍음)"""
     M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
     try:
         M.login(user, password)
         box = _all_mail_box(M)
         M.select(f'"{box}"', readonly=True)
-        since = f"{day.day:02d}-{MONTHS[day.month - 1]}-{day.year}"
+        start = target - timedelta(days=LOOKBACK_DAYS)
+        since = f"{start.day:02d}-{MONTHS[start.month - 1]}-{start.year}"
         typ, data = M.uid("SEARCH", None, "SINCE", since)
         uids = (data[0] or b"").split()[-max_scan:]
-        found = {}
-        for uid in uids:
-            typ, resp = M.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE)])")
-            raw = next((p[1] for p in resp or [] if isinstance(p, tuple)), b"")
-            hdr = email.message_from_bytes(raw)
-            subject = _dec(hdr.get("Subject", "")).strip()
-            if SUBJECT_KEY not in subject or subject.startswith(SELF_PREFIX):
-                continue
-            try:
-                when = parsedate_to_datetime(hdr.get("Date")).astimezone(KST)
-            except Exception:
-                continue
-            if when.date() != day:
-                continue
-            sender = parseaddr(_dec(hdr.get("From", "")))[1].lower()
-            channel = "GA" if GA_MARK.search(subject) else "전속"
-            from_self = bool(own_address) and sender == own_address.lower()
-            prev = found.get(channel)
-            # 회사 주소에서 보낸 최종본을 우선, 같은 조건이면 나중 것
-            if prev and (prev["from_self"] < from_self or (prev["from_self"] == from_self and prev["when"] > when)):
-                continue
-            found[channel] = {"uid": uid, "subject": subject, "when": when, "from_self": from_self}
+        found = pick_mails(_scan_headers(M, uids), target, own_address)
         for channel, info in found.items():
             info["text"] = _fetch_text(M, info["uid"])
         return found
@@ -219,6 +282,13 @@ def fetch_morning_mails(user, password, day, own_address=None, max_scan=80):
             M.logout()
         except Exception:
             pass
+
+
+def source_key(mails):
+    """어느 메일로 만들었는지 표시(내용 없음): 채널·메일 번호·보낸 시각의 해시"""
+    raw = "|".join(f"{ch}:{(m.get('uid') or b'').decode() if isinstance(m.get('uid'), bytes) else m.get('uid')}:"
+                   f"{m['when'].isoformat() if m.get('when') else ''}" for ch, m in sorted(mails.items()))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def _fetch_text(M, uid):
@@ -546,21 +616,27 @@ def _kv(acct, token):
     return requests, auth, f"{cn.CF_API}/accounts/{acct}/storage/kv/namespaces/{ns}/values"
 
 
-def already_made(day):
+def made_source(day):
+    """그날 카드가 이미 있으면 그 출처 표시(없던 옛 카드는 "old"), 없으면 None"""
     acct, token = os.environ.get("CF_ACCOUNT_ID", ""), os.environ.get("CF_API_TOKEN", "")
     if not (acct and token):
-        return False
+        return None
     try:
         kv = _kv(acct, token)
         if not kv:
-            return False
+            return None
         requests, auth, base = kv
         import urllib.parse
         r = requests.get(f"{base}/{urllib.parse.quote(OWNER_PREFIX + day.strftime('%Y-%m-%d') + '/day.json', safe='')}", headers=auth, timeout=30)
-        return r.status_code == 200
+        if r.status_code != 200:
+            return None
+        try:
+            return json.loads(r.content.decode("utf-8")).get("src") or "old"
+        except ValueError:
+            return "old"
     except Exception as e:
         log(f"[아침열기 카드] 보관함 확인 실패(그냥 진행): {type(e).__name__}")
-        return False
+        return None
 
 
 def upload_owner(record, pngs):
@@ -619,7 +695,7 @@ def send_mail(pngs, specs, date_label, dry_run=False):
     msg = MIMEMultipart()
     msg["Subject"] = Header(f"{SELF_PREFIX} {date_label} 아침열기 카드 {len(pngs)}장 ({chans})", "utf-8")
     msg["From"], msg["To"] = user, to
-    lines = ["오늘 아침열기의 '영업방향'으로 만든 카드입니다."]
+    lines = [f"{date_label} 아침에 열리는 카드입니다. 바로 전 아침열기의 '영업방향'으로 만들었습니다."]
     for s in specs:
         lines.append(f"· {s['channel']}: {s['title1']} {s['title2']} — {', '.join(c['kind'] for c in s['cards'])} ({s['engine']}로 만듦)")
     lines += ["", "금액·담보 이름은 아침열기 원문에 있는 것만 넣었습니다. 마감·시상·실적 숫자는 넣지 않았습니다.",
@@ -675,7 +751,7 @@ def write_focus(day, head, body, path="sales_focus.json"):
 # =========================================================================
 def make_cards(mails, day, llm=None, out_dir=None, screenshot=cn.screenshot_pages):
     """mails: {채널: {"subject", "text"}} → (specs, pngs, record)"""
-    date_label = f"{day.month}/{day.day}({'월화수목금토일'[day.weekday()]})"
+    date_label = day_label(day)
     specs = []
     for channel in ("전속", "GA"):
         m = mails.get(channel)
@@ -706,43 +782,46 @@ def make_cards(mails, day, llm=None, out_dir=None, screenshot=cn.screenshot_page
     return specs, pngs, day_record(day, date_label, specs, by_prefix)
 
 
-def main(argv=None):
+def main(argv=None, now=None):
     argv = argv or sys.argv[1:]
     force = "--force" in argv or os.environ.get("MORNING_CARDS_FORCE") == "1"
-    day = datetime.now(KST).date()
-    if day.weekday() >= 5 and not force:
-        log("[아침열기 카드] 주말 → 생략")
-        return 0
+    now = now or datetime.now(KST)
+    target = show_day_for(now)
+    log(f"[아침열기 카드] 지금 {now.astimezone(KST):%m/%d %H:%M} → {day_label(target)} 아침 카드 준비")
     user = os.environ.get("MAIL_USERNAME", "").strip()
     pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
     if not (user and pw):
         log("[아침열기 카드] MAIL_USERNAME/MAIL_APP_PASSWORD 없음 → 생략")
         return 0
-    if not force and already_made(day):
-        log("[아침열기 카드] 오늘 카드는 이미 만듦 → 생략")
-        return 0
     try:
-        mails = fetch_morning_mails(user, pw, day, own_address=user)
+        mails = fetch_morning_mails(user, pw, target, own_address=user)
     except Exception as e:
         log(f"[아침열기 카드] Gmail 읽기 실패: {type(e).__name__} (앱 비밀번호·IMAP 사용 확인)")
         return 1
-    log(f"[아침열기 카드] 오늘 아침열기 메일: " + (", ".join(f"{k} 1통" for k in mails) or "아직 없음"))
+    log(f"[아침열기 카드] 쓸 아침열기 메일: " + (", ".join(f"{k} {m['when']:%m/%d %H:%M}" for k, m in mails.items()) or "아직 없음"))
     if not mails:
+        return 0
+    src = source_key(mails)
+    made = made_source(target)
+    if made and not force and (made == src or made == "old"):
+        log("[아침열기 카드] 이 메일로 만든 카드가 이미 있음 → 생략")
         return 0
     llm = None
     if os.environ.get("MORNING_CARD_AI", "0").strip() == "1":
         import briefing_agent as ba   # 카드 전용 구글 AI 키(GEMINI_CARD_API_KEY) · 최대 2번
         llm = ba._card_llm
         log("[아침열기 카드] 구글 AI로 문구 다듬기 켜짐(영업방향 부분만 보냄)")
-    specs, pngs, record = make_cards(mails, day, llm=llm)
+    specs, pngs, record = make_cards(mails, target, llm=llm)
     if not pngs:
         log("[아침열기 카드] 만든 카드 없음")
         return 0
+    record["src"] = src
+    record["source"] = " · ".join(f"{ch} {day_label(m['when'].date())} 아침열기" for ch, m in mails.items())
     send_mail(pngs, specs, record["label"])
     upload_owner(record, pngs)
     s0 = next((s for s in specs if s["channel"] == "전속"), None)
     if s0:
-        write_focus(day, s0["_head"], s0["_body"])
+        write_focus(mails["전속"]["when"].date(), s0["_head"], s0["_body"])
     return 0
 
 

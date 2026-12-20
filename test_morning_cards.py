@@ -121,6 +121,32 @@ with tempfile.TemporaryDirectory() as d:
     check(saved["topics"] and saved["topics"][0] == "간·폐·신장 통합치료비" and set(saved) == {"date", "topics", "recent"} and all(set(e) == {"date", "topics"} for e in saved["recent"]), f"주제: {saved}")
     check(not mc.write_focus(date(2026, 12, 17), head, body, path=p), "같은 내용이면 다시 안 씀")
 
+# 7. 카드가 열리는 날: 메일 뒤 첫 영업일 06:00 (주말·공휴일 건너뜀) — 2026-12-20 승현님 '전날 아침열기로 새벽에'
+from datetime import datetime as _dt
+K = mc.KST
+check(mc.show_day_for(_dt(2026, 12, 17, 8, 35, tzinfo=K)) == date(2026, 12, 18), "목 아침 메일 → 금 카드")
+check(mc.show_day_for(_dt(2026, 12, 18, 8, 35, tzinfo=K)) == date(2026, 12, 21), "금 메일 → 월 카드")
+check(mc.show_day_for(_dt(2026, 12, 20, 22, 0, tzinfo=K)) == date(2026, 12, 21), "일 밤 예약 발송 → 월 카드")
+check(mc.show_day_for(_dt(2026, 12, 21, 0, 30, tzinfo=K)) == date(2026, 12, 21), "새벽 0시 반 메일 → 그날 카드")
+check(mc.show_day_for(_dt(2026, 12, 21, 6, 0, tzinfo=K)) == date(2026, 12, 22), "6시 넘으면 다음 날")
+check(mc.show_day_for(_dt(2026, 12, 24, 8, 35, tzinfo=K)) == date(2026, 12, 28), "성탄절(금) 건너뛰고 월 카드")
+check(mc.show_day_for(_dt(2026, 12, 20, 22, 47, tzinfo=K)) == date(2026, 12, 21), "일 22:47 실행 → 월 카드 준비")
+
+import email as _email
+def _h(subj, when, frm="boss@company.example"):
+    return _email.message_from_string(f"Subject: {subj}\nFrom: {frm}\nDate: {when}\n\n")
+hdrs = [(b"1", _h("[필독] 아침열기 (12/17) ※ 가", "Thu, 17 Dec 2026 08:31:00 +0900")),
+        (b"2", _h("[필독] 아침열기 (12/18) ※ 나", "Fri, 18 Dec 2026 08:33:00 +0900")),
+        (b"3", _h("[GA] 아침열기 (12/18)", "Fri, 18 Dec 2026 08:50:00 +0900")),
+        (b"4", _h("[모닝브리핑] 12/21(월) 아침열기 카드", "Sun, 20 Dec 2026 18:50:00 +0900")),
+        (b"5", _h("회의 안내", "Sat, 19 Dec 2026 10:00:00 +0900"))]
+got = mc.pick_mails(hdrs, date(2026, 12, 21))
+check(set(got) == {"전속", "GA"} and got["전속"]["uid"] == b"2" and got["GA"]["uid"] == b"3", f"월요일 카드용 메일: {got}")
+check(mc.pick_mails(hdrs, date(2026, 12, 18))["전속"]["uid"] == b"1", "금요일 카드용 = 목 메일")
+k1 = mc.source_key(got)
+check(k1 == mc.source_key(dict(got)) and len(k1) == 16, "출처 표시는 같은 메일이면 같다")
+check(k1 != mc.source_key({"전속": got["전속"]}), "GA 메일이 더해지면 출처 표시가 바뀐다(다시 만듦)")
+
 if fails:
     print(f"실패 {len(fails)}건")
     for m in fails:
