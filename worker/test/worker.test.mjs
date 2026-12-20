@@ -59,6 +59,9 @@ ok(sr.sent === 1 && sr.gone === 1 && sr.total === 2 && sr.next === null, "send "
 const st2 = await (await call("/api/stats", { code: "owner-123456" })).json();
 ok(st2.subscribers === 1, "gone removed");
 ok((await call("/api/push/send", { code: "rc-654321", method: "POST", body: "{}" })).status === 403, "rc cannot push");
+const d1 = await (await call("/api/push/send", { code: "owner-123456", method: "POST", body: JSON.stringify({ title: "t", body: "b", day: "2026-12-21" }) })).json();
+const d2 = await (await call("/api/push/send", { code: "owner-123456", method: "POST", body: JSON.stringify({ title: "t", body: "b", day: "2026-12-21" }) })).json();
+ok(!d1.skipped && d1.sent === 1 && d2.skipped === true, "하루 한 번 " + JSON.stringify([d1, d2]));
 const sent = captured.find(c => c.u.includes("abc123"));
 writeFileSync(process.argv[3], JSON.stringify({
   body: Buffer.from(sent.init.body).toString("base64"),

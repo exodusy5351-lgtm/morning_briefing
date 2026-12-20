@@ -2,10 +2,14 @@ name: Morning push
 
 # 평일 아침 7시(한국 시각)쯤 앱 알림 받기를 켠 폰에 "오늘 기사 n건" 알림.
 # 새벽 브리핑 결과(data/today_summary.json)가 오늘 것이 아니면 보내지 않는다.
+# GitHub 예약 실행은 새벽에 2~3시간씩 늦기도 해서(12/20 새벽 3시 실행이 5시 58분에 돎) 7·8·9시에 다시 보고,
+# 그날 처음 보낼 수 있을 때 한 번만 보낸다(보관함 서버가 '오늘 보냄'을 기억).
 # 필요한 Secrets: CARD_OWNER_CODE (카드 보관함 승현님 코드와 같은 값)
 on:
   schedule:
-    - cron: '0 22 * * 0-4'   # UTC 일~목 22:00 = KST 월~금 07:00 (GitHub 예약 실행은 몇 분~30분 늦을 수 있음)
+    - cron: '0 22 * * 0-4'   # UTC 일~목 22:00 = KST 월~금 07:00
+    - cron: '0 23 * * 0-4'   # KST 08:00
+    - cron: '0 0 * * 1-5'    # KST 09:00
   workflow_dispatch:
 
 permissions:

@@ -39,10 +39,13 @@ def send_all(api, code, msg, poster=None, max_rounds=200):
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read().decode("utf-8"))
     poster = poster or post
-    tot = {"sent": 0, "failed": 0, "gone": 0, "total": 0}
+    tot = {"sent": 0, "failed": 0, "gone": 0, "total": 0, "skipped": False}
     offset = 0
     for _ in range(max_rounds):
         r = poster(dict(msg, offset=offset))
+        if r.get("skipped"):
+            tot["skipped"] = True
+            break
         for k in ("sent", "failed", "gone"):
             tot[k] += int(r.get(k, 0))
         tot["total"] = int(r.get("total", tot["total"]))
@@ -71,10 +74,13 @@ def main():
         print("[알림] 오늘 기사 0건 → 알림 안 보냄")
         return 0
     try:
-        tot = send_all(card_api(), code, message(summary))
+        tot = send_all(card_api(), code, dict(message(summary), day=today))
     except Exception as e:
         print(f"[알림] 보내기 실패: {type(e).__name__}")
         return 1
+    if tot["skipped"]:
+        print("[알림] 오늘 알림은 이미 보냄 → 생략")
+        return 0
     print(f"[알림] 구독 {tot['total']}명 중 보냄 {tot['sent']} · 실패 {tot['failed']} · 해지된 폰 정리 {tot['gone']}")
     return 0
 

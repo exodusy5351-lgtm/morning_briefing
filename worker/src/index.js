@@ -125,6 +125,11 @@ async function pushSend(body, env, cors) {
   const text = String(body.body || "").slice(0, 160);
   const url = /^https:\/\/exodusy5351-lgtm\.github\.io\//.test(body.url || "") ? body.url : PUSH_SUBJECT;
   const offset = Math.max(0, +body.offset || 0);
+  // 아침 알림은 하루 한 번: 예약 실행이 늦어 여러 번 돌아도 첫 번만 보낸다
+  if (DATE_RE.test(body.day || "") && offset === 0) {
+    const m = await hubCall(env, "/mark", { k: "push_day", v: body.day });
+    if (m.already) return json({ skipped: true, sent: 0, failed: 0, gone: 0, total: 0, next: null }, 200, cors);
+  }
   const vapid = await hubCall(env, "/vapid");
   const { subs, total } = await hubCall(env, `/subs?offset=${offset}&limit=${PUSH_BATCH}`);
   let sent = 0, failed = 0;

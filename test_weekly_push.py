@@ -38,6 +38,8 @@ def fake_post(body):
 
 
 tot = pn.send_all("https://w", "c", m, poster=fake_post)
+skip = pn.send_all("https://w", "c", m, poster=lambda b: {"skipped": True, "next": None})
+check(skip["skipped"] and skip["sent"] == 0, f"오늘 이미 보냄 처리: {skip}")
 check(calls == [0, 39, 78] and tot["sent"] == 120 and tot["gone"] == 3 and tot["total"] == 85, f"나눠 보내기: {calls} {tot}")
 
 # 3. 주간 묶음: 월~오늘, 같은 링크 한 번, 조회 수 → 점수 순
