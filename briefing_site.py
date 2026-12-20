@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape as _html_escape
 
 import briefing_focus as bf
-from briefing_config import BRIEFING_TITLE, CATEGORIES
+from briefing_config import APP_TITLE, CATEGORIES
 
 
 def build_trend_html(trend_top):
@@ -20,7 +20,7 @@ def build_trend_html(trend_top):
 
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "8"
+APP_ASSET_VERSION = "9"
 
 
 SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")
@@ -199,7 +199,7 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
     cards_grid_html = "\n".join(card_elements) if card_elements else "<div class='no-data'>오늘의 브리핑 데이터가 비어 있습니다.</div>"
     html_template = open(SITE_TEMPLATE, encoding="utf-8").read()
     fill = {
-        "$PWA_HEAD": PWA_HEAD, "$ASSET_VERSION": APP_ASSET_VERSION, "$BRIEFING_TITLE": BRIEFING_TITLE,
+        "$PWA_HEAD": PWA_HEAD, "$ASSET_VERSION": APP_ASSET_VERSION, "$BRIEFING_TITLE": APP_TITLE,
         "$TODAY_STR": today_str, "$ARTICLE_COUNT": str(len(tab_cards)),
         "$TODAY_PICK": today_pick_html, "$TREND_RADAR": trend_html,
         "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$TOP3": build_top3_html(picks), "$CARDS_GRID": cards_grid_html,
