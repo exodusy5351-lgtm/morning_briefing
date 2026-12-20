@@ -1,0 +1,25 @@
+name: Motivation check (temporary)
+# 동기부여 칸이 실제로 무엇을 고르는지 한 번 확인용 — 메일·우편함 발송·기록 저장 없음. 확인 뒤 지운다.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - env:
+          TZ: Asia/Seoul
+        run: |
+          python - <<'PY'
+          import briefing_motivation as bm
+          items = bm.collect(write_log=False)
+          for it in items:
+              print("-", it.get("category") or "", "|", it.get("label") or it.get("field") or "", "|", it.get("title"), "|", it.get("source") or "", "|", it.get("link"))
+          PY
