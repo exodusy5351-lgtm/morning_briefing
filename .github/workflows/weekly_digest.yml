@@ -1,0 +1,32 @@
+name: Weekly digest
+
+# 금요일 저녁(한국 시각 17:30쯤) 이번 주 핵심 기사 5건·카드·익명 조회 통계를 승현님 Gmail로 한 통.
+# 필요한 Secrets(이미 있음): MAIL_USERNAME, MAIL_APP_PASSWORD, CARD_OWNER_CODE, CF_ACCOUNT_ID, CF_API_TOKEN
+on:
+  schedule:
+    - cron: '30 8 * * 5'    # UTC 금 08:30 = KST 금 17:30
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Send weekly digest
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          CARD_OWNER_CODE: ${{ secrets.CARD_OWNER_CODE }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          TZ: Asia/Seoul
+        run: python weekly_digest.py

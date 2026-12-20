@@ -16,3 +16,12 @@ ALLOWED_ORIGINS = "https://exodusy5351-lgtm.github.io"
 [[kv_namespaces]]
 binding = "CARDS"
 id = "__KV_ID__"
+
+# 알림 구독·알림 키·익명 조회 수(무료 SQLite Durable Object). 카드 등록·추가 토큰 권한 없이 배포만으로 생긴다.
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

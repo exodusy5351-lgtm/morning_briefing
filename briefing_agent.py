@@ -5,6 +5,7 @@
 - briefing_config.py   실행 옵션, 뉴스 테마(CATEGORIES: 검색어·배지 색), 이력 파일 위치
 - briefing_sources.py  유튜브·금감원·국회청원 수집
 - briefing_history.py  최근 게재 기사(중복 차단)·빈출 키워드 이력
+- briefing_archive.py  지난 기사·유튜브 보관함(data/history, 앱 '지난 기사' 탭)
 - briefing_site.py     사이트(index.html) 만들기 — 틀 templates/site.html, 모양 site.css, 동작 site.js
 - briefing_delivery.py 우편함 요약·영업단장 전용 아침열기 초안 메일
 - briefing_focus.py    아침열기 영업 방향·주제 반복 차단·청원 고르기·탭
@@ -25,11 +26,14 @@ import time
 import threading
 import briefing_focus as bf  # 아침열기 영업 방향 · 주제 반복 차단 · 오늘의 한 건
 import briefing_site
+import gnews_link  # 구글 뉴스 링크 -> 언론사 원문 주소
+from briefing_archive import save_history
 from briefing_config import (CATEGORIES, DISABLE_GEMINI_FLAG, DRY_RUN, HEADERS, KEYWORD_HISTORY_FILE,
                              LOCAL_GOV_KEYWORDS, PROVINCE_RE, RECENT_URLS_FILE, RSS_BASE_URL, SHOW_TODAY_PICK,
                              TOPIC_GENERIC, TOPIC_HISTORY, is_local_gov_news)
 from briefing_delivery import post_to_mailbox, send_private_draft
-from briefing_history import load_recent_urls, ran_earlier_today, save_recent_urls, update_keyword_history
+from briefing_history import (load_recent_urls, ran_earlier_today, save_daily_records, save_recent_urls,
+                              update_keyword_history)
 from briefing_sources import fetch_assembly_petitions, fetch_fss_official, fetch_youtube_trends, fss_overlap
 
 SALES_FOCUS = None        # 오늘 적용할 아침열기 영업 방향 (compile_briefing_data에서 로딩)
@@ -732,7 +736,10 @@ def generate_smart_fact_hook(title: str, body: str, category: str, is_promo: boo
 
 
 def resolve_google_news_url(google_url, timeout=5):
-    # 구글뉴스 RSS URL을 실제 기사 원본 URL로 변환
+    # 구글뉴스 RSS URL을 실제 기사 원본 URL로 변환 (먼저 구글 뉴스 화면 방식으로 풀고, 안 되면 예전 방식)
+    real = gnews_link.resolve(google_url, timeout=max(timeout, 6))
+    if real:
+        return real
     try:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -1336,9 +1343,12 @@ def fetch_category_news(cat_id, info, limit=8):
             if is_dup:
                 continue
 
+            # 사이트·히스토리에는 언론사 원문 주소를 건다 (구글 링크는 폰에서 '구글 뉴스로 열까요?' 창이 먼저 뜸)
+            shown_link = real_url if (real_url and "news.google.com" not in real_url) else link
             items.append({
                 "title": clean_title.strip(),
-                "link": link.strip(),
+                "link": shown_link.strip(),
+                "gnews_link": link.strip(),
                 "pub_date_str": pub_date_str,
                 "datetime": pub_dt,
                 "source": source.strip(),
@@ -1506,8 +1516,12 @@ def compile_briefing_data():
     # 0. 아침열기 영업 방향 + 최근 14일 다룬 주제 로딩
     global SALES_FOCUS, TODAY_PICK
     SALES_FOCUS = bf.load_sales_focus()
+    core = bf.load_core_coverages()   # 주력 담보(data/core_coverages.json): 아침열기가 없는 날에도 늘 가중
+    if core:
+        print(f"[주력담보] {', '.join(t['name'] for t in core['topics'])} 기사 가중")
     TOPIC_GENERIC.clear()
     TOPIC_GENERIC.update(bf.focus_generic_words(SALES_FOCUS))
+    TOPIC_GENERIC.update(bf.focus_generic_words(core))   # 주력 담보 단어가 매일 나오는 건 정상(같은 이야기 판별에서 뺌)
     TOPIC_HISTORY[:] = bf.load_topic_history(KEYWORD_HISTORY_FILE, RECENT_URLS_FILE)
     print(f"[정보] 주제 반복 차단 기준: 최근 {bf.TOPIC_WINDOW_DAYS}일 게재 제목 {len(TOPIC_HISTORY)}건")
 
@@ -1515,6 +1529,7 @@ def compile_briefing_data():
     import concurrent.futures
     _targets = [(cid, cinfo) for cid, cinfo in CATEGORIES.items() if cid not in ("youtube", "fss_official")]
     _targets += bf.focus_queries(SALES_FOCUS)
+    _targets += bf.core_queries(core, SALES_FOCUS)
     _results = {}
     print(f"[정보] 테마 {len(_targets)}개 병렬 수집 시작...")
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as _ex:
@@ -1587,6 +1602,10 @@ def compile_briefing_data():
         if _bonus:
             item["sales_score"] += _bonus
             item["score_details"] += f", 영업방향({'/'.join(item['focus_hits'])})(+{_bonus})"
+        _core = bf.tag_core(item, core)
+        if _core:
+            item["sales_score"] += _core
+            item["score_details"] += f", 주력담보({'/'.join(item['core_hits'])})(+{_core})"
         # RC가 고객 앞에서 쓰기 어려운 기사(병원 수상·해외 인허가 등) 감점 — 기준: data/quality_rules.json
         if bf.quality_penalty(item):
             print(f"      [약한 기사 감점] {item['title'][:40]} -> {item['sales_score']}점 ({item['score_details']})")
@@ -1800,6 +1819,8 @@ def main():
         for item in items:
             if item.get("link"):
                 published_urls.append({"link": item.get("link"), "title": item.get("title", "")})
+            if item.get("gnews_link") and item.get("gnews_link") != item.get("link"):   # 구글 링크로도 중복 차단
+                published_urls.append({"link": item.get("gnews_link"), "title": item.get("title", "")})
     if not DRY_RUN:
         save_recent_urls(published_urls)
     else:
@@ -1807,6 +1828,12 @@ def main():
 
     # 1.3. 이달의 빈출 키워드 랭킹 (기사 제목 이력 누적 -> 최근 30일 TOP 5)
     trend_top = update_keyword_history(data)
+
+    # 1.4. 오늘 요약(앱 아침 알림)·주간 기록(금요일 주간 묶음) — 기사 제목·링크·점수만
+    save_daily_records(data, today)
+
+    # 1.5. 지난 기사 보관함(앱 '지난 기사' 탭) — 사이트에 오른 제목·링크·요약만 날짜별로 계속 쌓음
+    save_history(data, today)
 
     # 2. 사이트(index.html) 만들기
     print("[정보] 사이트 화면 만드는 중...")

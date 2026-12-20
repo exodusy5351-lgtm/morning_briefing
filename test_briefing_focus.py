@@ -202,6 +202,24 @@ check("caregiving" not in tabs and "motivation" not in tabs and "policy" not in 
       f"기사 없는 탭이 보임: {tabs}")
 check(bf.tab_counts([("hospital_cost", "질병·치료비 리얼리티")])["reality"] == 1, "탭 기사 수 오류")
 
+# 11. 주력 담보(data/core_coverages.json): 설정 파일의 주제로 늘 가중, 아침열기와 겹치는 검색은 빼기
+core = bf.load_core_coverages()
+check(core and [t["name"] for t in core["topics"]] == ["간병인지원일당·간병", "간·폐·신장 통합치료비"], f"주력 담보 설정 읽기: {core}")
+it = {"title": "투석 환자 치료비 부담 급증", "summary": ""}
+b = bf.tag_core(it, core)
+check(b == core["title_bonus"] and it["core_hits"] == ["간·폐·신장 통합치료비"] and it["core_first"], f"주력 담보 제목 가산: {b} {it}")
+it2 = {"title": "요양병원 이야기", "summary": "간병비 부담"}
+check(bf.tag_core(it2, core) > 0, "주력 담보 본문 가산 누락")
+it3 = {"title": "자동차보험 손해율", "summary": "정비수가"}
+check(bf.tag_core(it3, core) == 0 and it3["core_hits"] == [], "무관한 기사에 주력 담보 가산")
+focus = bf.focus_from_topic_list({"topics": ["간병인지원일당·간병"]})
+qs = bf.core_queries(core, focus)
+check(len(qs) == 1 and "간·폐·신장" in qs[0][1]["label"], f"아침열기와 겹치는 주력 검색 제외 실패: {qs}")
+with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+    tf.write('{"topics": []}')
+check(bf.load_core_coverages(tf.name) is None, "빈 주력 담보 설정은 None이어야 함")
+os.unlink(tf.name)
+
 if fails:
     print(f"실패 {len(fails)}건")
     for m in fails:

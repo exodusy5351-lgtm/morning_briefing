@@ -1,0 +1,750 @@
+# -*- coding: utf-8 -*-
+"""아침열기 카드: 그날 아침열기 메일의 '영업방향'으로 이슈·제안·화법 카드를 만든다 (전속/GA 구분).
+
+흐름 (평일 9시·10시쯤 GitHub Actions 'Morning cards'가 실행)
+  1) 승현님 Gmail(MAIL_USERNAME, 앱 비밀번호 MAIL_APP_PASSWORD)에서 오늘 온 "아침열기" 메일을 IMAP으로 읽는다.
+     - 제목에 [GA]가 있으면 GA 카드, 아니면 전속 카드. 모닝브리핑이 보낸 메일([모닝브리핑])은 뺀다.
+     - 같은 날 여러 통이면 회사 주소에서 온 마지막 것(없으면 마지막 것)을 쓴다.
+  2) 본문에서 '영업방향' 부분만 떼어 쓴다. 마감 가이드·시상·실적 숫자는 카드에도, 구글 AI에도 넘기지 않는다.
+  3) 카드 4장(표지·이슈·제안·고객 화법)을 만든다. 기본은 규칙으로만 만든다(원문 문장을 그대로 줄여 씀).
+     MORNING_CARD_AI=1이면 구글 AI(카드 전용 키)로 문구를 다듬고, 숫자·담보명이 원문에 없으면 그 줄을 뺀다.
+  4) PNG로 찍어 승현님 Gmail로 보내고, 앱 보관함(비공개 KV)의 승현님 전용 칸(owner/cards/)에 올린다.
+  5) 영업방향에서 찾은 주제 이름만 sales_focus.json에 적는다(다음 새벽 기사 검색에 반영, 원문 없음).
+
+공개 리포·공개 로그 원칙: 아침열기 원문·카드 문구는 커밋하지도, 로그에 찍지도 않는다. 로그에는 장수·상태만.
+"""
+import email
+import html
+import imaplib
+import json
+import os
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from email.header import decode_header, make_header
+from email.utils import parseaddr, parsedate_to_datetime
+
+import card_news as cn
+
+KST = timezone(timedelta(hours=9))
+SUBJECT_KEY = "아침열기"
+SELF_PREFIX = "[모닝브리핑]"            # 이 앱이 보낸 메일(초안·카드)은 읽지 않는다
+GA_MARK = re.compile(r"\[\s*GA\s*\]|GA\s*용|\(GA\)", re.I)
+MAX_BODY_BYTES = 400_000               # 본문 글자 부분만, 첨부(영상·PPT)는 받지 않는다
+FOOTNOTE = "※ 영업단 내부 교육용 · 고객 배포·외부 공유 금지 · 금액·담보는 아침열기 원문 기준"
+OWNER_PREFIX = "owner/cards/"          # 앱 보관함에서 승현님 코드로만 열리는 칸
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+CHANNEL_FILE = {"전속": "j", "GA": "g"}
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+# =========================================================================
+# 1. Gmail(IMAP)에서 오늘 아침열기 메일 읽기
+# =========================================================================
+def _dec(value):
+    try:
+        return str(make_header(decode_header(value or "")))
+    except Exception:
+        return value or ""
+
+
+def _tokens(data):
+    """IMAP 응답(괄호 목록·따옴표 글자·{n} 리터럴) → 중첩 리스트"""
+    i, n = 0, len(data)
+
+    def parse():
+        nonlocal i
+        out = []
+        while i < n:
+            c = data[i:i + 1]
+            if c in (b" ", b"\r", b"\n"):
+                i += 1
+            elif c == b"(":
+                i += 1
+                out.append(parse())
+            elif c == b")":
+                i += 1
+                return out
+            elif c == b'"':
+                i += 1
+                buf = bytearray()
+                while i < n and data[i:i + 1] != b'"':
+                    if data[i:i + 1] == b"\\":
+                        i += 1
+                    buf += data[i:i + 1]
+                    i += 1
+                i += 1
+                out.append(bytes(buf).decode("utf-8", "replace"))
+            elif c == b"{":
+                j = data.index(b"}", i)
+                size = int(data[i + 1:j])
+                i = j + 1
+                while data[i:i + 1] in (b"\r", b"\n"):
+                    i += 1
+                out.append(data[i:i + size].decode("utf-8", "replace"))
+                i += size
+            else:
+                j = i
+                while j < n and data[j:j + 1] not in (b" ", b"(", b")", b"\r", b"\n"):
+                    j += 1
+                tok = data[i:j].decode("ascii", "replace")
+                out.append(None if tok.upper() == "NIL" else tok)
+                i = j
+        return out
+    return parse()
+
+
+def _flatten_fetch(resp):
+    buf = b""
+    for part in resp or []:
+        if isinstance(part, tuple):
+            buf += part[0] + b"\r\n" + part[1]
+        elif isinstance(part, bytes):
+            buf += part
+    return buf
+
+
+def _find_bodystructure(tree):
+    if isinstance(tree, list):
+        for k, v in enumerate(tree):
+            if isinstance(v, str) and v.upper() == "BODYSTRUCTURE" and k + 1 < len(tree):
+                return tree[k + 1]
+            r = _find_bodystructure(v)
+            if r is not None:
+                return r
+    return None
+
+
+def text_parts(bs, prefix=""):
+    """BODYSTRUCTURE → [(부분번호, 'text/plain', charset, encoding, 첨부여부)]"""
+    out = []
+    if not isinstance(bs, list) or not bs:
+        return out
+    if isinstance(bs[0], list):   # multipart: 앞쪽 리스트들이 하위 부분
+        k = 0
+        for child in bs:
+            if not isinstance(child, list):
+                break
+            k += 1
+            out += text_parts(child, f"{prefix}{k}.")
+        return out
+    num = prefix[:-1] if prefix else "1"
+    mtype = f"{(bs[0] or '').lower()}/{(bs[1] or '').lower()}"
+    params = bs[2] if len(bs) > 2 and isinstance(bs[2], list) else []
+    charset = ""
+    for a, b in zip(params[::2], params[1::2]):
+        if isinstance(a, str) and a.lower() == "charset":
+            charset = b or ""
+    encoding = (bs[5] or "7bit").lower() if len(bs) > 5 and isinstance(bs[5], str) else "7bit"
+    attach = any(isinstance(x, list) and x and isinstance(x[0], str) and x[0].lower() == "attachment" for x in bs[7:])
+    out.append((num, mtype, charset, encoding, attach))
+    return out
+
+
+def decode_part(raw, encoding, charset):
+    import base64
+    import quopri
+    if encoding == "base64":
+        raw = base64.b64decode(re.sub(rb"[^A-Za-z0-9+/=]", b"", raw) + b"===")
+    elif encoding == "quoted-printable":
+        raw = quopri.decodestring(raw)
+    cs = (charset or "utf-8").lower()
+    if cs in ("ks_c_5601-1987", "euc-kr", "ks_c_5601", "korean"):
+        cs = "cp949"
+    try:
+        return raw.decode(cs, "replace")
+    except LookupError:
+        return raw.decode("utf-8", "replace")
+
+
+def html_to_text(h):
+    h = re.sub(r"(?is)<(script|style).*?</\1>", "", h)
+    h = re.sub(r"(?i)<br\s*/?>", "\n", h)
+    h = re.sub(r"(?i)</(p|div|li|tr|h\d)>", "\n", h)
+    h = re.sub(r"<[^>]+>", "", h)
+    return html.unescape(h).replace("\xa0", " ")
+
+
+def _all_mail_box(M):
+    typ, boxes = M.list()
+    for b in boxes or []:
+        line = b.decode("utf-8", "replace") if isinstance(b, bytes) else str(b)
+        if "\\All" in line:
+            m = re.search(r'"([^"]+)"\s*$', line) or re.search(r"(\S+)\s*$", line)
+            if m:
+                return m.group(1)
+    return "INBOX"
+
+
+def fetch_morning_mails(user, password, day, own_address=None, max_scan=80):
+    """오늘(KST) 온 아침열기 메일 → {채널: {"subject", "text", "from_self"}} (메일 내용은 로그에 안 찍음)"""
+    M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
+    try:
+        M.login(user, password)
+        box = _all_mail_box(M)
+        M.select(f'"{box}"', readonly=True)
+        since = f"{day.day:02d}-{MONTHS[day.month - 1]}-{day.year}"
+        typ, data = M.uid("SEARCH", None, "SINCE", since)
+        uids = (data[0] or b"").split()[-max_scan:]
+        found = {}
+        for uid in uids:
+            typ, resp = M.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE)])")
+            raw = next((p[1] for p in resp or [] if isinstance(p, tuple)), b"")
+            hdr = email.message_from_bytes(raw)
+            subject = _dec(hdr.get("Subject", "")).strip()
+            if SUBJECT_KEY not in subject or subject.startswith(SELF_PREFIX):
+                continue
+            try:
+                when = parsedate_to_datetime(hdr.get("Date")).astimezone(KST)
+            except Exception:
+                continue
+            if when.date() != day:
+                continue
+            sender = parseaddr(_dec(hdr.get("From", "")))[1].lower()
+            channel = "GA" if GA_MARK.search(subject) else "전속"
+            from_self = bool(own_address) and sender == own_address.lower()
+            prev = found.get(channel)
+            # 회사 주소에서 보낸 최종본을 우선, 같은 조건이면 나중 것
+            if prev and (prev["from_self"] < from_self or (prev["from_self"] == from_self and prev["when"] > when)):
+                continue
+            found[channel] = {"uid": uid, "subject": subject, "when": when, "from_self": from_self}
+        for channel, info in found.items():
+            info["text"] = _fetch_text(M, info["uid"])
+        return found
+    finally:
+        try:
+            M.logout()
+        except Exception:
+            pass
+
+
+def _fetch_text(M, uid):
+    typ, resp = M.uid("FETCH", uid, "(BODYSTRUCTURE)")
+    bs = _find_bodystructure(_tokens(_flatten_fetch(resp)))
+    parts = [p for p in text_parts(bs) if not p[4] and p[1] in ("text/plain", "text/html")]
+    parts.sort(key=lambda p: p[1] != "text/plain")
+    for num, mtype, charset, enc, _ in parts[:2]:
+        typ, resp = M.uid("FETCH", uid, f"(BODY.PEEK[{num}]<0.{MAX_BODY_BYTES}>)")
+        raw = next((p[1] for p in resp or [] if isinstance(p, tuple)), b"")
+        text = decode_part(raw, enc, charset)
+        if mtype == "text/html":
+            text = html_to_text(text)
+        if len(text.strip()) > 50:
+            return text
+    return ""
+
+
+# =========================================================================
+# 2. 영업방향 부분만 떼기 (실적·시상은 버림)
+# =========================================================================
+# 큰 소제목은 '1. 2. 3.' 번호 줄만 본다(영업방향 안의 ①②·■ 같은 작은 항목에서 자르지 않게)
+_HEAD_RE = re.compile(r"^\s*\d{1,2}\s*[.)]\s*(\S.*)$")
+_DIRECTION = re.compile(r"영업\s*방향|영업\s*포인트|타겟|화법|상품\s*포인트|판매\s*포인트")
+_DROP = re.compile(r"마감|시상|실적|가이드|KPI|랭크|진척|목표\s*달성|도입|활동\s*관리")
+_SIGN = re.compile(r"(드림|올림)\s*$|^\s*(오늘도|이번\s*주).{0,20}(화이팅|파이팅|붙여)")
+
+
+def split_sections(text):
+    """번호 소제목(1. 2. 3.) 단위로 나눈다 → [(소제목, [줄])]"""
+    secs, cur = [], ("", [])
+    for line in text.splitlines():
+        s = line.rstrip()
+        m = _HEAD_RE.match(s)
+        if m and len(s.strip()) <= 70 and not s.strip().startswith("-"):
+            secs.append(cur)
+            cur = (m.group(1).strip(), [])
+            continue
+        if _SIGN.search(s.strip()):
+            secs.append(cur)
+            cur = ("__end__", [])
+            continue
+        cur[1].append(s)
+    secs.append(cur)
+    return [(h, ls) for h, ls in secs if h != "__end__" and (h or any(x.strip() for x in ls))]
+
+
+def direction_section(text):
+    """→ (소제목, 본문) — 영업방향 부분. 없으면 실적·시상 부분을 뺀 나머지 소제목들."""
+    secs = split_sections(text or "")
+    picked = [(h, ls) for h, ls in secs if h and _DIRECTION.search(h)]
+    if not picked:
+        picked = [(h, ls) for h, ls in secs if h and not _DROP.search(h)]
+    if not picked:
+        return "", ""
+    head = re.sub(r"^.*?(영업\s*방향|영업\s*포인트)\s*[:：]?\s*", "", picked[0][0]).strip() or picked[0][0]
+    body = "\n".join("\n".join(ls) for _, ls in picked).strip()
+    return head, body
+
+
+def subject_tagline(subject):
+    """'[필독] 아침열기 (12/17, 목) ※ 한 줄' → '한 줄'"""
+    m = re.search(r"※\s*(.+)$", subject or "")
+    return m.group(1).strip() if m else ""
+
+
+# =========================================================================
+# 3. 카드 내용 만들기 (규칙: 원문 문장을 줄여 씀 · AI: 다듬은 뒤 원문 대조)
+# =========================================================================
+_QUOTE = re.compile(r"[\"“]([^\"”]{8,400})[\"”]", re.S)
+_BENEFIT = re.compile(r"[‘'「]([^’'」]{3,40}(?:치료비|진단비|수술비|일당|입원비|담보|특약|보장|지원금|생활비))[’'」]")
+_BENEFIT_WORDS = ("치료비", "진단비", "수술비", "일당", "담보", "특약", "보장", "지급")
+
+
+def bullets(body):
+    """'- ' 문단 단위로 묶는다 → [문단]"""
+    out, cur = [], []
+    for line in body.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if s.startswith(("-", "·", "•", "○", "▷")):
+            if cur:
+                out.append(" ".join(cur))
+            cur = [s.lstrip("-·•○▷ ").strip()]
+        else:
+            cur.append(s)
+    if cur:
+        out.append(" ".join(cur))
+    return [re.sub(r"\s+", " ", b).strip() for b in out if len(b.strip()) >= 6]
+
+
+def sentences(text):
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|(?<=다\.)|(?<=요\.)", text) if len(s.strip()) >= 4]
+
+
+def split_title(t, maxlen=15):
+    t = re.sub(r"\s+", " ", (t or "").strip()).rstrip(".")
+    if "," in t:
+        a, b = t.split(",", 1)
+        return a.strip() + ",", b.strip()
+    if len(t) <= maxlen:
+        return t, ""
+    words = t.split(" ")
+    best = (99, t, "")
+    for i in range(1, len(words)):
+        a, b = " ".join(words[:i]), " ".join(words[i:])
+        best = min(best, (abs(len(a) - len(b)), a, b))
+    return best[1], best[2]
+
+
+def customer_quote(body):
+    qs = [re.sub(r"\s+", " ", q).strip() for q in _QUOTE.findall(body)]
+    qs = [q for q in qs if "고객" in q or "님" in q or len(q) > 25] or qs
+    return max(qs, key=len) if qs else ""
+
+
+def benefits_in(body):
+    names = []
+    for m in _BENEFIT.finditer(body):
+        n = re.sub(r"\s+", " ", m.group(1)).strip()
+        if n not in names:
+            names.append(n)
+    return names[:3]
+
+
+_ISSUE_WORDS = ("결국", "지금", "때문", "인상", "축소", "중지", "시작", "늘어", "낫는", "치료", "보험료", "손해율", "부담", "급증",
+                "바뀌", "달라", "1월", "내년", "올해", "환자", "비용")
+_SKIP_LEAD = re.compile(r"^(제가|요즘|오늘\s*고객|이렇게|그러면서)")
+
+
+def _issue_point(paragraph):
+    """이슈 문단 → 결론에 가까운 마지막 문장을 굵게, 바로 앞 문장을 설명으로"""
+    ss = sentences(paragraph)
+    if not ss:
+        return {"head": cn._shorten(paragraph, 70), "body": ""}
+    return {"head": cn._shorten(ss[-1], 70), "body": cn._shorten(ss[-2], 90) if len(ss) > 1 else ""}
+
+
+def _issue_score(paragraph):
+    return sum(w in paragraph for w in _ISSUE_WORDS) + (2 if re.search(r"\d", paragraph) else 0) - (3 if _SKIP_LEAD.match(paragraph) else 0)
+
+
+def _offer_points(paragraphs, bens):
+    """담보 이름·보장·지급이 들어간 문장만 골라 제안 칸으로"""
+    out = []
+    for b in paragraphs:
+        for x in sentences(b):
+            if any(n in x for n in bens) or any(w in x for w in ("보장합니다", "지급합니다", "보장해", "지급해", "나옵니다")):
+                out.append({"head": cn._shorten(x, 95), "body": ""})
+    return out[:3]
+
+
+def rule_spec(channel, subject, head, body):
+    """AI 없이 원문 문장만으로 카드 4장 내용을 만든다."""
+    bl = bullets(body)
+    quote = customer_quote(body)
+    bens = benefits_in(body)
+    title = head or subject_tagline(subject) or "오늘의 영업방향"
+    t1, t2 = split_title(title)
+    is_talk = lambda b: bool(quote) and quote[:12] in b
+    is_offer = lambda b: any(n in b for n in bens)
+    # 이슈: 화법·담보 문단을 뺀 문단 중 '왜 지금'에 가까운 3개(원래 순서 유지)
+    pool = [b for b in bl if not is_talk(b) and not is_offer(b)] or [b for b in bl if not is_talk(b)]
+    best = sorted(sorted(range(len(pool)), key=lambda i: -_issue_score(pool[i]))[:3])
+    issue_pts = [_issue_point(pool[i]) for i in best]
+    offer_pts = _offer_points([b for b in bl if not is_talk(b)], bens)
+    tagline = subject_tagline(subject)
+    cards = []
+    if issue_pts:
+        cards.append({"kind": "이슈", "title1": "지금 고객에게", "title2": "꺼낼 이야기", "sub": cn._shorten(tagline, 44),
+                      "points": issue_pts, "insight": []})
+    if offer_pts or bens:
+        cards.append({"kind": "제안", "title1": "이렇게", "title2": "제안해 보세요", "sub": cn._shorten(tagline, 44),
+                      "benefits": bens, "points": offer_pts, "label": "보장 포인트"})
+    if quote:
+        cards.append({"kind": "화법", "title1": "고객에게", "title2": "이렇게 말해 보세요", "sub": "", "quote": cn._shorten(quote, 240)})
+    return {"channel": channel, "title1": t1, "title2": t2, "sub": cn._shorten(tagline, 44), "cards": cards, "engine": "규칙"}
+
+
+def ai_prompt(channel, subject, head, body):
+    return f"""당신은 보험 영업단의 교육 카드 편집자입니다. 아래 '아침열기 영업방향' 글로 RC 교육용 카드 문구를 만드세요.
+반드시 지킬 것
+- 글에 있는 내용만 쓴다. 숫자·금액·담보 이름·비율은 글에 있는 것을 글자 그대로만 쓴다. 새 숫자·담보를 만들지 않는다.
+- '무조건', '최고', '100%' 같은 단정·과장 표현, 타사 비교는 쓰지 않는다.
+- 짧게: 제목 줄 15자 안, 소제목 38자 안, 설명 60자 안.
+JSON 하나로만 답한다:
+{{"title1": "표지 제목 앞줄", "title2": "표지 제목 뒷줄(강조)", "sub": "표지 한 줄",
+ "issue": {{"title1": "", "title2": "", "points": [{{"head": "", "body": ""}}, ...3개], "insight": "한 줄 정리"}},
+ "offer": {{"title1": "", "title2": "", "target": [{{"head": "이런 고객", "body": "이유"}}, ...2~3개], "benefits": ["글에 나온 담보 이름 그대로"]}},
+ "talk": {{"quote": "글에 있는 고객 화법을 그대로(없으면 빈칸)"}}}}
+
+채널: {channel}
+메일 제목: {subject}
+영업방향 소제목: {head}
+영업방향 본문:
+{body[:3500]}
+"""
+
+
+def _norm(s):
+    return re.sub(r"\s+", "", s or "")
+
+
+def ai_spec(channel, subject, head, body, llm, fallback):
+    """AI 문구를 원문과 대조해 통과한 칸만 쓰고, 빠진 카드는 규칙 카드로 채운다."""
+    data = cn.parse_llm_json(llm(ai_prompt(channel, subject, head, body))) if llm else None
+    if not isinstance(data, dict):
+        return fallback
+    src = subject + "\n" + head + "\n" + body
+    ok = lambda t: cn.number_ok(str(t or ""), src)
+    spec = dict(fallback, engine="구글 AI")
+    if ok(data.get("title1")) and ok(data.get("title2")) and data.get("title1"):
+        spec["title1"], spec["title2"] = data["title1"][:20], (data.get("title2") or "")[:20]
+        spec["sub"] = data.get("sub", "")[:44] if ok(data.get("sub")) else spec["sub"]
+    cards = {c["kind"]: c for c in fallback["cards"]}
+    iss = data.get("issue") or {}
+    pts = [p for p in iss.get("points") or [] if isinstance(p, dict) and ok(p.get("head")) and ok(p.get("body"))][:3]
+    if pts and ok(iss.get("title1")) and ok(iss.get("title2")):
+        cards["이슈"] = {"kind": "이슈", "title1": iss.get("title1", "")[:20], "title2": iss.get("title2", "")[:20], "sub": spec["sub"],
+                       "points": pts, "insight": [iss["insight"][:70]] if ok(iss.get("insight")) and iss.get("insight") else []}
+    off = data.get("offer") or {}
+    tg = [p for p in off.get("target") or [] if isinstance(p, dict) and ok(p.get("head")) and ok(p.get("body"))][:3]
+    bens = [b for b in off.get("benefits") or [] if isinstance(b, str) and _norm(b) and _norm(b) in _norm(src)][:3]
+    if tg and ok(off.get("title1")) and ok(off.get("title2")):
+        cards["제안"] = {"kind": "제안", "title1": off.get("title1", "")[:20], "title2": off.get("title2", "")[:20], "sub": spec["sub"],
+                       "benefits": bens or (cards.get("제안") or {}).get("benefits", []), "points": tg}
+    q = ((data.get("talk") or {}).get("quote") or "").strip().strip('"“”')
+    if q and _norm(q)[:20] in _norm(body):   # 화법은 원문 그대로일 때만
+        cards["화법"] = {"kind": "화법", "title1": "고객에게", "title2": "이렇게 말해 보세요", "sub": "", "quote": q[:240]}
+    spec["cards"] = [cards[k] for k in ("이슈", "제안", "화법") if k in cards]
+    return spec
+
+
+# =========================================================================
+# 4. HTML 틀 → PNG (뉴스 카드와 같은 디자인)
+# =========================================================================
+EXTRA_CSS = """
+.quote{position:relative;margin-top:36px;background:#f8fafc;border-left:10px solid #0b3fd8;border-radius:18px;padding:44px 48px 44px 56px}
+.quote:before{content:'\\201C';position:absolute;left:18px;top:-6px;font-size:120px;font-weight:800;color:#c7d2fe;line-height:1}
+.quote p{font-size:38px;font-weight:700;line-height:1.6;color:#111827;word-break:keep-all}
+.tip{margin-top:30px;font-size:24px;font-weight:600;color:#4b5563;line-height:1.6}
+.ben{display:flex;align-items:center;padding:18px 0;border-bottom:2px solid #e5e7eb}
+.ben .htag{background:#fef3c7;color:#b45309}
+.ben .btxt{font-size:30px;font-weight:800;color:#111827;white-space:nowrap;overflow:hidden}
+.ph,.pb{white-space:normal!important;line-height:1.42;word-break:keep-all}
+.ph{font-size:27px}
+"""
+KIND_PILL = {"이슈": "오늘의 이슈", "제안": "타겟·제안", "화법": "고객 화법"}
+
+
+def _page(inner):
+    return f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>{cn.CSS}{EXTRA_CSS}</style></head><body>{inner}</body></html>'
+
+
+def _foot():
+    return f'<div class="foot">{html.escape(FOOTNOTE)}</div>'
+
+
+def render_pages(spec, date_label, prefix):
+    ch = spec["channel"]
+    brand = cn.CARD_BRAND
+    rows = "".join(f'<div class="hrow"><div class="htag">{html.escape(c["kind"])}</div>'
+                   f'<div class="htxt">{cn._plain(c["title1"] + " " + c["title2"])}</div></div>' for c in spec["cards"])
+    cover = (f'<div class="card">{cn._top(brand, date_label + " · 아침열기", "오늘의 영업방향", spec["title1"], spec["title2"], spec["sub"], ch)}'
+             f'<div class="body"><div class="sec">오늘 카드</div><div class="hlines">{rows}</div></div>{_foot()}</div>')
+    pages = [(f"{prefix}_00_cover", _page(cover))]
+    total = len(spec["cards"])
+    for i, c in enumerate(spec["cards"], 1):
+        meta = f"아침열기 카드 {i} / {total}"
+        top = cn._top(brand, meta, KIND_PILL[c["kind"]], c["title1"], c["title2"], c.get("sub", ""), ch)
+        if c["kind"] == "화법":
+            body = (f'<div class="body"><div class="sec">이렇게 꺼내 보세요</div><div class="quote"><p>{html.escape(c["quote"])}</p></div>'
+                    f'<div class="tip">고객 상황에 맞게 말투만 바꿔 쓰세요. 보장 내용·금액은 설계서로 다시 확인해 주세요.</div></div>')
+            pages.append((f"{prefix}_{i:02d}_talk", _page(f'<div class="card">{top}{body}{_foot()}</div>')))
+            continue
+        bens = ""
+        if c.get("benefits"):
+            bens = ('<div class="sec">제안 담보</div>' + "".join(
+                f'<div class="ben"><div class="htag">담보</div><div class="btxt">{html.escape(b)}</div></div>' for b in c["benefits"]))
+        pts = "".join(f'<div class="pt"><div class="pn">{k:02d}</div><div style="min-width:0;flex:1"><div class="ph">{cn._plain(p.get("head"))}</div>'
+                      f'<div class="pb">{cn._plain(p.get("body"))}</div></div></div>' for k, p in enumerate(c.get("points", []), 1))
+        label = c.get("label") or ("이런 고객께" if c["kind"] == "제안" else "왜 지금인가")
+        sec_gap = ' style="margin-top:26px"' if bens else ""
+        ins = ""
+        if c.get("insight"):
+            ins = f'<div class="ins"><span class="lab">한 줄 정리</span><p>{"<br>".join(cn._hl(x) for x in c["insight"][:2])}</p></div>'
+        body = f'<div class="body">{bens}<div class="sec"{sec_gap}>{label}</div><div class="points" style="margin-top:0">{pts}</div></div>'
+        name = "issue" if c["kind"] == "이슈" else "offer"
+        pages.append((f"{prefix}_{i:02d}_{name}", _page(f'<div class="card">{top}{body}{ins}{_foot()}</div>')))
+    return pages
+
+
+# =========================================================================
+# 5. 보내기 (메일 · 앱 보관함 승현님 전용 칸)
+# =========================================================================
+def day_record(day, date_label, specs, png_by_prefix):
+    """앱이 읽는 그날 정보. 첫 채널 표지가 그날 표지, 나머지는 카드 목록."""
+    cards, cover = [], None
+    for spec in specs:
+        files = png_by_prefix.get(CHANNEL_FILE[spec["channel"]], [])
+        names = [os.path.basename(p) for p in files]
+        if not names:
+            continue
+        cv = names[0]
+        if cover is None:
+            cover = {"file": cv, "title": f"{spec['title1']} {spec['title2']}".strip(), "headlines": [c["kind"] for c in spec["cards"]]}
+        else:
+            cards.append({"file": cv, "tag": f"{spec['channel']} · 표지", "title": f"{spec['title1']} {spec['title2']}".strip(),
+                          "sub": spec["sub"], "channel": spec["channel"], "source": "", "link": ""})
+        for c, fname in zip(spec["cards"], names[1:]):
+            cards.append({"file": fname, "tag": f"{spec['channel']} · {c['kind']}", "title": f"{c['title1']} {c['title2']}".strip(),
+                          "sub": c.get("sub", ""), "channel": spec["channel"], "source": "", "link": ""})
+    if not cover:
+        return None
+    return {"date": day.strftime("%Y-%m-%d"), "label": date_label, "cover": cover, "cards": cards}
+
+
+def _kv(acct, token):
+    import requests
+    auth = {"Authorization": f"Bearer {token}"}
+    ns = cn._kv_namespace_id(requests, acct, auth)
+    if not ns:
+        return None
+    return requests, auth, f"{cn.CF_API}/accounts/{acct}/storage/kv/namespaces/{ns}/values"
+
+
+def already_made(day):
+    acct, token = os.environ.get("CF_ACCOUNT_ID", ""), os.environ.get("CF_API_TOKEN", "")
+    if not (acct and token):
+        return False
+    try:
+        kv = _kv(acct, token)
+        if not kv:
+            return False
+        requests, auth, base = kv
+        import urllib.parse
+        r = requests.get(f"{base}/{urllib.parse.quote(OWNER_PREFIX + day.strftime('%Y-%m-%d') + '/day.json', safe='')}", headers=auth, timeout=30)
+        return r.status_code == 200
+    except Exception as e:
+        log(f"[아침열기 카드] 보관함 확인 실패(그냥 진행): {type(e).__name__}")
+        return False
+
+
+def upload_owner(record, pngs):
+    acct, token = os.environ.get("CF_ACCOUNT_ID", ""), os.environ.get("CF_API_TOKEN", "")
+    if not (acct and token):
+        log("[아침열기 카드] 앱 보관함 설정 없음 → 업로드 생략")
+        return False
+    import urllib.parse
+    try:
+        kv = _kv(acct, token)
+        if not kv:
+            log("[아침열기 카드] 앱 보관함(KV)이 아직 없음 → 업로드 생략")
+            return False
+        requests, auth, base = kv
+
+        def put(key, data, ttl=cn.CARD_TTL_SECONDS):
+            r = requests.put(f"{base}/{urllib.parse.quote(key, safe='')}", headers={**auth, "Content-Type": "application/octet-stream"},
+                             params={"expiration_ttl": ttl} if ttl else None, data=data, timeout=60)
+            if r.status_code >= 300:
+                raise RuntimeError(f"업로드 HTTP {r.status_code}")
+        for p in pngs:
+            with open(p, "rb") as f:
+                put(f"{OWNER_PREFIX}{record['date']}/{os.path.basename(p)}", f.read())
+        put(f"{OWNER_PREFIX}{record['date']}/day.json", json.dumps(record, ensure_ascii=False).encode("utf-8"))
+        index = {}
+        r = requests.get(f"{base}/{urllib.parse.quote(OWNER_PREFIX + 'index.json', safe='')}", headers=auth, timeout=30)
+        if r.status_code == 200:
+            try:
+                index = json.loads(r.content.decode("utf-8"))
+            except ValueError:
+                index = {}
+        merged = cn.merge_index(index, record)
+        for d in merged["days"]:
+            if d["date"] == record["date"]:
+                d["tags"] = list(dict.fromkeys(c["channel"] for c in record["cards"])) or ["전속"]
+        put(OWNER_PREFIX + "index.json", json.dumps(merged, ensure_ascii=False).encode("utf-8"), ttl=None)
+        log(f"[아침열기 카드] 앱 보관함(승현님 전용) 업로드 완료: {len(pngs)}장")
+        return True
+    except Exception as e:
+        log(f"[아침열기 카드] 앱 보관함 업로드 실패: {type(e).__name__}")
+        return False
+
+
+def send_mail(pngs, specs, date_label, dry_run=False):
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    to = os.environ.get("MAIL_TO", "").strip() or user
+    if not (user and pw and pngs) or dry_run:
+        return False
+    import smtplib
+    from email.header import Header
+    from email.mime.image import MIMEImage
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    chans = "·".join(s["channel"] for s in specs)
+    msg = MIMEMultipart()
+    msg["Subject"] = Header(f"{SELF_PREFIX} {date_label} 아침열기 카드 {len(pngs)}장 ({chans})", "utf-8")
+    msg["From"], msg["To"] = user, to
+    lines = ["오늘 아침열기의 '영업방향'으로 만든 카드입니다."]
+    for s in specs:
+        lines.append(f"· {s['channel']}: {s['title1']} {s['title2']} — {', '.join(c['kind'] for c in s['cards'])} ({s['engine']}로 만듦)")
+    lines += ["", "금액·담보 이름은 아침열기 원문에 있는 것만 넣었습니다. 마감·시상·실적 숫자는 넣지 않았습니다.",
+              "영업단 내부 교육용입니다. 고객에게 보내거나 밖으로 공유하기 전에 준법 확인이 필요합니다.",
+              "앱 카드 탭에서 '아침열기 카드'를 누르면 승현님 코드로만 다시 볼 수 있습니다."]
+    msg.attach(MIMEText("\n".join(lines), "plain", "utf-8"))
+    for p in pngs:
+        with open(p, "rb") as f:
+            img = MIMEImage(f.read(), _subtype="png")
+        img.add_header("Content-Disposition", "attachment", filename=f"achim_{os.path.basename(p)}")
+        msg.attach(img)
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
+            smtp.login(user, pw)
+            smtp.sendmail(user, [to], msg.as_string())
+        log(f"[아침열기 카드] 메일 발송 성공 ({len(pngs)}장)")
+        return True
+    except Exception as e:
+        log(f"[아침열기 카드] 메일 발송 실패: {type(e).__name__}")
+        return False
+
+
+def write_focus(day, head, body, path="sales_focus.json"):
+    """영업방향에서 찾은 사전 주제 이름만 적는다(원문·숫자 없음). 바뀌었으면 True."""
+    import briefing_focus as bf
+    f = bf.parse_sales_focus(head + "\n" + body, today=day)
+    names = [t["name"] for t in (f or {}).get("topics", [])]
+    if not names:
+        return False
+    new = {"date": day.strftime("%Y-%m-%d"), "topics": names}
+    old = {}
+    try:
+        with open(path, "r", encoding="utf-8") as fp:
+            old = json.load(fp) or {}
+    except Exception:
+        pass
+    # 최근 며칠 아침열기 주제도 같이 남긴다(주제 이름·날짜만) — 새벽 기사 고르기가 '최근 강조 담보'를 보게
+    recent = [{"date": e.get("date"), "topics": e.get("topics")} for e in [old] + list(old.get("recent") or [])
+              if isinstance(e, dict) and e.get("date") and e.get("topics") and e.get("date") != new["date"]]
+    recent.sort(key=lambda e: e["date"], reverse=True)
+    new["recent"] = recent[:9]
+    if {k: old.get(k) for k in ("date", "topics", "recent")} == new:
+        return False
+    with open(path, "w", encoding="utf-8") as fp:
+        json.dump(new, fp, ensure_ascii=False, indent=2)
+        fp.write("\n")
+    log(f"[아침열기 카드] 영업 방향 주제 {len(names)}개를 sales_focus.json에 적음(다음 새벽 기사 검색에 반영)")
+    return True
+
+
+# =========================================================================
+# 6. 한 번에 돌리기
+# =========================================================================
+def make_cards(mails, day, llm=None, out_dir=None, screenshot=cn.screenshot_pages):
+    """mails: {채널: {"subject", "text"}} → (specs, pngs, record)"""
+    date_label = f"{day.month}/{day.day}({'월화수목금토일'[day.weekday()]})"
+    specs = []
+    for channel in ("전속", "GA"):
+        m = mails.get(channel)
+        if not m or not m.get("text"):
+            continue
+        head, body = direction_section(m["text"])
+        if len(body) < 40:
+            log(f"[아침열기 카드] {channel}: 영업방향 부분을 찾지 못함 → 생략")
+            continue
+        spec = rule_spec(channel, m["subject"], head, body)
+        if llm:
+            spec = ai_spec(channel, m["subject"], head, body, llm, spec)
+        if not spec["cards"]:
+            log(f"[아침열기 카드] {channel}: 카드로 만들 문단이 없음 → 생략")
+            continue
+        spec["_head"], spec["_body"] = head, body
+        specs.append(spec)
+        log(f"[아침열기 카드] {channel}: 카드 {len(spec['cards'])}장 + 표지 ({spec['engine']})")
+    if not specs:
+        return [], [], None
+    out_dir = out_dir or f"card_news_achim_{day.strftime('%Y%m%d')}"
+    pngs, by_prefix = [], {}
+    for spec in specs:
+        prefix = CHANNEL_FILE[spec["channel"]]
+        shot = screenshot(render_pages(spec, date_label, prefix), out_dir)
+        by_prefix[prefix] = shot
+        pngs += shot
+    return specs, pngs, day_record(day, date_label, specs, by_prefix)
+
+
+def main(argv=None):
+    argv = argv or sys.argv[1:]
+    force = "--force" in argv or os.environ.get("MORNING_CARDS_FORCE") == "1"
+    day = datetime.now(KST).date()
+    if day.weekday() >= 5 and not force:
+        log("[아침열기 카드] 주말 → 생략")
+        return 0
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    if not (user and pw):
+        log("[아침열기 카드] MAIL_USERNAME/MAIL_APP_PASSWORD 없음 → 생략")
+        return 0
+    if not force and already_made(day):
+        log("[아침열기 카드] 오늘 카드는 이미 만듦 → 생략")
+        return 0
+    try:
+        mails = fetch_morning_mails(user, pw, day, own_address=user)
+    except Exception as e:
+        log(f"[아침열기 카드] Gmail 읽기 실패: {type(e).__name__} (앱 비밀번호·IMAP 사용 확인)")
+        return 1
+    log(f"[아침열기 카드] 오늘 아침열기 메일: " + (", ".join(f"{k} 1통" for k in mails) or "아직 없음"))
+    if not mails:
+        return 0
+    llm = None
+    if os.environ.get("MORNING_CARD_AI", "0").strip() == "1":
+        import briefing_agent as ba   # 카드 전용 구글 AI 키(GEMINI_CARD_API_KEY) · 최대 2번
+        llm = ba._card_llm
+        log("[아침열기 카드] 구글 AI로 문구 다듬기 켜짐(영업방향 부분만 보냄)")
+    specs, pngs, record = make_cards(mails, day, llm=llm)
+    if not pngs:
+        log("[아침열기 카드] 만든 카드 없음")
+        return 0
+    send_mail(pngs, specs, record["label"])
+    upload_owner(record, pngs)
+    s0 = next((s for s in specs if s["channel"] == "전속"), None)
+    if s0:
+        write_focus(day, s0["_head"], s0["_body"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

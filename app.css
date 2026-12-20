@@ -54,6 +54,8 @@ body.has-app-tabs .install-bar { bottom: calc(80px + env(safe-area-inset-bottom)
 
 body.view-cards .container > *:not(header):not(#cards-view) { display: none !important; }
 body:not(.view-cards) #cards-view { display: none; }
+body.view-hist .container > *:not(header):not(#hist-view) { display: none !important; }
+body:not(.view-hist) #hist-view { display: none; }
 #cards-view { margin-bottom: 1.5rem; }
 .cv-box { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 18px; padding: 16px; box-shadow: var(--shadow-sm); }
 .cv-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 2px 10px; }
@@ -133,3 +135,51 @@ body:not(.view-cards) #cards-view { display: none; }
 .cv-day .ti { display: block; margin-top: 3px; font-size: 0.85rem; font-weight: 800; color: var(--text-main); line-height: 1.35; word-break: keep-all; }
 .cv-empty { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 20px 0; }
 .cv-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 0.78rem; color: var(--text-muted); }
+
+/* 승현님 전용: 뉴스 카드 | 아침열기 카드 */
+.cv-src { display: flex; gap: 6px; margin: 0 0 12px; padding: 4px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); }
+.cv-src button { flex: 1; padding: 9px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--text-sub); font: inherit; font-size: 0.86rem; font-weight: 800; cursor: pointer; }
+.cv-src button.on { background: #1e3a8a; color: #fff; }
+
+/* 아침 알림 켜기 */
+.push-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: rgba(30,58,138,.07); border: 1px solid rgba(30,58,138,.18); }
+[data-theme="dark"] .push-bar { background: rgba(147,197,253,.08); border-color: rgba(147,197,253,.2); }
+.push-bar .ico { font-size: 1.3rem; }
+.push-bar .txt { flex: 1; min-width: 0; font-size: 0.82rem; color: var(--text-sub); line-height: 1.4; word-break: keep-all; }
+.push-bar .txt b { display: block; font-size: 0.92rem; color: var(--text-main); }
+.push-bar .go { padding: 8px 14px; border: 0; border-radius: 10px; background: #1e3a8a; color: #fff; font: inherit; font-weight: 800; font-size: 0.85rem; cursor: pointer; }
+.push-bar .close { padding: 8px 6px; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 0.8rem; cursor: pointer; }
+
+/* ---------------- 지난 기사 탭 (history.js) ---------------- */
+#hist-view { margin-bottom: 1.5rem; }
+.hs-tools { display: flex; gap: 8px; }
+.hs-tools .cv-search { flex: 1; min-width: 0; }
+.hs-month { flex: none; max-width: 42%; padding: 0 10px; font: inherit; font-size: 0.85rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-body); color: var(--text-main); }
+.hs-count { white-space: nowrap; }
+.hs-list { margin-top: 6px; }
+.hs-day { margin-top: 14px; }
+.hs-dh { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: baseline; padding: 6px 2px; background: var(--bg-card, #fff); border-bottom: 1px solid var(--border-color); }
+.hs-dh b { font-size: 0.95rem; color: var(--text-main); }
+.hs-dh span { font-size: 0.78rem; color: var(--text-muted); font-weight: 700; }
+.hs-row { display: block; padding: 11px 2px 12px; border-bottom: 1px dashed var(--border-color); text-decoration: none; color: inherit; }
+.hs-row:active { background: rgba(30,58,138,.05); }
+.hs-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+.hs-tag { font-size: 0.7rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; color: #1e3a8a; background: rgba(30,58,138,.08); }
+.hs-tag.hs-reality { color: #047857; background: rgba(16,185,129,.12); }
+.hs-tag.hs-policy { color: #1d4ed8; background: rgba(59,130,246,.12); }
+.hs-tag.hs-caregiving { color: #b45309; background: rgba(245,158,11,.14); }
+.hs-tag.hs-assembly_petition { color: #be185d; background: rgba(236,72,153,.12); }
+.hs-tag.hs-youtube { color: #dc2626; background: rgba(239,68,68,.12); }
+.hs-tag.hs-core { color: #9a3412; background: rgba(251,146,60,.18); }
+[data-theme="dark"] .hs-tag { filter: brightness(1.6); }
+.hs-title { display: block; margin-top: 5px; font-size: 0.95rem; font-weight: 800; line-height: 1.4; color: var(--text-main); word-break: keep-all; }
+.hs-sum { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 0.83rem; line-height: 1.45; color: var(--text-sub); word-break: keep-all; }
+.hs-meta { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--text-muted); }
+.hs-row mark { background: rgba(251,146,60,.35); color: inherit; border-radius: 3px; padding: 0 1px; }
+.hs-more { display: block; width: 100%; margin-top: 14px; }
+
+/* 지난 기사: 최근 30일 많이 나온 말 (오늘 기사 화면에서 옮겨 옴) */
+.hs-trend { display: flex; gap: 6px; align-items: center; overflow-x: auto; margin: 0 0 10px; padding-bottom: 2px; white-space: nowrap; }
+.hs-trend::-webkit-scrollbar { display: none; }
+.hs-trend-t { flex: none; font-size: 0.75rem; font-weight: 800; color: var(--text-muted); margin-right: 2px; }
+.hs-trend .cv-chip { flex: none; }
