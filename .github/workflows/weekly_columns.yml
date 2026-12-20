@@ -1,0 +1,39 @@
+name: Weekly columns
+
+# 영업방향 칼럼 주간 업데이트 (2026-12-21 승현님: 이미 쓴 칼럼은 그대로, 일주일 단위로 매일 쓴 내용을 업데이트로 붙이기)
+# 평일마다 아침열기 카드 작업(morning_cards.yml)이 영업방향을 비공개 보관함의 '이번 주 모음'에 넣어 두고,
+# 이 작업이 토요일 아침에 주제별 칼럼 뒤에 '주간 업데이트'로 붙인다. 구글 AI(카드 전용 키)는 주 1번만 쓴다.
+# 칼럼 글·아침열기 원문은 리포·로그에 남지 않는다(보관함 owner/columns/all.json, 승현님 코드로만 열림).
+# 필요한 Secrets(이미 있음): CF_ACCOUNT_ID, CF_API_TOKEN, GEMINI_CARD_API_KEY(없으면 GEMINI_API_KEY)
+on:
+  schedule:
+    - cron: '0 22 * * 5'     # KST 토요일 07:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morning-cards        # 카드 작업과 보관함 칼럼 칸을 동시에 고치지 않게 같은 줄에 세운다
+  cancel-in-progress: false
+
+jobs:
+  columns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Dependencies
+        run: pip install requests google-genai python-dotenv holidays
+      - name: Weekly column update
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GEMINI_CARD_API_KEY: ${{ secrets.GEMINI_CARD_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MORNING_CARD_AI: "1"
+          TZ: Asia/Seoul
+        run: python column_auto.py

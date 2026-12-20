@@ -12,7 +12,10 @@ const hubObj = new Hub({ storage: { sql } });
 const kvStore = new Map();
 const env = {
   OWNER_CODE: "owner-123456", RC_CODE: "rc-654321", ALLOWED_ORIGINS: "https://exodusy5351-lgtm.github.io",
-  CARDS: { async get(k, t) { const v = kvStore.get(k); return v === undefined ? null : v; } },
+  CARDS: {
+    async get(k, t) { const v = kvStore.get(k); if (v === undefined) return null; return t === "text" ? (typeof v === "string" ? v : new TextDecoder().decode(v)) : (typeof v === "string" ? new TextEncoder().encode(v).buffer : v); },
+    async put(k, v) { kvStore.set(k, v); },
+  },
   HUB: { idFromName: () => "x", get: () => ({ fetch: (u, init) => hubObj.fetch(new Request(u, init)) }) },
 };
 kvStore.set("cards/index.json", new TextEncoder().encode('{"days":[1]}').buffer);
@@ -30,6 +33,19 @@ ok((await call("/api/owner/index", { code: "rc-654321" })).status === 403, "rc b
 ok((await call("/api/owner/img/2026-12-19/00_cover.png", { code: "owner-123456" })).status === 200, "owner img");
 ok((await call("/api/owner/img/2026-12-19/../x.png", { code: "owner-123456" })).status !== 200, "bad path");
 ok((await call("/api/stats", { code: "rc-654321" })).status === 403, "rc no stats");
+
+// 영업방향 칼럼(승현님 코드로만)
+ok((await (await call("/api/owner/columns", { code: "owner-123456" })).json()).columns.length === 0, "columns empty");
+ok((await call("/api/owner/columns", { code: "rc-654321" })).status === 403, "rc blocked from columns");
+const col = (id, title) => ({ id, title, lead: "", sections: [{ heading: "h", body: "b", from_dates: [] }], refs: [], dates: ["2026-12-17"] });
+let imp = await call("/api/owner/columns/import", { code: "owner-123456", method: "POST", body: JSON.stringify({ columns: [col("ganpye", "간폐신"), col("5dae", "5대")] }) });
+ok(imp.status === 200 && (await imp.json()).count === 2, "columns import");
+imp = await call("/api/owner/columns/import", { code: "owner-123456", method: "POST", body: JSON.stringify({ columns: [col("ganpye", "간폐신 새")] }) });
+ok((await imp.json()).count === 2, "columns import merge");
+const cj = await (await call("/api/owner/columns", { code: "owner-123456" })).json();
+ok(cj.columns.find(c => c.id === "ganpye").title === "간폐신 새" && cj.columns.length === 2, "columns merged");
+ok((await call("/api/owner/columns/import", { code: "owner-123456", method: "POST", body: JSON.stringify({ columns: [{ id: "../x", title: "t", sections: [] }] }) })).status === 400, "bad column id");
+ok((await call("/api/owner/columns/import", { code: "rc-654321", method: "POST", body: JSON.stringify({ columns: [col("a", "b")] }) })).status === 403, "rc cannot import");
 
 // hits
 ok((await call("/api/hit", { method: "POST", body: '{"k":"open"}' })).status === 204, "open hit");

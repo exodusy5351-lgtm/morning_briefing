@@ -807,6 +807,13 @@ def main(argv=None, now=None):
     if made and not force and (made == src or made == "old"):
         log("[아침열기 카드] 이 메일로 만든 카드가 이미 있음 → 생략")
         return 0
+    # 영업방향 칼럼(승현님 전용 칼럼 탭): 영업방향을 이번 주 모음에 넣어 두고, 토요일에 주제 칼럼 뒤에 '주간 업데이트'로 붙인다.
+    # 실패해도 카드는 그대로 만든다.
+    try:
+        import column_auto
+        column_auto.capture(mails, direction_section)
+    except Exception as e:
+        log(f"[칼럼] 칼럼 반영 실패(카드는 계속): {type(e).__name__}")
     llm = None
     if os.environ.get("MORNING_CARD_AI", "0").strip() == "1":
         import briefing_agent as ba   # 카드 전용 구글 AI 키(GEMINI_CARD_API_KEY) · 최대 2번

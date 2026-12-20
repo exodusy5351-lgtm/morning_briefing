@@ -7,6 +7,9 @@
 // GET /api/img/YYYY-MM-DD/파일.png  카드 이미지
 // 승현님 전용(owner 코드만): 아침열기 글로 만든 영업 방향 카드(전속·GA) — KV의 owner/ 아래
 // GET /api/owner/index · /api/owner/day/날짜 · /api/owner/img/날짜/파일.png
+// 승현님 전용 영업방향 칼럼(주제별, 근거 기사 포함) — KV의 owner/columns/all.json 한 칸
+// GET  /api/owner/columns          칼럼 전체 {updated, columns:[...], inbox:[...]}
+// POST /api/owner/columns/import   칼럼 묶음 파일 넣기 {columns:[...]} — 같은 id는 바꾸고 나머지는 둔다
 //
 // 접속 코드 없이 되는 것(사이트 주소에서 온 요청만):
 // GET  /api/push/key      앱 아침 알림 공개 키
@@ -120,6 +123,37 @@ async function cardRoute(path, prefix, env, cors) {
   return null;
 }
 
+// ---- 영업방향 칼럼 ----
+const COLUMNS_KEY = "owner/columns/all.json";
+const COL_ID_RE = /^[a-z0-9_-]{1,40}$/;
+const COLUMNS_MAX = 2_000_000;   // 칼럼 묶음 파일 최대 크기(글자 수)
+
+function validColumn(c) {
+  return c && typeof c === "object" && COL_ID_RE.test(c.id || "") && typeof c.title === "string" && c.title.length <= 200
+    && Array.isArray(c.sections) && c.sections.length <= 60;
+}
+
+async function columnsRoute(path, req, env, cors) {
+  if (path === "/columns" && req.method === "GET") {
+    const obj = await env.CARDS.get(COLUMNS_KEY, "arrayBuffer");
+    return obj ? kvJson(obj, cors) : json({ columns: [], inbox: [] }, 200, cors);
+  }
+  if (path === "/columns/import" && req.method === "POST") {
+    const body = await readBody(req, COLUMNS_MAX);
+    const cols = body && Array.isArray(body.columns) ? body.columns : null;
+    if (!cols || !cols.length || cols.length > 200 || !cols.every(validColumn)) return json({ error: "columns" }, 400, cors);
+    let cur = { columns: [], inbox: [] };
+    const old = await env.CARDS.get(COLUMNS_KEY, "text");
+    if (old) { try { cur = JSON.parse(old) || cur; } catch (e) { /* 깨진 값이면 새로 */ } }
+    const byId = new Map((cur.columns || []).map(c => [c.id, c]));
+    for (const c of cols) byId.set(c.id, c);
+    const next = { ...cur, updated: new Date().toISOString(), columns: [...byId.values()], inbox: cur.inbox || [] };
+    await env.CARDS.put(COLUMNS_KEY, JSON.stringify(next));
+    return json({ ok: true, count: next.columns.length, imported: cols.length }, 200, cors);
+  }
+  return null;
+}
+
 async function pushSend(body, env, cors) {
   const title = String(body.title || "아침열기 News").slice(0, 60);
   const text = String(body.body || "").slice(0, 160);
@@ -196,7 +230,12 @@ export default {
         if (!DATE_RE.test(from) || !DATE_RE.test(to)) return json({ error: "date" }, 400, cors);
         return json(await hubCall(env, `/stats?from=${from}&to=${to}`), 200, cors);
       }
-      const r = await cardRoute(path.slice("/api/owner".length), "owner/cards/", env, cors);
+      const sub = path.slice("/api/owner".length);
+      if (sub === "/columns" || sub.startsWith("/columns/")) {
+        const c = await columnsRoute(sub, req, env, cors);
+        return c || json({ error: "path" }, 404, cors);
+      }
+      const r = await cardRoute(sub, "owner/cards/", env, cors);
       return r || json({ error: "path" }, 404, cors);
     }
 
