@@ -1,8 +1,8 @@
 // 아침열기 앱 서비스워커: 기사 화면은 항상 새것 먼저(매일 새벽 갱신), 안 되면 마지막으로 본 화면.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'achim-' + VERSION;
 const CORE = ['./', './index.html', './app.css', './app.js', './site.css', './site.js', './history.js', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

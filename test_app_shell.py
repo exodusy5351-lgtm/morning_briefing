@@ -8,7 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def main():
     for f in ["manifest.webmanifest", "sw.js", "app.js", "app.css",
-              "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"]:
+              "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png",
+              "icons/favicon-32.png"]:
         assert os.path.exists(os.path.join(HERE, f)), f"앱 파일 없음: {f}"
     m = json.load(open(os.path.join(HERE, "manifest.webmanifest"), encoding="utf-8"))
     assert m["display"] == "standalone" and m["start_url"].startswith("./")
