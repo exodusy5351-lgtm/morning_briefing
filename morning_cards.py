@@ -35,6 +35,7 @@ import card_news as cn
 KST = timezone(timedelta(hours=9))
 SUBJECT_KEY = "아침열기"
 SELF_PREFIX = "[모닝브리핑]"            # 이 앱이 보낸 메일(초안·카드)은 읽지 않는다
+FORWARD = re.compile(r"^\s*(FW|FWD|RE|전달|답장|회신)\s*[:：]|\.eml\s*$", re.I)   # 옛 아침열기를 전달한 메일은 쓰지 않음
 GA_MARK = re.compile(r"\[\s*GA\s*\]|GA\s*용|\(GA\)", re.I)
 MAX_BODY_BYTES = 400_000               # 본문 글자 부분만, 첨부(영상·PPT)는 받지 않는다
 FOOTNOTE = "※ 영업단 내부 교육용 · 고객 배포·외부 공유 금지 · 금액·담보는 아침열기 원문 기준"
@@ -243,7 +244,7 @@ def pick_mails(headers, target, own_address=None):
     found = {}
     for uid, hdr in headers:
         subject = _dec(hdr.get("Subject", "")).strip()
-        if SUBJECT_KEY not in subject or subject.startswith(SELF_PREFIX):
+        if SUBJECT_KEY not in subject or subject.startswith(SELF_PREFIX) or FORWARD.search(subject):
             continue
         try:
             when = parsedate_to_datetime(hdr.get("Date")).astimezone(KST)
