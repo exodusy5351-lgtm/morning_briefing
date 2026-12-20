@@ -92,6 +92,13 @@ export class Hub {
       case "/gone": s.removeSubs(body.ids); return json({ ok: true });
       case "/subs": return json({ subs: s.subs(+url.searchParams.get("offset") || 0, Math.min(+url.searchParams.get("limit") || 40, 40)), total: s.subCount() });
       case "/hit": s.hit(body, today); if (Math.random() < 0.02) s.prune(today); return json({ ok: true });
+      case "/mark": {   // 하루 한 번만: 같은 값이 이미 적혀 있으면 already
+        const k = String(body.k || "").slice(0, 40), v = String(body.v || "").slice(0, 40);
+        const r = s.rows("SELECT v FROM conf WHERE k = ?", k);
+        if (r.length && r[0].v === v) return json({ already: true });
+        s.sql.exec("INSERT OR REPLACE INTO conf (k, v) VALUES (?, ?)", k, v);
+        return json({ already: false });
+      }
       case "/stats": return json(s.stats(url.searchParams.get("from") || today, url.searchParams.get("to") || today));
       default: return json({ error: "path" }, 404);
     }
