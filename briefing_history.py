@@ -117,7 +117,7 @@ def update_keyword_history(data):
     except Exception:
         history = {}
     titles = [it["title"] for cid, items in data.items()
-              if cid not in ("youtube", "assembly_petition") for it in items]
+              if cid not in ("youtube", "assembly_petition", "motivation") for it in items]
     key = today.isoformat()
     history[key] = sorted(set(history.get(key, [])) | set(titles))
     keep_since = (today - timedelta(days=KEYWORD_HISTORY_DAYS)).isoformat()
@@ -153,7 +153,7 @@ WEEK_LOG_DAYS = 10
 
 def build_today_summary(data, today=None):
     today = today or datetime.now()
-    news = [it for cid, items in data.items() if cid not in ("youtube", "assembly_petition")
+    news = [it for cid, items in data.items() if cid not in ("youtube", "assembly_petition", "motivation")
             for it in items if isinstance(it, dict) and it.get("title")]
     news.sort(key=lambda x: x.get("sales_score", 0), reverse=True)
     return {

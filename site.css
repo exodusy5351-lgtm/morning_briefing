@@ -477,6 +477,8 @@ footer {
 .card-header .badge.badge-promo { background-color: rgba(217, 119, 6, 0.15); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.3); }
 .card-header .badge.badge-focus { background-color: rgba(14, 165, 233, 0.12); color: #0284c7; }
 .card-header .badge.badge-core { background-color: rgba(245, 158, 11, 0.16); color: #b45309; }
+.card-header .badge.badge-boost { background-color: rgba(192, 38, 211, 0.10); color: #a21caf; }
+[data-theme="dark"] .card-header .badge.badge-boost { color: #f0abfc; }
 .card.youtube-card .source-tag { color: var(--yt-color); }
 .card-date .yt-views { font-weight: 800; color: var(--yt-color); margin-right: 5px; }
 
@@ -580,3 +582,19 @@ footer .footer-note { margin-top: 4px; font-size: 0.75rem; }
 .card.news-row .row-meta .source-tag, .card.news-row .row-meta .yt-views, .card.news-row .row-meta .card-date { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
 .card.news-row .row-meta .yt-views { color: var(--yt-color); font-weight: 800; }
 .card.news-row .row-meta .yt-views::before, .card.news-row .row-meta .card-date::before { content: '·'; margin-right: 6px; color: var(--text-muted); font-weight: 400; }
+
+/* ---- 오늘의 힘이 되는 이야기 (동기부여 기사·영상, 3건 아래) ---- */
+.boost { margin: 0 0 1rem; }
+.boost-h { margin: 0 2px 8px; }
+.boost-h h2 { font-size: 1.0rem; font-weight: 800; color: var(--text-main); }
+.boost-list { display: flex; flex-direction: column; gap: 8px; }
+.boost-item { display: flex; gap: 10px; align-items: flex-start; text-decoration: none; color: inherit;
+    background: var(--bg-card); border: 1px solid var(--border-color); border-left: 4px solid #c026d3;
+    border-radius: 12px; padding: 10px 12px; box-shadow: var(--shadow-sm); }
+.boost-item:active { transform: scale(0.99); }
+.boost-ico { flex: 0 0 auto; font-size: 0.95rem; line-height: 1.5; color: #c026d3; }
+.boost-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.boost-title { font-size: 0.96rem; font-weight: 700; line-height: 1.45; color: var(--text-main); word-break: keep-all;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.boost-meta { font-size: 0.76rem; font-weight: 600; color: var(--text-muted); }
+.boost-item.is-read .boost-title { color: var(--text-muted); font-weight: 600; }

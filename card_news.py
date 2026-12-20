@@ -36,7 +36,7 @@ CARD_FOOTNOTE = "※ 내부 공유용 뉴스 요약 · 상세 내용은 원문 �
 CARD_PUBLISH_SITE = False
 CARD_SOURCES_FILE = os.path.join("data", "card_sources.json")
 WEEKDAYS = "월화수목금토일"
-SKIP_CATEGORIES = ("youtube",)
+SKIP_CATEGORIES = ("youtube", "motivation")  # 동기부여 칸은 고객 상담 카드에 넣지 않음
 CHANNELS = ("공통", "전속", "GA")
 
 

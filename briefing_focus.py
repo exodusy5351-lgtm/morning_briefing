@@ -466,7 +466,7 @@ def find_repeat(title, history, extra_generic=()):
 # =========================================================================
 # 3. 오늘의 한 건
 # =========================================================================
-PICK_SKIP = ("youtube", "assembly_petition")
+PICK_SKIP = ("youtube", "assembly_petition", "motivation")
 
 _THEME_PITCH = {
     "간병·돌봄 대란": "간병은 기간이 길어질수록 비용이 쌓이는 부분이라, 지금 보장으로 어디까지 되는지 미리 확인해 두시면 좋아요.",

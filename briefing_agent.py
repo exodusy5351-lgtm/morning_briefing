@@ -25,6 +25,7 @@ import hashlib
 import time
 import threading
 import briefing_focus as bf  # 아침열기 영업 방향 · 주제 반복 차단 · 오늘의 한 건
+import briefing_motivation as bm  # 오늘의 힘이 되는 이야기(동기부여 기사·영상)
 import briefing_site
 import gnews_link  # 구글 뉴스 링크 -> 언론사 원문 주소
 from briefing_archive import save_history
@@ -1463,7 +1464,7 @@ def calculate_sales_relevance_score(item):
     return score
 
 
-HOOK_SKIP_CATEGORIES = ("youtube", "assembly_petition", "fss_official")
+HOOK_SKIP_CATEGORIES = ("youtube", "assembly_petition", "fss_official", "motivation")  # 동기부여는 상담 화법이 필요 없음
 
 
 def attach_sales_hooks(all_data):
@@ -1657,6 +1658,18 @@ def compile_briefing_data():
             print(f"      [{cat_id}] 순수 팩트 {len(pure_facts)}건 확보(쿼터 {slot}건, 최소 {bf.QUALITY_RULES['min_sales_score']}점)")
 
         all_data[cat_id] = selected
+
+    # 오늘의 힘이 되는 이야기(동기부여 기사·영상): 고객 상담용 판정과 따로 고른다 — 기준 data/motivation_sources.json
+    try:
+        boost = bm.collect(recent_urls=recent_published_urls, recent_titles=load_recent_urls()[1],
+                           similar=lambda a, b: are_titles_similar(a, b, threshold=0.5),
+                           resolve_link=resolve_google_news_url, write_log=not DRY_RUN)
+    except Exception as e:
+        print(f"[동기부여] 수집 실패, 건너뜀: {e}")
+        boost = []
+    if boost:
+        have = {it["link"] for it in boost}
+        all_data["motivation"] = boost + [it for it in all_data.get("motivation", []) if it["link"] not in have][:1]
 
     # 오늘의 한 건: Gemini 쿼터를 화법보다 먼저 배정 (1회 호출로 문자+아침열기 초안 생성, 실패 시 템플릿)
     picks = bf.select_today_picks(all_data, SALES_FOCUS)

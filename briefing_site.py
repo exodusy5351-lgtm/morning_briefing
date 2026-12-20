@@ -20,7 +20,7 @@ def build_trend_html(trend_top):
 
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "9"
+APP_ASSET_VERSION = "10"
 
 
 SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")
@@ -81,9 +81,11 @@ def _hook_details(label, text, extra_cls=""):
 def _news_card_html(cat_id, item, in_top3=False):
     """기사·유튜브 한 줄 (모양은 site.css, 줄 누르면 원문·읽음 표시는 site.js)"""
     esc = lambda x: _html_escape(str(x or ""), quote=True)
-    is_yt = cat_id == "youtube"
+    is_yt = cat_id == "youtube" or bool(item.get("is_video"))
     link, title, source = esc(item["link"]), esc(item["title"]), esc(item["source"])
     badges = f'<span class="badge" style="{_badge_style(item)}">{esc(item["category_label"])}</span>'
+    if item.get("boost_field"):
+        badges += f'<span class="badge badge-boost">💪 {esc(item["boost_field"])}</span>'
     if item.get("focus_hits"):
         badges += '<span class="badge badge-focus">🎯 영업방향</span>'
     elif item.get("core_hits"):
@@ -125,7 +127,7 @@ def pick_top3(data):
     청원·유튜브는 빼고 기사만 고른다."""
     cands = []
     for cat_id in CATEGORIES:
-        if cat_id in ("assembly_petition", "youtube"):
+        if cat_id in ("assembly_petition", "youtube", "motivation"):   # 3건은 고객 상담용 기사만
             continue
         for item in data.get(cat_id, []):
             dt = item.get("datetime")
@@ -171,12 +173,32 @@ def build_top3_html(picks):
             f'<div class="top3-row">{"".join(cards)}</div></section>')
 
 
+def build_boost_html(items):
+    """'오늘의 힘이 되는 이야기': 동기부여 기사·영상(briefing_motivation.py가 고름)을 3건 아래에 짧게 보여 준다."""
+    items = [it for it in (items or []) if it.get("boost_field")][:3]
+    if not items:
+        return ""
+    esc = lambda x: _html_escape(str(x or ""), quote=True)
+    rows = []
+    for it in items:
+        icon = "▶" if it.get("is_video") else "📰"
+        rows.append(f'<a class="boost-item" href="{esc(it["link"])}" target="_blank" rel="noopener noreferrer" data-href="{esc(it["link"])}">'
+                    f'<span class="boost-ico" aria-hidden="true">{icon}</span>'
+                    f'<span class="boost-body"><span class="boost-title">{esc(it["title"])}</span>'
+                    f'<span class="boost-meta">{esc(it["boost_field"])} · {esc(it.get("source", ""))}</span></span></a>')
+    return ('<section class="boost" aria-label="오늘의 힘이 되는 이야기">'
+            '<div class="boost-h"><h2>💪 오늘의 힘이 되는 이야기</h2></div>'
+            f'<div class="boost-list">{"".join(rows)}</div></section>')
+
+
 def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
     """오늘 기사로 index.html 한 장을 만든다. today_pick_html은 '오늘의 한 건'(꺼져 있으면 빈칸).
     맨 위는 '오늘 꼭 볼 3건', 그 아래는 한 줄 요약형 목록(3건은 '전체'에서는 목록에서 숨김)."""
     trend_html = build_trend_html(trend_top)
     picks = pick_top3(data)
     top_links = {it["link"] for _, it in picks}
+    boost_items = [it for it in data.get("motivation", []) if it.get("boost_field")]
+    top_links |= {it["link"] for it in boost_items[:3]}   # 위 칸에 이미 보인 것은 '전체' 목록에서 숨김(동기부여 탭에서는 보임)
     card_elements = []
 
     focus_first, core_first = [], []
@@ -202,7 +224,7 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
         "$PWA_HEAD": PWA_HEAD, "$ASSET_VERSION": APP_ASSET_VERSION, "$BRIEFING_TITLE": APP_TITLE,
         "$TODAY_STR": today_str, "$ARTICLE_COUNT": str(len(tab_cards)),
         "$TODAY_PICK": today_pick_html, "$TREND_RADAR": trend_html,
-        "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$TOP3": build_top3_html(picks), "$CARDS_GRID": cards_grid_html,
+        "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$TOP3": build_top3_html(picks) + build_boost_html(boost_items), "$CARDS_GRID": cards_grid_html,
     }
     for key, val in fill.items():   # 순서대로 채운다 (기사 카드는 맨 끝이라 카드 글자가 틀을 건드리지 않음)
         html_template = html_template.replace(key, val)
