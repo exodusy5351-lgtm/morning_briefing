@@ -18,11 +18,14 @@ jobs:
           TZ: Asia/Seoul
         run: |
           python - <<'PY'
-          import json, datetime
           import briefing_motivation as bm
           cfg = bm.load_sources()
-          for d in (datetime.date(2026, 12, 23), datetime.date(2026, 12, 24)):
-              items = bm.collect(today=d, write_log=False)
-              for it in items:
-                  print(d, "-", it.get("boost_field"), "|", it.get("title"), "|", it.get("source"))
+          for c in cfg["channels"]:
+              if not c.get("on"): continue
+              try:
+                  vids = bm.parse_youtube_feed(bm._fetch(bm.feed_url(c["feed"])))
+              except Exception as e:
+                  print("ERR", c["name"], e); continue
+              for v in vids[:15]:
+                  print(c["name"][:10], "|", bm.judge_title(v["title"], cfg), "|", v["title"][:90])
           PY
