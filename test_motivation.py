@@ -35,29 +35,40 @@ def test_judge_title():
     assert a < b   # 다른 보험사 이름이 앞선 기사는 뒤로
 
 
-def test_collect_picks_two_fields_and_one_video():
+def test_collect_picks_one_a_day():
     def fetch(url):
         if "youtube.com/feeds" in url:
             return _feed([("v1", "포기하지 않으면 길이 보인다 | 세바시 1900회", "2026-12-10T00:00:00+00:00"),
-                          ("v2", "#shorts 웃긴 장면", "2026-12-19T00:00:00+00:00")])
+                          ("v2", "#shorts 웃긴 장면", "2026-12-19T00:00:00+00:00"),
+                          ("v3", "12번의 거절 끝에 돌아온 배우 〈어벤져스〉 복귀설", "2026-12-18T00:00:00+00:00")])
         return _rss(["현대차 판매왕 10년 연속 달성…비결은 고객 기록",
                      "부상 딛고 부활한 투수, 비결은 아침 루틴",
                      "설계사 사기 혐의 기소"])
     log = {}
-    items = bm.collect(today=TODAY, fetch=fetch, cfg=CFG, log=log, write_log=False)
-    arts = [i for i in items if not i.get("is_video")]
-    vids = [i for i in items if i.get("is_video")]
-    assert 1 <= len(arts) <= 2 and len(vids) == 1
-    assert all("사기" not in a["title"] for a in arts)
-    assert vids[0]["link"].endswith("v1") and vids[0]["view_count_str"] == "조회수 12,345회"
-    assert all(i["category_id"] == "motivation" and i["boost_field"] for i in items)
+    odd, even = date(2026, 12, 21), date(2026, 12, 22)   # 홀수 날(ordinal) 기사 먼저, 짝수 날 영상 먼저
+    assert odd.toordinal() % 2 == 1 and even.toordinal() % 2 == 0
+    items = bm.collect(today=odd, fetch=fetch, cfg=CFG, log=log, write_log=False)
+    assert len(items) == 1 and not items[0].get("is_video")
+    assert items[0]["boost_field"] in ("보험인 이야기", "다른 업종 영업 1등")   # 보험·영업 분야(priority 높음)가 먼저
+    assert items[0]["category_id"] == "motivation" and items[0]["boost_field"]
+    vday = bm.collect(today=even, fetch=fetch, cfg=CFG, log={}, write_log=False)
+    assert len(vday) == 1 and vday[0].get("is_video") and vday[0]["link"].endswith("v1")
+    assert vday[0]["view_count_str"] == "조회수 12,345회"
     # 같은 날 다시 돌면 같은 것을 다시 고를 수 있고, 다음 날엔 어제 것을 빼고 고른다
-    for i in items:
-        log[i["link"]] = TODAY.isoformat()
-    again = bm.collect(today=TODAY, fetch=fetch, cfg=CFG, log=log, write_log=False)
-    assert {i["link"] for i in again} == {i["link"] for i in items}
-    nxt = bm.collect(today=date(2026, 12, 22), fetch=fetch, cfg=CFG, log=log, write_log=False)
-    assert not ({i["link"] for i in nxt} & {i["link"] for i in items})
+    log[items[0]["link"]] = odd.isoformat()
+    again = bm.collect(today=odd, fetch=fetch, cfg=CFG, log=log, write_log=False)
+    assert [i["link"] for i in again] == [items[0]["link"]]
+    nxt = bm.collect(today=date(2026, 12, 23), fetch=fetch, cfg=CFG, log=log, write_log=False)
+    assert len(nxt) == 1 and nxt[0]["link"] != items[0]["link"]
+
+
+def test_off_topic_titles_dropped():
+    # 2026-12-22 승현님 예시: 연예·영화 이야기, 입시·연애 이야기는 동기부여 칸에서 뺀다
+    assert bm.judge_title("12번의 거절 끝에 돌아온 크리스 에반스 〈어벤져스〉 복귀설 부인한 이유", CFG) is None
+    assert bm.judge_title("수능 만점 삼수생 '자존감 낮았을 때 여자친구가 버팀목'", CFG) is None
+    assert bm.judge_title("체스 선수, 그랜드마스터 칭호 위해 노력", CFG) is None          # 센 말 없음
+    assert bm.judge_title("폐업 딛고 대형견 스카프로 재기 [인터뷰]", CFG)
+    assert bm.judge_title("테크볼 첫 아시안게임 금메달 | 동기부여 도전 실패극복 | 세바시", CFG)
 
 
 def test_failures_do_not_break():
@@ -95,3 +106,18 @@ def test_feed_url():
     assert bm.feed_url({"user": "cbs15min"}).endswith("?user=cbs15min")
     assert bm.feed_url({"playlist_id": "PL1"}).endswith("?playlist_id=PL1")
     assert bm.feed_url({}) is None
+
+
+if __name__ == "__main__":
+    import sys
+    fails = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+            except Exception as e:
+                fails += 1
+                print(f"실패 {name}: {e!r}")
+    if fails:
+        sys.exit(1)
+    print("test_motivation: 모두 통과")

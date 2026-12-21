@@ -1,4 +1,6 @@
-"""'오늘의 힘이 되는 이야기': RC·관리자에게 힘이 되는 기사 1~2건과 영상 1건을 매일 고른다.
+"""'오늘의 힘이 되는 이야기': RC·관리자에게 힘이 되는 이야기를 하루 1건(max_items) 고른다.
+(2026-12-22 승현님: "하루에 하나만, 동기부여와 상관없는 건 빼자" — 제목에 극복·비결 같은 센 말이 있어야 하고 연예·영화 이야기는 뺀다.
+ 홀수 날은 기사, 짝수 날은 영상을 먼저 보고 없으면 다른 쪽.)
 
 - 기준·분야·채널은 data/motivation_sources.json (켜고 끄기, 단어 바꾸기는 그 파일만 고치면 됨)
 - 기사: 분야별 구글 뉴스 검색(최근 7일) → 제목에 나쁜 단어 없고 좋은 단어 있는 것만 → 분야를 날마다 돌려 가며 고름
@@ -70,16 +72,20 @@ def _has(text, words):
 
 
 def judge_title(title, cfg):
-    """제목만 보고 점수(int) 또는 None(탈락)."""
+    """제목만 보고 점수(int) 또는 None(탈락).
+    나쁜 단어·주제 밖 단어(연예·영화·연애·입시 등)가 있으면 탈락, strong_words가 정해져 있으면 그중 하나는 꼭 있어야 한다."""
     t = re.sub(r"\s+", " ", title or "").strip()
     if len(t) < 8:
         return None
-    if _has(t, cfg.get("block_words", [])):
+    if _has(t, cfg.get("block_words", [])) or _has(t, cfg.get("off_topic_words", [])):
         return None
     good = _has(t, cfg.get("good_words", []))
-    if not good:
+    strong = _has(t, cfg.get("strong_words", []))
+    if cfg.get("strong_words") and not strong:
         return None
-    score = len(good)
+    if not good and not strong:
+        return None
+    score = len(good) + 2 * len(strong)
     if _has(t, cfg.get("other_insurers", [])) and "삼성화재" not in t:
         score -= 2   # 다른 보험사 이름이 앞에 선 기사는 뒤로(특정 회사 홍보로 읽히지 않게)
     return score
@@ -208,17 +214,34 @@ def pick_videos(cands_by_channel, cfg, today, shown):
                 continue   # 한글 제목이 아닌 영상(MDRT는 영어 채널이라 예외)
             if c.get("need_good_word") and not _has(raw["title"], cfg.get("good_words", [])):
                 continue
+            if (cfg.get("strong_words") or cfg.get("off_topic_words")) and judge_title(raw["title"], cfg) is None:
+                continue   # 극복·비결 같은 말이 없거나 연예·영화 이야기면 뺀다
             dt = raw.get("datetime")
             if not c.get("no_age_limit") and dt and (now - dt).days > max_age:
                 continue
             ok.append(raw)
         if ok:
-            ok.sort(key=lambda r: (len(_has(r["title"], cfg.get("good_words", []))),
+            ok.sort(key=lambda r: ((judge_title(r["title"], cfg) or 0), len(_has(r["title"], cfg.get("good_words", []))),
                                    r["datetime"].timestamp() if r.get("datetime") else 0), reverse=True)
             picked.append((ok[0], c))
         if len(picked) >= int(cfg.get("max_videos", 1)):
             break
     return picked
+
+
+def choose_daily(arts, vs, cfg, today):
+    """하루 max_items건만 남긴다. 기사는 분야 priority(보험·영업 이야기 먼저)와 제목 점수 순,
+    홀수 날은 기사·짝수 날은 영상을 먼저(없으면 다른 쪽)."""
+    n = cfg.get("max_items")
+    if not n:
+        return arts, vs
+    n = int(n)
+    arts = sorted(arts, key=lambda x: (x[1].get("priority", 0), judge_title(x[0]["title"], cfg) or 0), reverse=True)
+    order = [("a", a) for a in arts] + [("v", v) for v in vs]
+    if today.toordinal() % 2 == 0:
+        order = [("v", v) for v in vs] + [("a", a) for a in arts]
+    picked = order[:n]
+    return [x for k, x in picked if k == "a"], [x for k, x in picked if k == "v"]
 
 
 def feed_url(feed):
@@ -258,8 +281,12 @@ def collect(today=None, recent_urls=(), recent_titles=(), similar=None, resolve_
         except Exception as e:
             print(f"[동기부여] 채널 '{c['name']}' 영상 목록 실패: {e}")
 
-    arts = pick_articles(news, cfg, today, shown, recent_titles, similar)
+    pick_cfg = cfg
+    if cfg.get("max_items"):   # 하루 1건이면 분야마다 후보를 하나씩 받아 두고 그중 우선순위로 고른다
+        pick_cfg = dict(cfg, max_articles=len(cfg.get("fields", [])) or 1)
+    arts = pick_articles(news, pick_cfg, today, shown, recent_titles, similar)
     vs = pick_videos(vids, cfg, today, shown)
+    arts, vs = choose_daily(arts, vs, cfg, today)
     items = []
     for raw, f in arts:
         real = None
