@@ -11,6 +11,11 @@ on:
     - cron: '0 23 * * 0-4'   # KST 08:00
     - cron: '0 0 * * 1-5'    # KST 09:00
   workflow_dispatch:
+    inputs:
+      check_only:
+        description: "보내지 않고 서버 연결만 점검"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -27,5 +32,6 @@ jobs:
       - name: Send morning push
         env:
           CARD_OWNER_CODE: ${{ secrets.CARD_OWNER_CODE }}
+          PUSH_CHECK_ONLY: ${{ inputs.check_only && '1' || '0' }}
           TZ: Asia/Seoul
         run: python push_notify.py

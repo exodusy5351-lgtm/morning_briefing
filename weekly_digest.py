@@ -54,7 +54,8 @@ def rank(articles, stats):
 
 
 def owner_get(api, code, path):
-    req = urllib.request.Request(api + path, headers={"X-Card-Code": code, "Origin": "https://exodusy5351-lgtm.github.io"})
+    req = urllib.request.Request(api + path, headers={"X-Card-Code": code, "Origin": "https://exodusy5351-lgtm.github.io",
+                                                      "User-Agent": "achim-weekly-digest/1.0 (+https://exodusy5351-lgtm.github.io/morning_briefing/)"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode("utf-8"))
 
