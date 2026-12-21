@@ -31,7 +31,9 @@
       .catch(function () {});
     return st.apiReady;
   }
+  var MOCK = window.ACHIM_COL_MOCK || null;   // 미리보기용 가짜 자료
   function call(path, init) {
+    if (MOCK) return Promise.resolve(MOCK);
     init = init || {};
     init.headers = Object.assign({ 'X-Card-Code': ls(KEY_CODE) }, init.headers || {});
     return whenApi().then(function () { return fetch(API + path, init); }).then(function (r) {
@@ -48,6 +50,32 @@
     var lim = daysAgo(NEW_DAYS);
     return (c.sections || []).filter(function (s) { return s.added && (s.from_dates || []).some(function (d) { return d >= lim; }); });
   }
+  function secDate(s) { return (s.from_dates || []).slice().sort().pop() || ''; }
+  // 최신 내용이 위로: 섹션을 쓴 날짜(가장 최근) 기준 내림차순, 같은 날은 원래 순서
+  function sortedSections(c) {
+    return (c.sections || []).map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
+      var da = secDate(a.s), db = secDate(b.s);
+      return da === db ? a.i - b.i : (da < db ? 1 : -1);
+    }).map(function (x) { return x.s; });
+  }
+  // '제목 — 부제' → [제목, 부제]
+  function splitTitle(t) {
+    var m = String(t || '').split(/\s+[—–-]{1,2}\s+/);
+    return m.length > 1 ? [m[0], m.slice(1).join(' — ')] : [String(t || ''), ''];
+  }
+  // 읽기 좋게: ①② 같은 항목은 줄을 나누고, 긴 문단은 두 문장씩 끊는다(글자는 그대로)
+  function paragraphs(body) {
+    var out = [];
+    String(body || '').split(/\n\s*\n/).forEach(function (p) {
+      p = p.trim();
+      if (!p) return;
+      p = p.replace(/\s*([①②③④⑤⑥⑦⑧⑨])/g, function (m, n, off) { return off ? '\n' + n : n; });
+      if (p.length <= 160 || p.indexOf('\n') >= 0) { out.push(p); return; }
+      var ss = p.replace(/([다요죠까니][.?!])\s+/g, '$1\u0001').split('\u0001');
+      for (var i = 0; i < ss.length; i += 2) out.push(ss.slice(i, i + 2).join(' '));
+    });
+    return out;
+  }
   function safeUrl(u) { return /^https:\/\//.test(u || '') ? u : null; }
   function norm(s) { return (s || '').toLowerCase().replace(/\s+/g, ''); }
   function textOf(c) {
@@ -60,7 +88,7 @@
     st.root.appendChild(h('div', { class: 'cv-box cv-empty' }, [h('p', { text: text })].concat(kids || [])));
   }
   function load() {
-    if (ls(KEY_ROLE) !== 'owner' || !ls(KEY_CODE)) return msg('칼럼은 승현님 코드로만 열려요. 카드뉴스 탭에서 코드를 넣어 주세요.');
+    if (!MOCK && (ls(KEY_ROLE) !== 'owner' || !ls(KEY_CODE))) return msg('칼럼은 승현님 코드로만 열려요. 카드뉴스 탭에서 코드를 넣어 주세요.');
     msg('칼럼을 불러오는 중…');
     call('/api/owner/columns').then(function (d) {
       st.data = d || { columns: [] };
@@ -111,9 +139,12 @@
     var ul = h('div', { class: 'col-list' });
     shown.forEach(function (c) {
       var nw = newest(c).length;
+      var tt = splitTitle(c.title);
       ul.appendChild(h('button', { type: 'button', class: 'col-item' + (nw ? ' new' : ''), onclick: function () { st.scrollY = window.scrollY; detail(c.id); } }, [
-        h('b', { text: c.title || '' }),
-        h('span', { text: (nw ? '새 내용 · ' : '') + md(firstDate(c)) + '~' + md(lastDate(c)) + ' · 쓰신 날 ' + (c.dates || []).length + '번 · 근거 ' + (c.refs || []).length + '건' })
+        h('em', { class: 'col-date', text: (nw ? '새 내용 · ' : '') + md(lastDate(c)) + ' 업데이트' }),
+        h('b', { text: tt[0] }),
+        tt[1] ? h('i', { text: tt[1] }) : null,
+        h('span', { text: '쓰신 날 ' + (c.dates || []).length + '번 · 근거 ' + (c.refs || []).length + '건 · ' + md(firstDate(c)) + '부터' })
       ]));
     });
     if (!shown.length) ul.appendChild(h('p', { class: 'col-none', text: '찾는 칼럼이 없어요.' }));
@@ -145,13 +176,20 @@
     (c.tags || []).forEach(function (t) { chips.appendChild(h('span', { text: t })); });
     if (c.period) chips.appendChild(h('span', { class: 'g', text: c.period }));
     art.appendChild(chips);
-    art.appendChild(h('h2', { text: c.title || '' }));
+    var tt = splitTitle(c.title);
+    art.appendChild(h('p', { class: 'col-upd', text: '최근 업데이트 ' + md(lastDate(c)) + ' · ' + md(firstDate(c)) + '부터 ' + (c.dates || []).length + '번 쓰심' }));
+    art.appendChild(h('h2', { text: tt[0] }));
+    if (tt[1]) art.appendChild(h('p', { class: 'col-sub', text: tt[1] }));
     if (c.lead) art.appendChild(h('p', { class: 'col-lead', text: c.lead }));
-    (c.sections || []).forEach(function (s) {
+    // 최신 내용이 위, 과거에 쓴 내용은 아래로
+    sortedSections(c).forEach(function (s) {
+      var ds = (s.from_dates || []).slice().sort();
+      var when = ds.length ? md(ds[ds.length - 1]) + (ds.length > 1 ? ' 외 ' + (ds.length - 1) + '일' : '') : '';
       var sec = h('section', { class: 'col-sec' + (s.added ? ' added' : '') }, [
-        h('h3', {}, [s.heading || '', h('small', { text: (s.added ? '덧붙임 · ' : '') + (s.from_dates || []).map(md).join(' · ') })])
+        h('div', { class: 'col-when' }, [h('span', { text: when }), s.added ? h('b', { text: '덧붙임' }) : null]),
+        h('h3', { text: s.heading || '' })
       ]);
-      String(s.body || '').split(/\n\s*\n/).forEach(function (p) { if (p.trim()) sec.appendChild(h('p', { text: p })); });
+      paragraphs(s.body).forEach(function (p) { sec.appendChild(h('p', { text: p })); });
       art.appendChild(sec);
     });
     if (c.script && c.script.text) art.appendChild(h('div', { class: 'col-quote' }, [h('b', { text: '고객 화법 (' + md(c.script.from_date) + ')' }), c.script.text]));

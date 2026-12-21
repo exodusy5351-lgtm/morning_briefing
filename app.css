@@ -197,10 +197,13 @@ body:not(.view-col) #col-view { display: none; }
 .col-chips button.on { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
 .col-q { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); margin-bottom: 10px; }
 .col-item { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px; padding: 12px 13px; margin-bottom: 8px; }
-.col-item b { display: block; font-size: 1rem; line-height: 1.4; margin-bottom: 3px; }
+.col-item b { display: block; font-size: 1.02rem; line-height: 1.45; margin-bottom: 2px; word-break: keep-all; overflow-wrap: anywhere; }
+.col-item i { display: block; font-style: normal; font-size: 0.86rem; line-height: 1.45; color: var(--text-sub); margin-bottom: 5px; word-break: keep-all; }
+.col-item .col-date { display: inline-block; font-style: normal; font-size: 0.75rem; font-weight: 700; color: #1e3a8a; background: rgba(30, 58, 138, 0.08); border-radius: 99px; padding: 2px 9px; margin-bottom: 6px; }
+[data-theme="dark"] .col-item .col-date { color: #93c5fd; background: rgba(147, 197, 253, 0.12); }
+.col-item.new .col-date { color: #b45309; background: rgba(245, 158, 11, 0.14); }
 .col-item span { font-size: 0.8rem; color: var(--text-muted); }
 .col-item.new { border-color: #f59e0b; }
-.col-item.new span { color: #b45309; font-weight: 600; }
 .col-none { color: var(--text-muted); font-size: 0.9rem; }
 .col-inbox { margin: 12px 0; font-size: 0.9rem; }
 .col-inbox summary { cursor: pointer; font-weight: 700; min-height: 32px; }
@@ -209,17 +212,24 @@ body:not(.view-col) #col-view { display: none; }
 .col-file { display: inline-flex; position: relative; overflow: hidden; cursor: pointer; }
 .col-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .col-err { margin-top: 8px; font-size: 0.9rem; color: var(--text-sub); }
-.col-art h2 { font-size: 1.4rem; line-height: 1.35; margin: 6px 0 8px; }
+.col-art h2 { font-size: 1.4rem; line-height: 1.38; margin: 4px 0 4px; word-break: keep-all; overflow-wrap: anywhere; }
+.col-sub { margin: 0 0 10px; font-size: 0.98rem; line-height: 1.5; color: var(--text-sub); word-break: keep-all; }
+.col-upd { margin: 10px 0 2px; font-size: 0.8rem; font-weight: 700; color: #1e3a8a; }
+[data-theme="dark"] .col-upd { color: #93c5fd; }
+.col-when { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.col-when span { font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+.col-when b { font-size: 0.7rem; color: #b45309; background: rgba(245, 158, 11, 0.14); border-radius: 99px; padding: 1px 7px; }
 .col-back { padding-left: 0; }
 .col-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .col-tags span { font-size: 0.78rem; padding: 3px 9px; border-radius: 99px; background: rgba(30, 58, 138, 0.08); color: #1e3a8a; font-weight: 600; }
 [data-theme="dark"] .col-tags span { color: #93c5fd; background: rgba(147, 197, 253, 0.12); }
 .col-tags span.g { background: none; color: var(--text-muted); font-weight: 500; }
-.col-lead { font-weight: 600; color: var(--text-sub); }
-.col-sec h3 { font-size: 1.05rem; margin: 20px 0 6px; }
-.col-sec h3 small { font-size: 0.75rem; color: var(--text-muted); font-weight: 400; margin-left: 6px; }
-.col-sec p { margin: 0 0 10px; line-height: 1.7; white-space: pre-line; }
-.col-sec.added { border-left: 3px solid #f59e0b; padding-left: 10px; }
+.col-lead { font-weight: 600; color: var(--text-main); line-height: 1.65; word-break: keep-all; background: rgba(30, 58, 138, 0.05); border-radius: 12px; padding: 12px 14px; }
+.col-sec { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border-color); }
+.col-sec h3 { font-size: 1.08rem; line-height: 1.45; margin: 0 0 8px; word-break: keep-all; }
+.col-sec p { margin: 0 0 12px; font-size: 1rem; line-height: 1.8; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.col-sec.added { border-left: 3px solid #f59e0b; padding-left: 12px; }
+.col-quote, .col-ref strong, .col-ref span, .col-more li { word-break: keep-all; overflow-wrap: anywhere; }
 .col-quote { background: rgba(30, 58, 138, 0.06); border-radius: 12px; padding: 12px 14px; margin: 18px 0 4px; line-height: 1.65; }
 .col-quote b { display: block; font-size: 0.8rem; color: #1e3a8a; margin-bottom: 4px; }
 [data-theme="dark"] .col-quote b { color: #93c5fd; }
