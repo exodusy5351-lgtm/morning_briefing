@@ -1,107 +1,84 @@
 {
- "2026-12-21": [
+ "2026-12-22": [
   {
-   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE9wY3h5V3BORnVReE4wMUU1akl2Z2tQNk1QWTJxWVQ4UUMwOEg1SkVBdUdoSHNETEhvYmxDbHAyNVpsUUU5Mk9ZT09LNzFIVnFEZFJESjB3?oc=5",
-   "title": "“잔업·일용직·대리운전 뛰며 모은 아내 암 치료비… 알고 보니 외도 숨기려 꾸민 거짓말이었다”",
+   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE1WUkt1TkhGMWhVaUJ1OG55U2dmUDh1dlZLYzlMaTlzclY0UVBkZGJyQ3luZ3RlMERPYnJiTExlTk9UN2pXa1Vxd05XQ09Uc3JFSHV6NE9FUk1vUFVhLWhyUXQxWGJvUVMycFNN0gFvQVVfeXFMTnVZSWFxdGR4VkJIWm95RW1JaUtDV3Q3aE4ydzBESjlvMUppVFd2TVN5ZWpDZWU5NGFOQUlmamdLS1VNZjhUUHlCTHNyTDVhNUhRZlMyWF9rSy1pZVB0ai1lTkpiMHhJQjFMLUktWWhR?oc=5",
+   "title": "\"임핀지, 제한병기 소세포폐암 치료 패러다임 바꾼 치료 옵션\"",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
-   "score": 6,
-   "core": [
-    "비급여 암 통합치료비"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTE5qZVhFWThwdWtMX0JCV0t0X2VRR2k1aDcyZGVvbHR0SVNTakZtckhVYTEtUmlEenhRb1RIRWMxd2p4NXZIOHN1SWIwVU0yR0lnNlhSbVZJYnEtUUp0eEEtSzRFOTFZMEZlalRfaGVEQ09hQQ?oc=5",
-   "title": "'제2 렉라자' 타이틀 주인 등장? 유한양행 폐암 신약 기대감",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 6,
-   "core": [
-    "비급여 암 통합치료비",
-    "간·폐·신장 통합치료비"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTFBqb3RZQjBxT0J6NXdpcFNYaHZOcFA1T2o3T2pOanZ5SkZxZFRaMk9TVnFicGVHZFJPZUpZREptT1FWSnNfRld0R1FXSnNQMVZqeF9MOW9hN2VLSGhCZ3l0dkVKM1Q1Rm5ldDR4VHlpSWY1Zw?oc=5",
-   "title": "해외 폐암검진 'AI 인프라'로…한국형 모델 과제는",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 6,
+   "score": 11,
    "core": [
     "간·폐·신장 통합치료비"
    ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE1QR1dlU2QwQndyZC1PQjFUM1A0Uy0xUDBqM3FCN3h0SVptdU9IOFJ3Rm5uVDJ4S1kya3RKODRRUzFNSjdja1ZwWlJEa1VwMnd3emh5YnNMVmNXRkduNXdIeVBUR0NqY1l6aG1r0gFvQVVfeXFMUGx4Y1BoN2EtRlJCbDl5VXkyOTg0OUxIRUpjRm5tbkk1X3Q4ckVvOWxKTmpDQXBZMVVSbV9vd29VYUpsbGVBXy00Tjc1YWRIN0U1QWdSSzFfMkVXaEJPQWwtRkJ1d1pvNDBMRWdxcW9R?oc=5",
-   "title": "병원비부터 돌봄까지… 보험 데이터로 본 변화",
+   "link": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE1FUUIycDd1VWFkWkJEOXNZbUxRbGpBaXk4cU5Vb1YxdWQwWHpmNDNtUlYtLTdtU0tleE1SN0IxR3JxbGVJalcwWHJSS3lOX0o1RE5pV3kyMWlKN0xHdFZ3ddIBYEFVX3lxTE1FUUIycDd1VWFkWkJEOXNZbUxRbGpBaXk4cU5Vb1YxdWQwWHpmNDNtUlYtLTdtU0tleE1SN0IxR3JxbGVJalcwWHJSS3lOX0o1RE5pV3kyMWlKN0xHdFZ3dQ?oc=5",
+   "title": "에이비엘바이오 \"담도암 치료제 후보 임상기술료 80억원 수령\"",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 10,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiUEFVX3lxTFA0SnFvNDU1VlZEZzROZ253cDRyejNld0tlZ0paM0Q5UmpQS0N5VVJfZ0JoX0dtenFiWkJrVm4xbndDRWNWUldkOE5aNTBoWDlC?oc=5",
+   "title": "6만원짜리 봉합술에 비급여 187만원…환자는 몰랐다",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 4,
-   "core": [
-    "간병인지원일당·간병"
-   ]
+   "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMijgFBVV95cUxOZnJwU0RrNnhXVDV3aklUam9uSFV4bEsyd0dSSzhURFN4MTg0R3V5WHdRejFmZC1TRGdSZXV4R0tNSi1JVzhNbk4tWjFZOWhTT1hISFVpcFZmNkR4bTVtQTctYjBSNHRVaDl6QnZBUnVWRGhncEVHQ2JhdmVoajRXaWtKVVpNVEhmQ2Viek5R?oc=5",
-   "title": "내년도 실손보험료 전세대 평균 8~9% 오른다…5년간 10조 적자",
+   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1XYXNReFZwSTRzNDAzOUNrRFJVeHY3SWtlNWtxcHdFUmZVT29ndmhhLXhVeG5sX3JueDdhU09lN0NtZnhKVC1oV1ZSNHpKMTVQY3hmdmUxTi0wZ25VbV9ybWtERVZlU2poak9MdEZscUXSAXRBVV95cUxOX2g3NHlDczNYcm9sOWJodGVZdXFfNXJ1b3BxTjcybWgyOHBoZTJEWWU5TnR3anNLeVMtazhUdzhTdG5NMk5Gc2RaNHJsdUpqandlLTlmZmpRR2h4N0dDWVRqcVBKNVZzU2toVkZJckZqelNYbQ?oc=5",
+   "title": "단속하던 표백제가 항암제로?… 美 FDA, 암 환자 대상 임상 허용 논란",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 2,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiUEFVX3lxTFA4Yk15ZDJzRC1yN3BvWi1XcmN6X19wdjJDYWk0dWhlUG9KajJqeXVQdXNsNlpBYWdabTFfejdLWTE3bHNVNG9fNWVLQlFVeFBX?oc=5",
+   "title": "같은 로봇수술도 2500만원 vs 1550만원… ‘고무줄 가격’에 과잉 권유 논란도",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 9,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE5WY1I3VmNaV254bmtfYmtYMFFPcVJhZVJWRHdzODlQeWxnamM0UjFuNm9VMkx4QjhnbG9yMk5nMjZBVlNLMTRvRlZvMGdiSzQtNExZcVlVQkhqTWJ2bWhuajhsWDNMY1NZdnh6elVB?oc=5",
+   "title": "약 부작용 진료비 보상 한도, 3000만→5000만 원",
    "cat": "product_trend",
    "label": "상품·시장 동향",
    "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE1naWQ4bkZ4STZ4Q3NLcldlZkNtOWc1U3NLdlRLM3lwSU1WTEJQZTRsaWZrSVFCWFhNczdzcEJXbWtpempNVGFlY2NBcmVfTXZnT0hlMVdKSDAzaEYwSWl1NlFhcnpmTjlO?oc=5",
-   "title": "실손·자동차보험 동반 인상 압박에 가계 부담 커진다",
+   "link": "https://news.google.com/rss/articles/CBMiZEFVX3lxTFBMeUw4ejB4bUZrQWpnSkJCMVJWUVFVMFhwUUQzZVZlT3pybzJudnRhWGVkUWlEelJZUmdZMzRJVU5QY0wwZGFITExFZ25xdzVIcHFYSjBsSzQ3RDVOeTdBUUY2MHQ?oc=5",
+   "title": "지역·필수·공공 의료 기피 가장 큰 이유는 ‘비급여 진료’",
    "cat": "product_trend",
    "label": "상품·시장 동향",
    "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMid0FVX3lxTFA1eWpvN2lzc2p1ekt3N0ZoZ2pzZEEtT05QSkY1NDN4SUVMWGJpRWJUcUdWcHNSUVU0aDdvQ1h3S2RqS0NNbG9vMWRXVTk3RWE1cG81UTBCVFlLOUtQZndwRlJENGVFZ2JQV0xFTVc4bEVFVV8wQXlN?oc=5",
-   "title": "[26드래프트] 2년 전 정성조처럼...3x3 통해 재도전하는 미생들, 프로 선수 꿈 이룰까",
+   "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE12d3R5aE9udHdBcGcyQXNZTEtJdEdqSGxRYlFWQUZxMzZFMFZfNlA1YVdqMGFXaFRiQkZMOHBROUhLSjZpQ3RnbDJvS2h1VlNPTHVUek16MHBuRnJh?oc=5",
+   "title": "\"1년 전엔 상상도 못 했어요\"…폐업 딛고 대형견 스카프로 재기 [인터뷰]",
    "cat": "motivation",
    "label": "성공·동기부여",
    "score": 0,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE9LcEh4b3pzdUlOUmhUR1BRYi1SNmw1NTFvWTh0ZFBNYUpkMmZqOTRuVU5PSncwVkM2dDdGX0lRU3pNS1VmWk1qUlNSdUdsQXVRdTM0cVhhVnJEekhh?oc=5",
-   "title": "실패 딛고 일군 버섯 외길 20년… 청도 박재석 대표, ‘대한민국 최고농업기술명인’ 등 2관왕",
+   "link": "https://news.google.com/rss/articles/CBMic0FVX3lxTFBGeHRFQ2FQdHNHUE5EX3oxRTYtZnNQQV94cmtmdk9yekFTTXE1ak5vWHdObDd6U0FQbHRHeU9vbFZpNmZ5dWI3bU1hWU5MaWVGRU54WFRLOVlyYmVkTWRFWHliSWxLb2dZOFlPbXRLWHB4anM?oc=5",
+   "title": "2027 수능 만점 삼수생 최민서 씨 '자존감 낮았을 때 여자친구가 버팀목'",
    "cat": "motivation",
    "label": "성공·동기부여",
    "score": 0,
    "core": []
   },
   {
-   "link": "https://www.youtube.com/watch?v=jN275GQciWQ",
-   "title": "더이상 이렇게 살 수 없다면 이걸 '굳이' 매일 해보세요 | 오현호의 '굳이 프로젝트 1기' 참가자 인터뷰 | 추천 강연 강의 듣기 | #목표 #꿈 #삶의가치 #성장 #발전 #성공",
+   "link": "https://www.youtube.com/watch?v=cHGaoAajLrY",
+   "title": "12번의 거절 끝에 돌아온 크리스 에반스❓ 〈어벤져스〉 복귀설 부인한 이유🤫#유퀴즈온더블럭 | YOU QUIZ ON THE BLOCK EP.373 | tvN 261216 방송",
    "cat": "motivation",
    "label": "성공·동기부여",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/cmtReferred/5CB1AA4A56E76E53E064ECE7A7064E8B",
-   "title": "[5만달성] 전국 보험설계사 권익보호에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5CB1AC7A370C34EFE064B49691C6967B",
-   "title": "초기 알츠하이머병 치료제 레켐비의 건강보험 적용 요청에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
-   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
    "score": 0,
    "core": []
   }
