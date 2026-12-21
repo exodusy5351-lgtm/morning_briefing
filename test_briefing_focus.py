@@ -203,8 +203,11 @@ check("caregiving" not in tabs and "motivation" not in tabs and "policy" not in 
 check(bf.tab_counts([("hospital_cost", "질병·치료비 리얼리티")])["reality"] == 1, "탭 기사 수 오류")
 
 # 11. 주력 담보(data/core_coverages.json): 설정 파일의 주제로 늘 가중, 아침열기와 겹치는 검색은 빼기
-core = bf.load_core_coverages()
+from datetime import date as _date
+core = bf.load_core_coverages(today=_date(2026, 12, 20))   # 날짜를 고정해 'from' 붙은 주제가 아직 안 켜진 날로 본다
 check(core and [t["name"] for t in core["topics"]] == ["간병인지원일당·간병", "간·폐·신장 통합치료비"], f"주력 담보 설정 읽기: {core}")
+core21 = bf.load_core_coverages(today=_date(2026, 12, 21))
+check(core21 and core21["topics"][0]["name"] == "비급여 암 통합치료비" and len(core21["topics"]) == 3, f"12/21부터 비통치 맨 앞: {core21}")
 it = {"title": "투석 환자 치료비 부담 급증", "summary": ""}
 b = bf.tag_core(it, core)
 check(b == core["title_bonus"] and it["core_hits"] == ["간·폐·신장 통합치료비"] and it["core_first"], f"주력 담보 제목 가산: {b} {it}")
