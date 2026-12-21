@@ -3,7 +3,7 @@
 import json
 import os
 import tempfile
-from datetime import date
+from datetime import date, timezone
 
 import morning_cards as mc
 
@@ -121,16 +121,12 @@ with tempfile.TemporaryDirectory() as d:
     check(saved["topics"] and saved["topics"][0] == "간·폐·신장 통합치료비" and set(saved) == {"date", "topics", "recent"} and all(set(e) == {"date", "topics"} for e in saved["recent"]), f"주제: {saved}")
     check(not mc.write_focus(date(2026, 12, 17), head, body, path=p), "같은 내용이면 다시 안 씀")
 
-# 7. 카드가 열리는 날: 메일 뒤 첫 영업일 06:00 (주말·공휴일 건너뜀) — 2026-12-20 승현님 '전날 아침열기로 새벽에'
+# 7. 카드 날짜 = 아침열기를 보낸 날 — 2026-12-22 승현님 '보낸 뒤 바로 띄우고, 안 쓴 날은 전날 것 유지'
 from datetime import datetime as _dt
 K = mc.KST
-check(mc.show_day_for(_dt(2026, 12, 17, 8, 35, tzinfo=K)) == date(2026, 12, 18), "목 아침 메일 → 금 카드")
-check(mc.show_day_for(_dt(2026, 12, 18, 8, 35, tzinfo=K)) == date(2026, 12, 21), "금 메일 → 월 카드")
-check(mc.show_day_for(_dt(2026, 12, 20, 22, 0, tzinfo=K)) == date(2026, 12, 21), "일 밤 예약 발송 → 월 카드")
-check(mc.show_day_for(_dt(2026, 12, 21, 0, 30, tzinfo=K)) == date(2026, 12, 21), "새벽 0시 반 메일 → 그날 카드")
-check(mc.show_day_for(_dt(2026, 12, 21, 6, 0, tzinfo=K)) == date(2026, 12, 22), "6시 넘으면 다음 날")
-check(mc.show_day_for(_dt(2026, 12, 24, 8, 35, tzinfo=K)) == date(2026, 12, 28), "성탄절(금) 건너뛰고 월 카드")
-check(mc.show_day_for(_dt(2026, 12, 20, 22, 47, tzinfo=K)) == date(2026, 12, 21), "일 22:47 실행 → 월 카드 준비")
+check(mc.show_day_for(_dt(2026, 12, 22, 8, 40, tzinfo=K)) == date(2026, 12, 22), "화 8:40 메일 → 화 카드")
+check(mc.show_day_for(_dt(2026, 12, 21, 23, 50, tzinfo=K)) == date(2026, 12, 21), "밤 메일 → 그날")
+check(mc.show_day_for(_dt(2026, 12, 21, 23, 50, tzinfo=timezone.utc)) == date(2026, 12, 22), "UTC 시각도 한국 날짜로")
 
 import email as _email
 def _h(subj, when, frm="boss@company.example"):
@@ -143,9 +139,11 @@ hdrs = [(b"1", _h("[필독] 아침열기 (12/17) ※ 가", "Thu, 17 Dec 2026 08:
         (b"6", _h("FW: [필독] 아침열기 (10/28, 화) ※ 옛 메일", "Sun, 20 Dec 2026 15:49:00 +0900", "me@naver.example")),
         (b"7", _h("RE: [필독] 아침열기 (12/18)", "Sun, 20 Dec 2026 16:00:00 +0900")),
         (b"8", _h("[필독] 아침열기 (10/30) .eml", "Sun, 20 Dec 2026 16:10:00 +0900"))]
-got = mc.pick_mails(hdrs, date(2026, 12, 21))
-check(set(got) == {"전속", "GA"} and got["전속"]["uid"] == b"2" and got["GA"]["uid"] == b"3", f"월요일 카드용 메일: {got}")
-check(mc.pick_mails(hdrs, date(2026, 12, 18))["전속"]["uid"] == b"1", "금요일 카드용 = 목 메일")
+got = mc.pick_mails(hdrs, date(2026, 12, 18))
+check(set(got) == {"전속", "GA"} and got["전속"]["uid"] == b"2" and got["GA"]["uid"] == b"3", f"금요일 카드용 메일: {got}")
+check(mc.pick_mails(hdrs, date(2026, 12, 17))["전속"]["uid"] == b"1", "목요일 카드 = 목 메일")
+check(mc.pick_mails(hdrs, date(2026, 12, 21)) == {}, "월요일에 메일이 없으면 아무것도 안 고름(앱은 전날 카드 유지)")
+check(mc.pick_mails(hdrs, date(2026, 12, 20)) == {}, "전달·답장·.eml 메일은 안 씀")
 k1 = mc.source_key(got)
 check(k1 == mc.source_key(dict(got)) and len(k1) == 16, "출처 표시는 같은 메일이면 같다")
 check(k1 != mc.source_key({"전속": got["전속"]}), "GA 메일이 더해지면 출처 표시가 바뀐다(다시 만듦)")

@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 """아침열기 카드: 아침열기 메일의 '영업방향'으로 이슈·제안·화법 카드를 만든다 (전속/GA 구분).
 
-흐름 (2026-12-20 승현님 "전날 올린 거로 하면 되잖아" → 새벽 6시 전에 열리게)
-  0) 카드가 열리는 날 = 메일이 온 뒤 처음 오는 영업일(주말·공휴일 제외)의 아침 6시.
-     - 목 8:30에 온 아침열기 → 금 아침 카드, 금 메일 → 월 카드, 전날 밤 예약 발송 → 다음 날 카드,
-       새벽 0~6시에 온 메일 → 그날 카드. 같은 날에 여러 통이면 마지막 것.
-     - GitHub 예약이 몇 시간씩 늦는 일이 있어 전날 저녁 18:47부터 새벽 04:47까지 네 번 돌린다.
-       같은 메일로는 한 번만 만들고(보관함의 출처 표시로 확인), 새 메일(예: GA)이 오면 그날 카드를 다시 만든다.
+흐름 (2026-12-22 승현님: "쓰는 날은 보낸 뒤 바로 새로 띄우고, 안 쓰는 날은 전날 것을 계속 보여 주자")
+  0) 카드 날짜 = 아침열기 메일을 보낸 날. 보통 8:30~9:00에 보내므로 평일 8:50·9:10·9:30·10:00·11:00에 본다
+     (GitHub 예약이 늦거나 빠지는 날이 있어 여러 번). 그날 메일이 없으면 아무것도 안 만들고,
+     앱은 보관함의 가장 최근 카드(전날 것)를 그대로 보여 준다.
+     같은 메일로는 한 번만 만들고(보관함의 출처 표시로 확인), 새 메일(예: GA)이 오면 그날 카드를 다시 만든다.
   1) 승현님 Gmail(MAIL_USERNAME, 앱 비밀번호 MAIL_APP_PASSWORD)에서 그날 카드용 "아침열기" 메일을 IMAP으로 읽는다.
      - 제목에 [GA]가 있으면 GA 카드, 아니면 전속 카드. 모닝브리핑이 보낸 메일([모닝브리핑])은 뺀다.
      - 같은 날 여러 통이면 회사 주소에서 온 마지막 것(없으면 마지막 것)을 쓴다.
@@ -199,14 +198,8 @@ def is_business_day(d):
 
 
 def show_day_for(when):
-    """메일(또는 지금) 시각 → 카드가 열릴 날: 그 시각 뒤에 오는 첫 영업일 06:00"""
-    when = when.astimezone(KST)
-    d = when.date()
-    if when.time() >= time(OPEN_HOUR):
-        d += timedelta(days=1)
-    while not is_business_day(d):
-        d += timedelta(days=1)
-    return d
+    """메일(또는 지금) 시각 → 카드 날짜 = 그 시각의 한국 날짜(보낸 날 바로 띄움)"""
+    return when.astimezone(KST).date()
 
 
 def day_label(d):
@@ -788,7 +781,7 @@ def main(argv=None, now=None):
     force = "--force" in argv or os.environ.get("MORNING_CARDS_FORCE") == "1"
     now = now or datetime.now(KST)
     target = show_day_for(now)
-    log(f"[아침열기 카드] 지금 {now.astimezone(KST):%m/%d %H:%M} → {day_label(target)} 아침 카드 준비")
+    log(f"[아침열기 카드] 지금 {now.astimezone(KST):%m/%d %H:%M} → {day_label(target)} 보낸 아침열기로 카드 준비")
     user = os.environ.get("MAIL_USERNAME", "").strip()
     pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
     if not (user and pw):
