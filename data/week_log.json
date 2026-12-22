@@ -43,6 +43,14 @@
    "core": []
   },
   {
+   "link": "https://news.google.com/rss/articles/CBMijgFBVV95cUxPTWh1aHhTRGJvQVhMN09HZTRfV1pIZkRfaURCaXc2NDVXYURMTngwSXA2QVlaT0RwNXpHaHNtMVZXTlRoNjdUMnhjSjhfV051OHZ5MmJHWHoxd1ZFMzJRcGU2YTVUVmpMSUtRUTQ5d1o4ZFJ6NlZDanl6S3BhRWZEaUVTQjgxMHE3T0laYnRn?oc=5",
+   "title": "[단독] 내년 車보험료 1% 내리고, 실손보험료는 9% 올라",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 4,
+   "core": []
+  },
+  {
    "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE5WY1I3VmNaV254bmtfYmtYMFFPcVJhZVJWRHdzODlQeWxnamM0UjFuNm9VMkx4QjhnbG9yMk5nMjZBVlNLMTRvRlZvMGdiSzQtNExZcVlVQkhqTWJ2bWhuajhsWDNMY1NZdnh6elVB?oc=5",
    "title": "약 부작용 진료비 보상 한도, 3000만→5000만 원",
    "cat": "product_trend",
@@ -51,18 +59,34 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiZEFVX3lxTFBMeUw4ejB4bUZrQWpnSkJCMVJWUVFVMFhwUUQzZVZlT3pybzJudnRhWGVkUWlEelJZUmdZMzRJVU5QY0wwZGFITExFZ25xdzVIcHFYSjBsSzQ3RDVOeTdBUUY2MHQ?oc=5",
-   "title": "지역·필수·공공 의료 기피 가장 큰 이유는 ‘비급여 진료’",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 2,
-   "core": []
-  },
-  {
    "link": "https://www.youtube.com/watch?v=dZ5sR_crVmw",
    "title": "무기력과 두려움에 가로막힌 삶을 어떻게 하면 대전환시킬 수 있을까?  | 오현호 파일럿, '부시 파일럿 저자' | #성장 #습관 #루틴",
    "cat": "motivation",
    "label": "성공·동기부여",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/cmtReferred/5CB1AA4A56E76E53E064ECE7A7064E8B",
+   "title": "[5만달성] 전국 보험설계사 권익보호에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5CB1AC7A370C34EFE064B49691C6967B",
+   "title": "초기 알츠하이머병 치료제 레켐비의 건강보험 적용 요청에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
+   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
    "score": 0,
    "core": []
   }
