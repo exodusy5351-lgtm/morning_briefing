@@ -79,6 +79,18 @@ const d1 = await (await call("/api/push/send", { code: "owner-123456", method: "
 const d2 = await (await call("/api/push/send", { code: "owner-123456", method: "POST", body: JSON.stringify({ title: "t", body: "b", day: "2026-12-21" }) })).json();
 ok(!d1.skipped && d1.sent === 1 && d2.skipped === true, "하루 한 번 " + JSON.stringify([d1, d2]));
 const sent = captured.find(c => c.u.includes("abc123"));
+// 자료실 약관 표(승현님 코드로만)
+ok((await (await call("/api/owner/yakgwan", { code: "owner-123456" })).json()).riders.length === 0, "yakgwan empty");
+ok((await call("/api/owner/yakgwan", { code: "rc-654321" })).status === 403, "rc blocked from yakgwan");
+ok((await call("/api/owner/yakgwan/import", { code: "owner-123456", method: "POST", body: JSON.stringify({ product: "p", riders: [] , s8: [], s5: [] }) })).status === 400, "yakgwan empty import refused");
+ok((await call("/api/owner/yakgwan/import", { code: "owner-123456", method: "POST", body: JSON.stringify({ product: "p", riders: [{ no: "../x", name: "a", tbl: [] }], s8: [], s5: [] }) })).status === 400, "yakgwan bad no refused");
+const yk = { product: "THE FIT", riders: [{ no: "14-1-1", name: "간병 특약", p: [351, 354], tbl: [] }], s8: [{ k: "C080", n: "후발성 백내장 수술", j: 1, p: 1199 }], s5: [] };
+const yr = await call("/api/owner/yakgwan/import", { code: "owner-123456", method: "POST", body: JSON.stringify(yk) });
+ok(yr.status === 200 && (await yr.json()).riders === 1, "yakgwan import");
+const yg = await (await call("/api/owner/yakgwan", { code: "owner-123456" })).json();
+ok(yg.product === "THE FIT" && yg.riders[0].no === "14-1-1" && yg.s8.length === 1 && yg.updated, "yakgwan read back");
+ok((await call("/api/owner/yakgwan/import", { code: "rc-654321", method: "POST", body: JSON.stringify(yk) })).status === 403, "rc cannot import yakgwan");
+
 writeFileSync(process.argv[3], JSON.stringify({
   body: Buffer.from(sent.init.body).toString("base64"),
   headers: sent.init.headers, vapidPub: key.publicKey,

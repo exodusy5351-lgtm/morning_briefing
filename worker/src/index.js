@@ -9,6 +9,8 @@
 // GET /api/owner/index · /api/owner/day/날짜 · /api/owner/img/날짜/파일.png
 // 승현님 전용 영업방향 칼럼(주제별, 근거 기사 포함) — KV의 owner/columns/all.json 한 칸
 // GET  /api/owner/columns          칼럼 전체 {updated, columns:[...], inbox:[...]}
+// GET  /api/owner/yakgwan          자료실 약관 표 {product, updated, riders:[...], s8:[...], s5:[...]} (약관 원문은 리포에 없고 여기에만)
+// POST /api/owner/yakgwan/import   약관 표 파일 넣기(통째로 바꿈)
 // POST /api/owner/columns/import   칼럼 묶음 파일 넣기 {columns:[...]} — 같은 id는 바꾸고 나머지는 둔다
 //
 // 접속 코드 없이 되는 것(사이트 주소에서 온 요청만):
@@ -154,6 +156,35 @@ async function columnsRoute(path, req, env, cors) {
   return null;
 }
 
+// ---- 자료실: 약관 표(승현님 전용) ----
+// 약관 원문·요약은 공개 리포에 두지 않고 KV owner/yakgwan/ 한 칸에만 둔다.
+const YAK_KEY = "owner/yakgwan/current.json";
+const YAK_MAX = 4_000_000;   // 약관 표 파일 최대 크기(글자 수)
+const YAK_NO_RE = /^[0-9A-Za-z\-]{1,20}$/;
+
+function validYak(b) {
+  if (!b || typeof b !== "object" || typeof b.product !== "string" || b.product.length > 200) return false;
+  const { riders, s8, s5 } = b;
+  if (!Array.isArray(riders) || !riders.length || riders.length > 3000) return false;
+  if (!Array.isArray(s8) || s8.length > 5000 || !Array.isArray(s5) || s5.length > 2000) return false;
+  return riders.every(r => r && YAK_NO_RE.test(r.no || "") && typeof r.name === "string" && r.name.length <= 300 && Array.isArray(r.tbl || []));
+}
+
+async function yakRoute(path, req, env, cors) {
+  if (path === "/yakgwan" && req.method === "GET") {
+    const obj = await env.CARDS.get(YAK_KEY, "arrayBuffer");
+    return obj ? kvJson(obj, cors) : json({ product: "", riders: [], s8: [], s5: [] }, 200, cors);
+  }
+  if (path === "/yakgwan/import" && req.method === "POST") {
+    const body = await readBody(req, YAK_MAX);
+    if (!validYak(body)) return json({ error: "yakgwan" }, 400, cors);
+    const next = { product: body.product, updated: new Date().toISOString(), riders: body.riders, s8: body.s8, s5: body.s5 };
+    await env.CARDS.put(YAK_KEY, JSON.stringify(next));
+    return json({ ok: true, riders: next.riders.length, s8: next.s8.length, s5: next.s5.length }, 200, cors);
+  }
+  return null;
+}
+
 async function pushSend(body, env, cors) {
   const title = String(body.title || "아침열기 News").slice(0, 60);
   const text = String(body.body || "").slice(0, 160);
@@ -234,6 +265,10 @@ export default {
       if (sub === "/columns" || sub.startsWith("/columns/")) {
         const c = await columnsRoute(sub, req, env, cors);
         return c || json({ error: "path" }, 404, cors);
+      }
+      if (sub === "/yakgwan" || sub.startsWith("/yakgwan/")) {
+        const y = await yakRoute(sub, req, env, cors);
+        return y || json({ error: "path" }, 404, cors);
       }
       const r = await cardRoute(sub, "owner/cards/", env, cors);
       return r || json({ error: "path" }, 404, cors);

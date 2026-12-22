@@ -58,6 +58,25 @@ body.view-hist .container > *:not(header):not(#hist-view) { display: none !impor
 body:not(.view-hist) #hist-view { display: none; }
 body.view-col .container > *:not(header):not(#col-view) { display: none !important; }
 body:not(.view-col) #col-view { display: none; }
+body.view-lib .container > *:not(header):not(#lib-view) { display: none !important; }
+body:not(.view-lib) #lib-view { display: none; }
+/* ---------------- 자료실: 약관 찾기(yakgwan.js) ---------------- */
+.yk-src { font-size: 0.8rem; color: var(--text-muted); margin: 4px 2px 10px; line-height: 1.45; word-break: keep-all; }
+.yk-card { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+.yk-card h3 { margin: 0; font-size: 1rem; line-height: 1.4; color: var(--text-main); word-break: keep-all; }
+.yk-meta { font-size: 0.76rem; color: var(--text-muted); margin-bottom: 4px; }
+.yk-big { font-size: 1.7rem; font-weight: 800; color: #c2581b; line-height: 1.15; margin-top: 4px; }
+.yk-easy { font-size: 0.9rem; color: var(--text-sub); margin: 8px 0 0; line-height: 1.5; word-break: keep-all; }
+.yk-easy small { color: var(--text-muted); font-weight: 700; }
+.yk-lbl { font-size: 0.76rem; font-weight: 800; color: #c2581b; margin-top: 10px; }
+.yk-q { background: var(--bg-body); border-radius: 10px; padding: 9px 11px; font-size: 0.88rem; line-height: 1.55; margin-top: 5px; color: var(--text-main); word-break: keep-all; }
+.yk-t { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 6px; }
+.yk-t td { border-top: 1px solid var(--border-color); padding: 7px 4px; vertical-align: top; color: var(--text-main); }
+.yk-t td:last-child { text-align: right; font-weight: 800; white-space: nowrap; padding-left: 10px; }
+.yk-card details { margin-top: 10px; }
+.yk-card summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; min-height: 32px; padding-top: 4px; color: var(--accent-primary); }
+.yk-warn { font-size: 0.78rem; color: #b4532a; margin-top: 8px; }
+.yk-more { width: 100%; margin-top: 4px; }
 #cards-view { margin-bottom: 1.5rem; }
 .cv-box { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 18px; padding: 16px; box-shadow: var(--shadow-sm); }
 .cv-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 2px 10px; }
