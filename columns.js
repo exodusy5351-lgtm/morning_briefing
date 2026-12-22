@@ -9,9 +9,25 @@
   'use strict';
   var API = 'https://achim-cards.exodusy5351.workers.dev';
   var KEY_CODE = 'achim_card_code', KEY_ROLE = 'achim_role';
-  var CATS = [['all', '전체'], ['이슈', '제도·이슈'], ['담보', '담보']];
+  // 테마 필터(승현님 12/22): 칼럼 하나가 테마 여러 개에 들어갈 수 있다. 새 칼럼은 제목·태그 낱말로 테마를 고른다.
+  var THEMES = [
+    ['암', ['bitongchi', 'recovery', 'yusaam'], /암|비통치|비특치/],
+    ['뇌·심장', ['suntong', 'icu'], /뇌|심장|순환|순통치|중환자실/],
+    ['수술비', ['5dae', 'jongsurg'], /수술비/],
+    ['간병·치매', ['gangbyeong', 'lecanemab'], /간병|치매|레켐비/],
+    ['실손 대체', ['silson', 'account', 'bitongchi', 'jongsurg', '5dae', 'yusaam', 'lecanemab'], /실손/],
+    ['절판·제도', ['guideline', 'premium', 'uw'], /절판|가이드라인|보험료 인상|예정이율|U\/W/],
+    ['만성질환', ['ganpye', 'ontong'], /간폐신|간·폐·신장|투석|만성|고혈압|당뇨|근골격/],
+    ['리모델링', ['dangdang', 'myfit', 'ontong', 'gangbyeong'], /리모델링|새로고침|종전환|대체계약/],
+    ['운전자·생활', ['driver', 'geupbaesu'], /운전자|급배수|배상책임|가정생활/]
+  ];
+  function themesOf(c) {
+    var txt = [c.title || ''].concat(c.tags || []).join(' ');
+    return THEMES.filter(function (t) { return t[1].indexOf(c.id) >= 0 || (THEMES.every(function (u) { return u[1].indexOf(c.id) < 0; }) && t[2].test(txt)); })
+      .map(function (t) { return t[0]; });
+  }
   var NEW_DAYS = 9;   // 토요일 주간 업데이트가 다음 주 내내 '새 내용'으로 보이게
-  var st = { root: null, data: null, cat: 'all', q: '', cur: null, apiReady: null, scrollY: 0 };
+  var st = { root: null, data: null, theme: '', q: '', cur: null, apiReady: null, scrollY: 0 };
 
   function h(tag, attrs, kids) {
     var el = document.createElement(tag);
@@ -126,12 +142,16 @@
     st.cur = null;
     var cols = (st.data.columns || []).slice().sort(function (a, b) { return lastDate(b) < lastDate(a) ? -1 : lastDate(b) > lastDate(a) ? 1 : 0; });
     var q = norm(st.q);
-    var shown = cols.filter(function (c) { return (st.cat === 'all' || c.cat === st.cat) && (!q || norm(textOf(c)).indexOf(q) >= 0); });
+    var shown = cols.filter(function (c) { return (!st.theme || themesOf(c).indexOf(st.theme) >= 0) && (!q || norm(textOf(c)).indexOf(q) >= 0); });
     st.root.innerHTML = '';
     var head = h('div', { class: 'col-head' }, [h('h2', { text: '영업방향 칼럼' }), h('span', { text: cols.length + '편 · 승현님 전용' })]);
-    var chips = h('div', { class: 'col-chips', role: 'tablist' });
-    CATS.forEach(function (c) {
-      chips.appendChild(h('button', { type: 'button', class: st.cat === c[0] ? 'on' : '', text: c[1], onclick: function () { st.cat = c[0]; list(); } }));
+    var chips = h('div', { class: 'col-chips', role: 'group', 'aria-label': '테마로 거르기' });
+    [['', '전체', cols.length]].concat(THEMES.map(function (t) {
+      return [t[0], t[0], cols.filter(function (c) { return themesOf(c).indexOf(t[0]) >= 0; }).length];
+    })).forEach(function (t) {
+      if (t[0] && !t[2]) return;
+      chips.appendChild(h('button', { type: 'button', class: st.theme === t[0] ? 'on' : '', 'aria-pressed': st.theme === t[0] ? 'true' : 'false',
+        onclick: function () { st.theme = st.theme === t[0] ? '' : t[0]; list(); } }, [t[1], h('small', { text: ' ' + t[2] })]));
     });
     var search = h('input', { type: 'search', class: 'col-q', placeholder: '담보·주제로 찾기', 'aria-label': '칼럼 찾기', value: st.q });
     var timer;
@@ -172,6 +192,11 @@
     st.root.innerHTML = '';
     var art = h('article', { class: 'cv-box col-art' });
     art.appendChild(h('button', { type: 'button', class: 'cv-link col-back', text: '‹ 칼럼 목록', onclick: function () { list(); window.scrollTo(0, st.scrollY || 0); } }));
+    var th = h('div', { class: 'col-themes' });
+    themesOf(c).forEach(function (t) {
+      th.appendChild(h('button', { type: 'button', text: '# ' + t, onclick: function () { st.theme = t; list(); window.scrollTo(0, 0); } }));
+    });
+    art.appendChild(th);
     var chips = h('div', { class: 'col-tags' }, [h('span', { text: c.channel || '전속' })]);
     (c.tags || []).forEach(function (t) { chips.appendChild(h('span', { text: t })); });
     if (c.period) chips.appendChild(h('span', { class: 'g', text: c.period }));

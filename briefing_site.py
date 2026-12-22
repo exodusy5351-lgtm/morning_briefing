@@ -20,7 +20,7 @@ def build_trend_html(trend_top):
 
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "12"
+APP_ASSET_VERSION = "13"
 
 
 SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")

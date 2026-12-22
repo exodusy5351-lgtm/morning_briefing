@@ -193,6 +193,10 @@ body:not(.view-col) #col-view { display: none; }
 .col-head h2 { font-size: 1.25rem; margin: 0; }
 .col-head span { font-size: 0.8rem; color: var(--text-muted); }
 .col-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.col-chips small { opacity: 0.7; font-size: 0.78em; }
+.col-themes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.col-themes button { font: inherit; font-size: 0.85rem; font-weight: 700; padding: 6px 12px; min-height: 34px; border-radius: 99px; border: 1px solid #1e3a8a; background: none; color: #1e3a8a; }
+[data-theme="dark"] .col-themes button { color: #93c5fd; border-color: #93c5fd; }
 .col-chips button { font: inherit; font-size: 0.85rem; padding: 7px 13px; min-height: 38px; border-radius: 99px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-sub); }
 .col-chips button.on { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
 .col-q { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); margin-bottom: 10px; }
