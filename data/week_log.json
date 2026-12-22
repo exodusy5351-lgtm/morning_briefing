@@ -1,66 +1,111 @@
 {
- "2026-12-22": [
+ "2026-12-23": [
   {
-   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE1WUkt1TkhGMWhVaUJ1OG55U2dmUDh1dlZLYzlMaTlzclY0UVBkZGJyQ3luZ3RlMERPYnJiTExlTk9UN2pXa1Vxd05XQ09Uc3JFSHV6NE9FUk1vUFVhLWhyUXQxWGJvUVMycFNN0gFvQVVfeXFMTnVZSWFxdGR4VkJIWm95RW1JaUtDV3Q3aE4ydzBESjlvMUppVFd2TVN5ZWpDZWU5NGFOQUlmamdLS1VNZjhUUHlCTHNyTDVhNUhRZlMyWF9rSy1pZVB0ai1lTkpiMHhJQjFMLUktWWhR?oc=5",
-   "title": "\"임핀지, 제한병기 소세포폐암 치료 패러다임 바꾼 치료 옵션\"",
+   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250614&menuNo=200218",
+   "title": "계리감리 상시감시 운영체계를 본격 가동하여 보험사 가정관리의 적정성을 촘촘히 감독하겠습니다",
+   "cat": "fss_official",
+   "label": "금감원 공식",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250615&menuNo=200218",
+   "title": "높은 보험료가 부담되는 실손보험 가입자께서는 다양한 보험료 절감제도를 적극 활용하세요!",
+   "cat": "fss_official",
+   "label": "금감원 공식",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE1uRjIyN3hFQmlfclVOc3JtZ0YzT3J5NU9hZHhEQzJ4aUtuQmxFXzNHUWFwenR2cjhPZ1RfTU1lM3FnWnJXYlIxcjdsVzdXRWlsbGVNMA?oc=5",
+   "title": "내년 공무원 단체실손도 5세대로⋯12만명 의료비 보장 달라진다",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
+   "score": 4,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE1rY3U2WjJEWE9RT3VodWNWMkhnSHJoYlJsdFlaSW16MjFUUW1mR3pRc29kMzBfMUdmQi1IenZ4dnBMNTA5UWFWMDB6MkdtV0hpb3V3aTZ3?oc=5",
+   "title": "실손 축소에 비급여 가격은 깜깜이...환자만 치료비 독박",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
+   "score": 2,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1ZTWFSdUZOUE5KOU9LOW1zV3lqaTM4NTdqU25XaklXb1NzUGsyNjhMT3FvbEd1dlFJcDE0dF9mWGZlZ2txTW1oTE80c1RvUUJFV09SYm9rc3pGYTZMeUZuMzl0VFNmcHZvaWRXRQ?oc=5",
+   "title": "폐암 면역항암제 치료 중 뇌 호르몬 생성세포까지 공격할 수 있다",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 11,
    "core": [
+    "비급여 암 통합치료비",
     "간·폐·신장 통합치료비"
    ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE1FUUIycDd1VWFkWkJEOXNZbUxRbGpBaXk4cU5Vb1YxdWQwWHpmNDNtUlYtLTdtU0tleE1SN0IxR3JxbGVJalcwWHJSS3lOX0o1RE5pV3kyMWlKN0xHdFZ3ddIBYEFVX3lxTE1FUUIycDd1VWFkWkJEOXNZbUxRbGpBaXk4cU5Vb1YxdWQwWHpmNDNtUlYtLTdtU0tleE1SN0IxR3JxbGVJalcwWHJSS3lOX0o1RE5pV3kyMWlKN0xHdFZ3dQ?oc=5",
-   "title": "에이비엘바이오 \"담도암 치료제 후보 임상기술료 80억원 수령\"",
+   "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTFBSVlpWWkJneTlMRlN1Z0k0RXpfTEZsTFh0QVNmZHhPcEhIT3JKU1o2OFcyWFJETm9LZFVVVzBvWmZUYlo1enl0dlZkZ2lPU3ZDNkRodTB1aXlkZm9wT2pxcE5JZEdwQQ?oc=5",
+   "title": "\"5% 아니면 100%\" 항암제 급여 이분법 깨질까… 전이성 유방암 '선별급여' 급물살",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 10,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE9HWXpaVHgydWU4UExfdi1pZEhfV3NBMXlpdlBaSmJnSFZmcTFYXzFmTm5obVNDWVlpTjlWeGtMTlZXVDZTTDhuaTl6MmVMcWdRWmhacU5tb3kwalhvNk1pTW5KWkdEVFdDSFc5NVFtSm0?oc=5",
-   "title": "전립선암 치료 새 판 짜는 '플루빅토'…환자 접근성 변곡점",
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE80NUJfSy14RTg0UnpGSHhBcHZWbUNfS0dtd01mRXo0c2hqXzdTbUJqeF9SSHltc2ZYUXVSQ2k4SlNpODBfVlZZLVZlb2Q5dTE2REZ3dENZcEV4N19TZTFSLVZWWmdSSTcxSm5fQQ?oc=5",
+   "title": "해외서는 급여적용하는데...\"HER2 유방암 치료제 '엔허투' 보장성 확대해야\"",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 7,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTFBHU0p4Z3ZETlBYVTZIdWJYX0xwUTFWZEFNc2x2VUUta2FIdFJZZ1drbzJfTDlmWjhlczZqNGZVR21hdjVlcVR1NnhUUTBMU2RRSDUxVWFB?oc=5",
-   "title": "GSK, ADC 항암제 전 임상 등록 중단…패혈증 사망 조사",
+   "link": "https://news.google.com/rss/articles/CBMic0FVX3lxTE5uYmstVHlISVU1Um5WeC1hZFQ4MC1Cc1NGV2RPa29xMm9fbmlYXzhKN3gyaDQyMmVTMTdFSmwxUm1haFpPNkpLSy1zSzB5Ty1tM0FCNHZWUzlkS2lXT3I0XzRvTU0xUWxXWG1lb2F3bG9GRkHSAXdBVV95cUxNclZ5T25iS2RVeFd3VTZHVlVBTzljdmg3Sjc1MXNhRkxucjNhV08tOEVXX1lib3hRRmVYYmVKZ2w1RjhQTFRlRGJJSWxxN1d6cTc4Mzk1ZkUwNk5TblZYR1gwb1Z3b3dERU1raXhPd1Q5eVAya0NYVQ?oc=5",
+   "title": "SK바이오팜, 방사성 항암제 첫 환자 투여…글로벌 1상 본격화",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 7,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiUEFVX3lxTFA4Yk15ZDJzRC1yN3BvWi1XcmN6X19wdjJDYWk0dWhlUG9KajJqeXVQdXNsNlpBYWdabTFfejdLWTE3bHNVNG9fNWVLQlFVeFBX?oc=5",
-   "title": "같은 로봇수술도 2500만원 vs 1550만원… ‘고무줄 가격’에 과잉 권유 논란도",
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE10Tm5VX1hfdzFnd1IzaVU2ckR4d0VxbmVJLXNYQk5iZVJZZXJham9mbWtGYzFYR1Z0VFp1STM5LWtFUEZRVnRQSVNndDU4RHpyWHdSMl9Ha1JwTVRXUzFjQWtHY3M3R1pqRWVMNzRR?oc=5",
+   "title": "간병인력 국가 통합관리 추진…‘정보시스템’ 신설 의료법 발의",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 6,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiYkFVX3lxTE1DR0gxVnhLcDZQa05raFFFNHY4T1BfWVFLLUxkd2RZakNfUjNiSnlJOVhTX3FTVjBGaGdLRzNtdXRlRkJTSWFxTEdEbXhwcWN1eUtvNjNYV2JhckdUUVVZV0RB?oc=5",
+   "title": "암보험·3대질병보험·유병자보험·간병비보험·치아보험, 가입 전 비교할 사항은?",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 6,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE9qWTRIbnlPRW9vLWJCSTB1SG5GbVRSdWdqQUlsVnk4RTFRdUVnQ3BuWnBmWThneWJrQmVvUEFWM0hGR05GNkk1eHJLU0JOU2N1QUpmaHVKWmF4SlA1SmtEWdIBeEFVX3lxTE8zMTVobEhqZDdtdmZHZm1DeDJZMjVWU0NOa0p3dHJ1RHR2NzlwNFQycXpGa3RveDRESDk1bkF6MW1LQnEyVXlvY1pZMzlab3Z4aVcxajhxTC1FVTFxVVktRWJPS3FINkl5ZlVsaDdLMVVOMHdVOUtqaA?oc=5",
+   "title": "실손보험료 아끼려면 이렇게…\"60대 여성 연 최대 186만원 절감\"",
    "cat": "product_trend",
    "label": "상품·시장 동향",
-   "score": 9,
+   "score": 5,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMijgFBVV95cUxPTWh1aHhTRGJvQVhMN09HZTRfV1pIZkRfaURCaXc2NDVXYURMTngwSXA2QVlaT0RwNXpHaHNtMVZXTlRoNjdUMnhjSjhfV051OHZ5MmJHWHoxd1ZFMzJRcGU2YTVUVmpMSUtRUTQ5d1o4ZFJ6NlZDanl6S3BhRWZEaUVTQjgxMHE3T0laYnRn?oc=5",
-   "title": "[단독] 내년 車보험료 1% 내리고, 실손보험료는 9% 올라",
+   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTFBtakNXSnRwcjBJSTVkQUhrVmQ1c2NNNTRoWFBSRDloUmVjRXRnOVVHcGp6TGFrb1RzX09mNUdReE5MbWY0QTRYM3hlWTM0d3p1VlBpVHIyNG1jaUxrbmlOTl96YURLSEQtSG90M2ViTVl4Zw?oc=5",
+   "title": "부담 커진 실손보험료…\"갈아타지 않고도 줄인다\"",
    "cat": "product_trend",
    "label": "상품·시장 동향",
-   "score": 4,
+   "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE5WY1I3VmNaV254bmtfYmtYMFFPcVJhZVJWRHdzODlQeWxnamM0UjFuNm9VMkx4QjhnbG9yMk5nMjZBVlNLMTRvRlZvMGdiSzQtNExZcVlVQkhqTWJ2bWhuajhsWDNMY1NZdnh6elVB?oc=5",
-   "title": "약 부작용 진료비 보상 한도, 3000만→5000만 원",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 4,
-   "core": []
-  },
-  {
-   "link": "https://www.youtube.com/watch?v=dZ5sR_crVmw",
-   "title": "무기력과 두려움에 가로막힌 삶을 어떻게 하면 대전환시킬 수 있을까?  | 오현호 파일럿, '부시 파일럿 저자' | #성장 #습관 #루틴",
+   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFB6SkMtMmJOcmJEemp2a1ZHUGE3VjA5enhPQ0syMVQxMHdobVpLTGR1RWtMOV9MenVaUXVaTzh2eXRLVFNTR3JWWkNRNm1yMjluYVQ1a1pPOTFzb0JNYzA3N0ZIb1kzU09kZXp1Wi04UQ?oc=5",
+   "title": "슬럼프 딛고 다시 타석으로…삼성 최형우, 대구 동도초서 마음 수업",
    "cat": "motivation",
    "label": "성공·동기부여",
    "score": 0,
