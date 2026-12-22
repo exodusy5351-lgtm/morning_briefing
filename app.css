@@ -249,3 +249,7 @@ body:not(.view-col) #col-view { display: none; }
 .col-more ul { margin: 8px 0 2px; padding-left: 18px; }
 .col-dates { font-size: 0.8rem; color: var(--text-muted); margin-top: 14px; }
 .col-copy { margin-top: 10px; }
+
+.col-past { margin-top: 18px; padding: 10px 14px; border-radius: 12px; background: rgba(100, 116, 139, 0.08); }
+.col-past summary { font-weight: 700; color: var(--text-sub); cursor: pointer; min-height: 32px; line-height: 32px; }
+.col-past p { font-size: 0.9rem; color: var(--text-sub); margin: 6px 0; line-height: 1.7; word-break: keep-all; }

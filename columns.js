@@ -70,6 +70,7 @@
   // 최신 내용이 위로: 섹션을 쓴 날짜(가장 최근) 기준 내림차순, 같은 날은 원래 순서
   function sortedSections(c) {
     return (c.sections || []).map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
+      if (!!a.s.past !== !!b.s.past) return a.s.past ? 1 : -1;   // '지난 흐름'은 늘 맨 아래
       var da = secDate(a.s), db = secDate(b.s);
       return da === db ? a.i - b.i : (da < db ? 1 : -1);
     }).map(function (x) { return x.s; });
@@ -209,6 +210,12 @@
     // 최신 내용이 위, 과거에 쓴 내용은 아래로
     sortedSections(c).forEach(function (s) {
       var ds = (s.from_dates || []).slice().sort();
+      if (s.past) {   // 지난 흐름: 접어 두고, 한 줄씩 보여 줌
+        var det = h('details', { class: 'col-past' }, [h('summary', { text: (s.heading || '지난 흐름') + (ds.length ? ' · ' + md(ds[0]) + '~' + md(ds[ds.length - 1]) : '') })]);
+        String(s.body || '').split(/\n+/).forEach(function (l) { if (l.trim()) det.appendChild(h('p', { text: l.trim() })); });
+        art.appendChild(det);
+        return;
+      }
       var when = ds.length ? md(ds[ds.length - 1]) + (ds.length > 1 ? ' 외 ' + (ds.length - 1) + '일' : '') : '';
       var sec = h('section', { class: 'col-sec' + (s.added ? ' added' : '') }, [
         h('div', { class: 'col-when' }, [h('span', { text: when }), s.added ? h('b', { text: '덧붙임' }) : null]),
