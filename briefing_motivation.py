@@ -178,6 +178,10 @@ def pick_articles(cands_by_field, cfg, today, shown, recent_titles=(), similar=N
         for raw in cands_by_field.get(f["id"], []):
             if raw["link"] in shown or (similar and any(similar(raw["title"], t) for t in recent_titles)):
                 continue
+            if _has(f"{raw.get('source', '')} {raw['link']}", cfg.get("block_sources", [])):
+                continue   # 외국 사이트 기계 번역 기사
+            if f.get("need_words") and not _has(raw["title"], f["need_words"]):
+                continue   # 분야와 맞는 말이 제목에 있어야 함(예: 영업 1등 칸에 '판매·영업·고객')
             s = judge_title(raw["title"], cfg)
             if s is None:
                 continue

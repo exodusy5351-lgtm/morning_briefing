@@ -108,6 +108,18 @@ def test_feed_url():
     assert bm.feed_url({}) is None
 
 
+def test_sales_field_needs_sales_words_and_no_foreign_source():
+    sales = next(f for f in CFG["fields"] if f["id"] == "sales_champion")
+    cfg = dict(CFG, fields=[sales])
+    t = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    cands = {"sales_champion": [
+        {"title": "체스 선수, 국제 그랜드마스터 칭호 위해 노력하며 극복한 도전", "link": "https://news.google.com/a", "source": "Vietnam.vn", "datetime": t},
+        {"title": "마스터 칭호 달성한 비결은 끝까지 포기하지 않은 도전", "link": "https://news.google.com/b", "source": "한국일보", "datetime": t},
+        {"title": "현대차 판매왕 10년 연속 달성…비결은 고객 기록", "link": "https://news.google.com/c", "source": "한국경제", "datetime": t},
+    ]}
+    got = bm.pick_articles(cands, cfg, TODAY, set())
+    assert [r["link"][-1] for r, _ in got] == ["c"], got
+
 if __name__ == "__main__":
     import sys
     fails = 0
