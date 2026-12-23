@@ -88,6 +88,7 @@ def fake_shot(pages, out_dir):
     return [os.path.join(out_dir, n + ".png") for n in names]
 
 
+mc.CARD_LAYOUT = "multi"   # 예전 4장 방식(설정으로 되돌릴 수 있게 남겨 둠)
 specs, pngs, rec = mc.make_cards({"전속": {"subject": "[필독] 아침열기 ※ 반복보장", "text": SAMPLE},
                                   "GA": {"subject": "[GA] 아침열기 ※ 독감", "text": SAMPLE}},
                                  date(2026, 12, 17), screenshot=fake_shot, out_dir="/tmp/achim_test")
@@ -98,6 +99,14 @@ check(all(c["link"] == "" for c in rec["cards"]), "아침열기 카드에 링크
 doc = dict(shots)["j_03_talk"]
 check("고객님, 요즘은" in doc and mc.FOOTNOTE in doc and "전속" in doc, "화법 카드 HTML")
 check("9.9%" not in "".join(d for _, d in shots), "카드에 실적 숫자가 들어감")
+shots.clear()
+mc.CARD_LAYOUT = "one"
+specs, pngs, rec = mc.make_cards({"전속": {"subject": "[필독] 아침열기 ※ 반복보장", "text": SAMPLE},
+                                  "GA": {"subject": "[GA] 아침열기 ※ 독감", "text": SAMPLE}},
+                                 date(2026, 12, 17), screenshot=fake_shot, out_dir="/tmp/achim_test")
+check(len(pngs) == 2 and pngs[0].endswith("j_00_one.png") and pngs[1].endswith("g_00_one.png"), f"1매형 PNG: {pngs}")
+check(rec["cover"]["file"] == "j_00_one.png" and [c["tag"] for c in rec["cards"]] == ["GA · 표지"], f"1매형 앱 기록: {rec}")
+check("9.9%" not in "".join(d for _, d in shots), "1매형 카드에 실적 숫자가 들어감")
 check(all(len(os.path.basename(p)) <= 44 for p in pngs), "파일 이름이 보관함 규칙(40자)보다 김")
 
 # 5. 메일 구조 읽기(BODYSTRUCTURE): 첨부 영상·PPT는 건너뛰고 글자 부분만
@@ -147,6 +156,28 @@ check(mc.pick_mails(hdrs, date(2026, 12, 20)) == {}, "전달·답장·.eml 메�
 k1 = mc.source_key(got)
 check(k1 == mc.source_key(dict(got)) and len(k1) == 16, "출처 표시는 같은 메일이면 같다")
 check(k1 != mc.source_key({"전속": got["전속"]}), "GA 메일이 더해지면 출처 표시가 바뀐다(다시 만듦)")
+
+# 1매형(한 장 카드): ★ 한 줄·①② 소제목·화법 소제목 아래 따옴표·□ 할 일을 그대로 쓴다 (예시 글은 지어낸 것)
+_one_body = """오늘은 결론부터 말씀드립니다.
+★ 예시 담보를 기가입 고객께 한 번 더 권해 주세요.
+① 예시 소제목 하나입니다
+- 흔히 "이건 예시 반론 문장입니다"라고 하십니다.
+② 고객께는 두 마디면 됩니다
+  · "예시 화법 첫째 문장입니다, 그렇죠?"
+  · "예시 화법 둘째 문장으로 마무리합니다."
+□ 예시 할 일 하나 (괄호는 뺌)
+□ 예시 할 일 둘"""
+_one = mc.one_page_spec({"title1": "예시 제목", "title2": "", "sub": "예시 제목 — 둘째 줄입니다", "cards": []}, _one_body)
+check(_one["star"].startswith("예시 담보를"), f"★ 한 줄: {_one['star']}")
+check(_one["flow"] == ["① 예시 소제목 하나입니다", "② 고객께는 두 마디면 됩니다"], f"오늘의 흐름: {_one['flow']}")
+check(_one["quotes"] == ["예시 화법 첫째 문장입니다, 그렇죠?", "예시 화법 둘째 문장으로 마무리합니다."], f"화법은 화법 소제목 아래 것만: {_one['quotes']}")
+check(_one["todo"] == ["예시 할 일 하나", "예시 할 일 둘"], f"오늘 할 일: {_one['todo']}")
+check(_one["t2"] == "둘째 줄입니다", f"제목 둘째 줄: {_one['t2']}")
+_pages = mc.render_one({"channel": "전속"}, _one, "12/24(목)", "achim")
+check(len(_pages) == 1 and "fitbox" in _pages[0][1] and mc.ONE_PILL in _pages[0][1], "한 장짜리는 페이지 1개")
+_rec = mc.day_record(date(2026, 12, 24), "12/24(목)", [{"channel": "전속", "title1": "예시", "title2": "", "sub": "", "cards": [{"kind": "이슈", "title1": "a", "title2": "b"}]}],
+                     {mc.CHANNEL_FILE["전속"]: ["/tmp/achim_00_one.png"]})
+check(_rec["cover"]["file"] == "achim_00_one.png" and _rec["cards"] == [], f"앱 기록: 한 장이 표지, 나머지 카드 없음 {_rec}")
 
 if fails:
     print(f"실패 {len(fails)}건")

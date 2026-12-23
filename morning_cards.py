@@ -10,7 +10,7 @@
      - 제목에 [GA]가 있으면 GA 카드, 아니면 전속 카드. 모닝브리핑이 보낸 메일([모닝브리핑])은 뺀다.
      - 같은 날 여러 통이면 회사 주소에서 온 마지막 것(없으면 마지막 것)을 쓴다.
   2) 본문에서 '영업방향' 부분만 떼어 쓴다. 마감 가이드·시상·실적 숫자는 카드에도, 구글 AI에도 넘기지 않는다.
-  3) 카드 4장(표지·이슈·제안·고객 화법)을 만든다. 기본은 규칙으로만 만든다(원문 문장을 그대로 줄여 씀).
+  3) 카드를 만든다. 기본은 한 장(1매형: ★ 한 줄·오늘의 흐름·고객 화법·오늘 할 일). MORNING_CARD_LAYOUT=multi면 예전 4장(표지·이슈·제안·고객 화법).
      MORNING_CARD_AI=1이면 구글 AI(카드 전용 키)로 문구를 다듬고, 숫자·담보명이 원문에 없으면 그 줄을 뺀다.
   4) PNG로 찍어 승현님 Gmail로 보내고, 앱 보관함(비공개 KV)의 승현님 전용 칸(owner/cards/)에 올린다.
   5) 영업방향에서 찾은 주제 이름만 sales_focus.json에 적는다(다음 새벽 기사 검색에 반영, 원문 없음).
@@ -38,6 +38,7 @@ FORWARD = re.compile(r"^\s*(FW|FWD|RE|전달|답장|회신)\s*[:：]|\.eml\s*$",
 GA_MARK = re.compile(r"\[\s*GA\s*\]|GA\s*용|\(GA\)", re.I)
 MAX_BODY_BYTES = 400_000               # 본문 글자 부분만, 첨부(영상·PPT)는 받지 않는다
 FOOTNOTE = "※ 영업단 내부 교육용 · 고객 배포·외부 공유 금지 · 금액·담보는 아침열기 원문 기준"
+CARD_LAYOUT = os.environ.get("MORNING_CARD_LAYOUT", "one").strip() or "one"   # one = 한 장(기본) · multi = 표지+3장(예전)
 OWNER_PREFIX = "owner/cards/"          # 앱 보관함에서 승현님 코드로만 열리는 칸
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 OPEN_HOUR = 6                          # 카드가 열리는 시각(KST) — 이 시각 전에 온 메일까지 그날 카드
@@ -576,6 +577,83 @@ def render_pages(spec, date_label, prefix):
     return pages
 
 
+# ---- 한 장짜리(1매형): 승현님 12/23 "신단장의 아침열기는 1매형으로" ----
+ONE_PILL = "신단장의 아침열기"
+_STAR = re.compile(r"^\s*★\s*(.+)$")
+_CIRCLED = re.compile(r"^\s*([①②③④⑤⑥⑦⑧⑨])\s*(.+)$")
+_TODO = re.compile(r"^\s*[□■☐✔✓]\s*(.+)$")
+
+
+def one_page_spec(spec, body):
+    """카드 여러 장 내용 + 영업방향 본문 → 한 장에 넣을 칸.
+    원문 구조(★ 한 줄, ①~⑤ 소제목, 따옴표 화법, □ 오늘 할 일)를 그대로 쓰고, 없으면 기존 카드 내용으로 채운다."""
+    lines = [l.strip() for l in (body or "").splitlines()]
+    star = next((m.group(1).strip() for m in map(_STAR.match, lines) if m), "")
+    flow = [f"{m.group(1)} {m.group(2).strip()}" for m in map(_CIRCLED.match, lines) if m][:5]
+    todo = [cn._shorten(re.sub(r"\s*\([^)]*\)", "", m.group(1).split("※")[0]).strip(), 44) for m in map(_TODO.match, lines) if m][:3]
+    # 화법: '고객께는 ~' 같은 화법 소제목 아래 따옴표를 먼저, 없으면 본문 전체에서
+    talk_seg, on = [], False
+    for l in lines:
+        c = _CIRCLED.match(l) or _TODO.match(l)
+        if c:
+            on = bool(_CIRCLED.match(l)) and ("고객" in l and any(w in l for w in ("마디", "화법", "이렇게", "말씀")))
+            continue
+        if on:
+            talk_seg.append(l)
+    qs = [re.sub(r"\s+", " ", q).strip() for q in _QUOTE.findall("\n".join(talk_seg) or body or "")]
+    qs = [q for q in qs if len(q) >= 12][:3]
+    kinds = {c["kind"]: c for c in spec.get("cards", [])}
+    if not flow and kinds.get("이슈"):
+        flow = [cn._shorten(p.get("head", ""), 46) for p in kinds["이슈"].get("points", [])][:4]
+    if not qs and kinds.get("화법"):
+        qs = [kinds["화법"]["quote"]]
+    if not star:
+        star = spec.get("sub", "")
+    bens = (kinds.get("제안") or {}).get("benefits", [])[:3]
+    t1, t2 = spec.get("title1", ""), spec.get("title2", "")
+    if not t2:   # '신약은 릴레이입니다 — 비통치 1억 고객께…' → 뒷부분을 둘째 줄로
+        tail = re.split(r"\s+[—–-]\s+", spec.get("sub", ""), maxsplit=1)
+        t2 = tail[1].strip() if len(tail) == 2 and tail[0].strip() == t1.strip() else ""
+    return {"t1": t1, "t2": cn._shorten(t2, 30), "star": cn._shorten(star, 80), "flow": [cn._shorten(f, 46) for f in flow],
+            "quotes": [cn._shorten(q, 90) for q in qs[:3]], "todo": todo, "benefits": bens}
+
+
+ONE_CSS = """
+.one .top{padding:40px 72px 26px}
+.one .t1,.one .t2{font-size:58px}
+.fitbox{padding:24px 72px 0}
+.star{background:#0d1b4c;color:#fff;border-radius:20px;padding:24px 32px;font-size:29px;font-weight:800;line-height:1.5;word-break:keep-all}
+.star b{color:#ffd166;margin-right:8px}
+.one .sec{margin-top:24px;padding-bottom:12px}
+.frow{padding:12px 0;border-bottom:2px solid #e5e7eb;font-size:25px;font-weight:700;line-height:1.4;word-break:keep-all}
+.qrow{margin-top:12px;background:#f8fafc;border-left:8px solid #0b3fd8;border-radius:12px;padding:14px 22px;font-size:23px;font-weight:600;line-height:1.5;color:#111827;word-break:keep-all}
+.trow{display:flex;align-items:flex-start;padding:10px 0;font-size:23px;font-weight:600;line-height:1.45;word-break:keep-all}
+.trow:before{content:'□';color:#0b3fd8;font-weight:800;margin-right:12px}
+.bchips{margin-top:12px}
+.bchip{display:inline-block;background:#fef3c7;color:#b45309;font-size:21px;font-weight:700;padding:8px 14px;border-radius:8px;margin:0 8px 8px 0}
+"""
+
+
+def render_one(spec, one, date_label, prefix):
+    """1매형 카드 한 장 → [(이름, html)]"""
+    top = cn._top(cn.CARD_BRAND, date_label + " · 아침열기", ONE_PILL, one["t1"], one["t2"], "", spec["channel"])
+    parts = []
+    if one["star"]:
+        parts.append(f'<div class="star"><b>★</b>{html.escape(one["star"])}</div>')
+    if one["flow"]:
+        parts.append('<div class="sec">오늘의 흐름</div>' + "".join(f'<div class="frow">{html.escape(f)}</div>' for f in one["flow"]))
+    if one["benefits"]:
+        parts.append('<div class="sec">제안 담보</div><div class="bchips">'
+                     + "".join(f'<span class="bchip">{html.escape(b)}</span>' for b in one["benefits"]) + '</div>')
+    if one["quotes"]:
+        parts.append('<div class="sec">고객께는 이렇게</div>' + "".join(f'<div class="qrow">“{html.escape(q)}”</div>' for q in one["quotes"]))
+    if one["todo"]:
+        parts.append('<div class="sec">오늘 할 일</div>' + "".join(f'<div class="trow">{html.escape(t)}</div>' for t in one["todo"]))
+    inner = f'<div class="card one">{top}<div class="fitbox">{"".join(parts)}</div>{_foot()}</div>'
+    doc = f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>{cn.CSS}{EXTRA_CSS}{ONE_CSS}</style></head><body>{inner}</body></html>'
+    return [(f"{prefix}_00_one", doc)]
+
+
 # =========================================================================
 # 5. 보내기 (메일 · 앱 보관함 승현님 전용 칸)
 # =========================================================================
@@ -763,14 +841,19 @@ def make_cards(mails, day, llm=None, out_dir=None, screenshot=cn.screenshot_page
             continue
         spec["_head"], spec["_body"] = head, body
         specs.append(spec)
-        log(f"[아침열기 카드] {channel}: 카드 {len(spec['cards'])}장 + 표지 ({spec['engine']})")
+        log(f"[아침열기 카드] {channel}: " + ("한 장짜리" if CARD_LAYOUT == "one" else f"카드 {len(spec['cards'])}장 + 표지") + f" ({spec['engine']})")
     if not specs:
         return [], [], None
     out_dir = out_dir or f"card_news_achim_{day.strftime('%Y%m%d')}"
     pngs, by_prefix = [], {}
     for spec in specs:
         prefix = CHANNEL_FILE[spec["channel"]]
-        shot = screenshot(render_pages(spec, date_label, prefix), out_dir)
+        if CARD_LAYOUT == "one":
+            spec["one"] = one_page_spec(spec, spec.get("_body", ""))
+            pages = render_one(spec, spec["one"], date_label, prefix)
+        else:
+            pages = render_pages(spec, date_label, prefix)
+        shot = screenshot(pages, out_dir)
         by_prefix[prefix] = shot
         pngs += shot
     return specs, pngs, day_record(day, date_label, specs, by_prefix)

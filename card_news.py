@@ -636,7 +636,14 @@ FIT_JS = """
   while (hl.length && foot && hl[hl.length - 1].getBoundingClientRect().bottom + 20 > foot.getBoundingClientRect().top && hpad > 6 && guard++ < 20) {
     hpad -= 1; hl.forEach(e => { e.style.paddingTop = hpad + 'px'; e.style.paddingBottom = hpad + 'px'; });
   }
-  return { font: document.fonts.check('800 40px PretendardCard'), overlap: over() > 0 };
+  // 3) 한 장짜리(.fitbox): 아래 안내 글과 겹치면 통째로 조금씩 줄인다
+  const box = document.querySelector('.fitbox');
+  let z = 1; guard = 0;
+  while (box && foot && box.getBoundingClientRect().bottom + 16 > foot.getBoundingClientRect().top && z > 0.7 && guard++ < 40) {
+    z -= 0.02; box.style.zoom = z;
+  }
+  const boxOver = box && foot ? box.getBoundingClientRect().bottom + 16 > foot.getBoundingClientRect().top : false;
+  return { font: document.fonts.check('800 40px PretendardCard'), overlap: over() > 0 || boxOver };
 }
 """
 
