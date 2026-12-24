@@ -59,7 +59,7 @@ check([a["link"] for a in top] == ["https://n/b", "https://n/c", "https://n/a"],
 txt = wd.mail_text(start, end, top, {"articles": [{"link": "https://n/b", "title": "B", "views": 7}],
                                      "opens": [{"day": "2026-12-21", "n": 30}, {"day": "2026-12-22", "n": 40}], "subscribers": 55}, 3, 2)
 check("조회 7회" in txt and "12/21(월) 30대" in txt and "하루 평균 35대" in txt and "알림 받는 폰: 55대" in txt, txt)
-check("뉴스 카드 3장, 아침열기 카드 표지 2장" in txt, "첨부 안내")
+check("뉴스 카드 3장, 신단장의 아침열기 표지 2장" in txt, "첨부 안내")
 
 
 class FakeKV:

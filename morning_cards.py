@@ -555,7 +555,7 @@ def render_pages(spec, date_label, prefix):
     pages = [(f"{prefix}_00_cover", _page(cover))]
     total = len(spec["cards"])
     for i, c in enumerate(spec["cards"], 1):
-        meta = f"아침열기 카드 {i} / {total}"
+        meta = f"신단장의 아침열기 {i} / {total}"
         top = cn._top(brand, meta, KIND_PILL[c["kind"]], c["title1"], c["title2"], c.get("sub", ""), ch)
         if c["kind"] == "화법":
             body = (f'<div class="body"><div class="sec">이렇게 꺼내 보세요</div><div class="quote"><p>{html.escape(c["quote"])}</p></div>'
@@ -898,14 +898,14 @@ def send_mail(pngs, specs, date_label, dry_run=False):
     from email.mime.text import MIMEText
     chans = "·".join(s["channel"] for s in specs)
     msg = MIMEMultipart()
-    msg["Subject"] = Header(f"{SELF_PREFIX} {date_label} 아침열기 카드 {len(pngs)}장 ({chans})", "utf-8")
+    msg["Subject"] = Header(f"{SELF_PREFIX} {date_label} 신단장의 아침열기 {len(pngs)}장 ({chans})", "utf-8")
     msg["From"], msg["To"] = user, to
     lines = [f"{date_label} 아침에 열리는 카드입니다. 바로 전 아침열기의 '영업방향'으로 만들었습니다."]
     for s in specs:
         lines.append(f"· {s['channel']}: {s['title1']} {s['title2']} — {', '.join(c['kind'] for c in s['cards'])} ({s['engine']}로 만듦)")
     lines += ["", "금액·담보 이름은 아침열기 원문에 있는 것만 넣었습니다. 마감·시상·실적 숫자는 넣지 않았습니다.",
               "영업단 내부 교육용입니다. 고객에게 보내거나 밖으로 공유하기 전에 준법 확인이 필요합니다.",
-              "앱 카드 탭에서 '아침열기 카드'를 누르면 승현님 코드로만 다시 볼 수 있습니다."]
+              "앱 카드 탭에서 '신단장의 아침열기'를 누르면 승현님 코드로만 다시 볼 수 있습니다."]
     msg.attach(MIMEText("\n".join(lines), "plain", "utf-8"))
     for p in pngs:
         with open(p, "rb") as f:

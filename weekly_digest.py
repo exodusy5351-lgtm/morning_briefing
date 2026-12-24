@@ -137,7 +137,7 @@ def mail_text(start, end, top, stats, n_news, n_owner):
             lines.append("- 기사 조회 기록이 아직 없습니다.")
     else:
         lines.append("- 조회 통계를 불러오지 못했습니다(보관함 서버·코드 확인 필요).")
-    lines += ["", f"■ 첨부 카드: 뉴스 카드 {n_news}장, 아침열기 카드 표지 {n_owner}장",
+    lines += ["", f"■ 첨부 카드: 뉴스 카드 {n_news}장, 신단장의 아침열기 표지 {n_owner}장",
               "카드는 영업단 내부용입니다. 전체 카드는 앱 카드 탭에서 볼 수 있습니다."]
     return "\n".join(lines)
 

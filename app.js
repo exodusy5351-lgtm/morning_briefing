@@ -317,7 +317,7 @@
   function srcSwitch() {
     if (state.role !== 'owner') return null;
     var box = h('div', { class: 'cv-src', role: 'tablist' });
-    [['news', '뉴스 카드'], ['owner', '아침열기 카드']].forEach(function (t) {
+    [['news', '뉴스 카드'], ['owner', '신단장의 아침열기']].forEach(function (t) {
       box.appendChild(h('button', { type: 'button', class: state.src === t[0] ? 'on' : '', text: t[1], onclick: function () {
         if (state.src === t[0]) return;
         state.src = t[0]; state.tag = '전체'; state.q = '';
@@ -330,7 +330,7 @@
   }
   function emptyMsg() {
     return state.src === 'owner'
-      ? '아직 아침열기 카드가 없어요. 평일 아침 아침열기 메일이 오면 9시~10시 사이에 만들어져요.'
+      ? '아직 신단장의 아침열기 카드가 없어요. 평일 아침 아침열기 메일이 오면 9시~10시 사이에 만들어져요.'
       : '아직 올라온 카드가 없어요. 새벽 카드가 만들어지면 여기에 쌓여요.';
   }
   function loadIndex() {
@@ -413,7 +413,7 @@
     });
 
     var top = h('div', { class: 'cv-box' }, [
-      h('div', { class: 'cv-h' }, [h('h2', { text: (state.src === 'owner' ? (isLatest ? '오늘의 아침열기 카드' : '지난 아침열기 카드') : (isLatest ? '오늘의 카드뉴스' : '지난 카드뉴스')) }), h('span', { text: d.label })]),
+      h('div', { class: 'cv-h' }, [h('h2', { text: (state.src === 'owner' ? (isLatest ? '오늘의 신단장의 아침열기' : '지난 신단장의 아침열기') : (isLatest ? '오늘의 카드뉴스' : '지난 카드뉴스')) }), h('span', { text: d.label })]),
       viewer, dots, cap, acts,
       h('div', { class: 'cv-h', style: 'margin-top:18px' }, [h('h2', { text: '이날 카드 ' + d.cards.length + '장' }), h('span', { text: state.src === 'owner' ? '승현님 전용' : '누르면 원문 기사' })]),
       rows
@@ -477,7 +477,7 @@
   }
 
   // ---------- 저장·공유 ----------
-  function fname(s) { return (state.src === 'owner' ? '아침열기카드_' : '아침열기_') + state.day.date + '_' + s.file; }
+  function fname(s) { return (state.src === 'owner' ? '신단장의아침열기_' : '아침열기_') + state.day.date + '_' + s.file; }
   function saveOne(s) {
     imgBlob(state.day.date, s.file).then(function (b) {
       var a = h('a', { href: URL.createObjectURL(b), download: fname(s) });
