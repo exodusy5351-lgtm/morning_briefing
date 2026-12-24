@@ -5,9 +5,8 @@ name: Weekly columns
 # 이 작업이 토요일 아침에 주제별 칼럼 뒤에 '주간 업데이트'로 붙인다. 구글 AI(카드 전용 키)는 주 1번만 쓴다.
 # 칼럼 글·아침열기 원문은 리포·로그에 남지 않는다(보관함 owner/columns/all.json, 승현님 코드로만 열림).
 # 필요한 Secrets(이미 있음): CF_ACCOUNT_ID, CF_API_TOKEN, GEMINI_CARD_API_KEY(없으면 GEMINI_API_KEY)
+# 2026-12-24 승현님: 칼럼 대신 아침열기 카드 보관함으로 → 토요일 자동 실행은 끔(손으로 돌리는 것만 남김).
 on:
-  schedule:
-    - cron: '0 22 * * 5'     # KST 토요일 07:00
   workflow_dispatch:
 
 permissions:
