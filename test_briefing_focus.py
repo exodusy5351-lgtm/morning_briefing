@@ -223,6 +223,30 @@ with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="ut
 check(bf.load_core_coverages(tf.name) is None, "빈 주력 담보 설정은 None이어야 함")
 os.unlink(tf.name)
 
+# 12/24 승현님 지적: 기부 기사가 '수술비' 낱말로 꼭 볼 3건 1번에 오름 / 1번 영업방향(비통치) 맨 앞 / 주소가 언론사 이름 자리에
+check(bf.dropped_title({"title": "마창대교 운영사, 수술비 1000만 원 기탁"}), "기부·기탁 기사는 빼야 함")
+check(not bf.dropped_title({"title": "로봇수술비 병원마다 4배 차이"}), "보통 수술비 기사는 남겨야 함")
+_lead = bf.load_lead()
+check(_lead and _lead["name"] == "비급여 암 통합치료비", f"1번 영업방향 설정: {_lead}")
+_a = {"title": "억대 신약의 시대, 건강보험은 어디까지 책임져야 하나", "summary": ""}
+check(bf.tag_lead(_a, _lead) == 2, "신약 기사는 1번 영업방향(제목)")
+_b = {"title": "독감 유행 시작", "summary": "백신 접종 권고"}
+check(bf.tag_lead(_b, _lead) == 0, "상관없는 기사는 1번 영업방향 아님")
+_c = {"title": "가수 ○○, 항암 치료 중 근황", "summary": "", "sales_score": 5}
+bf.quality_penalty(_c)
+check(_c.get("weak") and bf.tag_lead(_c, _lead) == 0, "연예인 근황(감점)은 1번 영업방향 자리에 못 감")
+import briefing_site as bs
+_d = {"title": "학회 추계심포지엄서 로봇수술 비교", "summary": "", "sales_score": 9, "focus_hits": ["수술비(비관혈·종수술비)"], "category_label": "가"}
+bf.quality_penalty(_d)
+_e = dict(_a, sales_score=1, lead_hit=2, category_label="나")
+_f = {"title": "간병비 사각지대", "summary": "", "sales_score": 3, "core_hits": ["간병인지원일당·간병"], "category_label": "다"}
+_top = [it["title"] for _, it in bs.pick_top3({"hospital_cost": [_d, _e, _f]})]
+check(_top[0] == _a["title"] and _top[-1] == _d["title"], f"꼭 볼 3건 순서(1번 영업방향 > 주력 > 감점 기사): {_top}")
+import briefing_agent as ba
+check(ba.clean_source_name("https://www.medicalworldnews.co.kr/") == "medicalworldnews.co.kr", "주소는 도메인으로")
+check(ba.clean_source_name("https://www.seoulilbo.co.kr/", "서울일보") == "서울일보", "이름이 따로 있으면 이름으로")
+check(ba.clean_source_name("동아일보") == "동아일보", "언론사 이름은 그대로")
+
 if fails:
     print(f"실패 {len(fails)}건")
     for m in fails:

@@ -1118,6 +1118,7 @@ def fetch_category_news(cat_id, info, limit=8):
             else:
                 clean_title = raw_title
                 source = source_raw
+            source = clean_source_name(source, source_raw)
 
             # [최상단 강제 필터링] 최근 5일 이내 이미 노출되었던 기사 URL 중복 재노출 차단
             if link in recent_published_urls or source_url in recent_published_urls:
@@ -1372,6 +1373,20 @@ def fetch_category_news(cat_id, info, limit=8):
         return []
 
 
+def clean_source_name(name, fallback=""):
+    """언론사 이름 자리에 'https://www.medicalworldnews.co.kr/' 같은 주소가 오면 이름(없으면 도메인)으로 바꾼다."""
+    def is_url(x):
+        x = (x or "").strip().lower()
+        return x.startswith(("http://", "https://", "www.")) or ("/" in x and "." in x and " " not in x)
+    name = (name or "").strip()
+    if not is_url(name):
+        return name
+    if fallback and not is_url(fallback):
+        return fallback.strip()
+    host = re.sub(r"^[a-z]+://", "", name.lower()).split("/")[0]
+    return re.sub(r"^www\.", "", host) or name
+
+
 def calculate_sales_relevance_score(item):
     # 영업 현장 활용가치를 자동 계산하는 스코어링 함수
     title = item.get("title", "")
@@ -1518,6 +1533,7 @@ def compile_briefing_data():
     global SALES_FOCUS, TODAY_PICK
     SALES_FOCUS = bf.load_sales_focus()
     core = bf.load_core_coverages()   # 주력 담보(data/core_coverages.json): 아침열기가 없는 날에도 늘 가중
+    LEAD = bf.load_lead()   # 1번 영업방향(data/core_coverages.json lead): 꼭 볼 3건 맨 앞
     if core:
         print(f"[주력담보] {', '.join(t['name'] for t in core['topics'])} 기사 가중")
     TOPIC_GENERIC.clear()
@@ -1610,15 +1626,16 @@ def compile_briefing_data():
         # RC가 고객 앞에서 쓰기 어려운 기사(병원 수상·해외 인허가 등) 감점 — 기준: data/quality_rules.json
         if bf.quality_penalty(item):
             print(f"      [약한 기사 감점] {item['title'][:40]} -> {item['sales_score']}점 ({item['score_details']})")
+        bf.tag_lead(item, LEAD)   # 1번 영업방향(data/core_coverages.json lead) — 감점 기사는 빼고
     
     # 4. 테마별 그룹화 및 영업 유용성 스코어 기반 최상위 기사 선택 (promo cap=1 엄격 적용)
     raw_cat_groups = {cat_id: [] for cat_id in CATEGORIES.keys()}
     for item in flat_items:
         title_lower = item["title"].lower()
-        # 타사 후원/기부/영화제 기사 최종 배제
-        if any(kw in title_lower for kw in ["후원", "영화제", "기부", "봉사", "장학금"]):
-            if "삼성화재" not in title_lower and "삼성화재" not in item.get("source", "").lower():
-                continue
+        # 기부·미담·행사·인사 기사 최종 배제 (기준: data/quality_rules.json drop_titles)
+        if bf.dropped_title(item):
+            print(f"      [기부·행사 기사 제외] {item['title'][:40]}")
+            continue
         raw_cat_groups[item["category_id"]].append(item)
 
     all_data = {cat_id: [] for cat_id in CATEGORIES.keys()}

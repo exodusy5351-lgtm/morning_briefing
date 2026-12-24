@@ -311,6 +311,33 @@ def load_core_coverages(path=CORE_FILE, today=None):
             "body_bonus": int(cfg.get("body_bonus", 4)), "show_first": bool(cfg.get("show_first", True))}
 
 
+def load_lead(path=CORE_FILE):
+    """지금 1번 영업방향(data/core_coverages.json의 lead) → {"name", "label", "keywords", "need_any"} 또는 None"""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            lead = (json.load(f) or {}).get("lead")
+    except Exception:
+        return None
+    if not isinstance(lead, dict) or not lead.get("keywords"):
+        return None
+    return {"name": lead.get("name", ""), "label": lead.get("label") or lead.get("name", ""),
+            "keywords": [k.lower() for k in lead["keywords"]], "need_any": [k.lower() for k in lead.get("need_any") or []]}
+
+
+def tag_lead(item, lead):
+    """기사가 1번 영업방향에 맞으면 item["lead_hit"]=1(제목)·2(본문만)… 아니면 0. 감점 기사는 늘 0."""
+    item["lead_hit"] = 0
+    if not lead or item.get("weak"):
+        return 0
+    title = (item.get("title", "") or "").lower()
+    body = (item.get("summary", "") or "").lower()
+    for text, level in ((title, 2), (title + " " + body, 1)):
+        if any(k in text for k in lead["keywords"]) and (not lead["need_any"] or any(k in text for k in lead["need_any"])):
+            item["lead_hit"] = level
+            return level
+    return 0
+
+
 def core_queries(core, focus=None):
     """주력 담보 추가 검색(아침열기 영업 방향이 같은 주제를 이미 찾으면 빼서 RSS 요청이 겹치지 않게)"""
     if not core:
@@ -816,9 +843,21 @@ def quality_penalty(item, rules=None):
             continue
         pen = int(rule.get("penalty", 0))
         total += pen
+        item["weak"] = True   # 감점 기사는 '오늘 꼭 볼 3건' 우선 자리에 못 올라감
         item["sales_score"] = item.get("sales_score", 0) - pen
         item["score_details"] = (item.get("score_details", "") + f", {name}({hit})(-{pen})").lstrip(", ")
     return total
+
+
+def dropped_title(item, rules=None):
+    """기부·미담·행사·인사 기사면 True (기준: data/quality_rules.json drop_titles)"""
+    rules = rules or QUALITY_RULES
+    cfg = rules.get("drop_titles") or {}
+    title = (item.get("title", "") or "").lower()
+    source = (item.get("source", "") or "").lower()
+    if not any(w.lower() in title for w in cfg.get("words", [])):
+        return False
+    return not any(u.lower() in title or u.lower() in source for u in cfg.get("unless", []))
 
 
 def passes_min_score(item, rules=None):

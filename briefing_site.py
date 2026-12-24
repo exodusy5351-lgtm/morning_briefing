@@ -126,8 +126,12 @@ def _petition_card_html(item):
             f'{_hook_details("청원 배경 보기", (item.get("situation") or "").strip())}</div>')
 
 
+LEAD_LABEL = (bf.load_lead() or {}).get("label", "")
+
+
 def pick_top3(data):
-    """맨 위 '오늘 꼭 볼 3건': 최근 아침열기 영업방향 > 고정 주력 담보 > 영업 점수 > 최신 순, 한 분야에서 2건까지.
+    """맨 위 '오늘 꼭 볼 3건': 1번 영업방향(core_coverages.json lead, 제목 > 본문) > 최근 아침열기 영업방향 > 고정 주력 담보
+    > 영업 점수 > 최신 순, 한 분야에서 2건까지. 감점 기사(quality_rules.json)는 우선 자리 없이 점수로만.
     청원·유튜브는 빼고 기사만 고른다."""
     cands = []
     for cat_id in CATEGORIES:
@@ -136,7 +140,10 @@ def pick_top3(data):
         for item in data.get(cat_id, []):
             dt = item.get("datetime")
             stamp = dt.timestamp() if isinstance(dt, datetime) else 0
-            cands.append(((2 if item.get("focus_hits") else 1 if item.get("core_hits") else 0,
+            weak = bool(item.get("weak"))   # 감점 기사(학회·행사·연예 등)는 우선 자리 없음
+            lead = int(item.get("lead_hit", 0) or 0)
+            tier = 0 if weak else (3 + lead if lead else 2 if item.get("focus_hits") else 1 if item.get("core_hits") else 0)
+            cands.append(((tier,
                            int(item.get("sales_score", 0) or 0), stamp), cat_id, item))
     cands.sort(key=lambda c: c[0], reverse=True)
     picked, per_label = [], {}
@@ -157,9 +164,11 @@ def build_top3_html(picks):
     esc = lambda x: _html_escape(str(x or ""), quote=True)
     cards = []
     for n, (cat_id, item) in enumerate(picks, 1):
-        if item.get("focus_hits"):
+        if item.get("lead_hit") and not item.get("weak"):
+            tag, tag_cls = "🎯 " + (LEAD_LABEL or "1번 영업방향"), "focus"
+        elif item.get("focus_hits") and not item.get("weak"):
             tag, tag_cls = "🎯 영업방향 · " + item["focus_hits"][0], "focus"
-        elif item.get("core_hits"):
+        elif item.get("core_hits") and not item.get("weak"):
             tag, tag_cls = "⭐ 주력 담보", "core"
         else:
             tag, tag_cls = item.get("category_label", ""), "cat"
