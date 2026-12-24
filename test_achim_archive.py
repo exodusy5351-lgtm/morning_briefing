@@ -101,6 +101,26 @@ def test_drops_award_and_guide_sentences():
     assert e["steps"][1]["notes"] == ["다음 달부터 보험료가 오릅니다."]
 
 
+def test_paren_head_with_text_on_same_line():
+    txt = ("■ 마감 현황\n(마감 리뷰)\n사업단 진척 0% 입니다.\n(행사)\n① 첫 행사\n② 둘째 행사\n"
+           "(영업방향) 가 담보 한도 축소 확정\n다음 주부터 가 담보 한도가 줄어듭니다.\n지금이 가입할 마지막 주입니다.\n")
+    e = aa.entry_from_mail(date(2025, 11, 5), "x", txt, glossary=[])
+    assert e["title"] == "가 담보 한도 축소 확정"
+    assert e["steps"][0]["points"] == ["다음 주부터 가 담보 한도가 줄어듭니다. 지금이 가입할 마지막 주입니다."]
+
+
+def test_numbered_items_under_other_heading_keep_only_sales_items():
+    txt = ("■ 마감 현황\n(관리 포인트)\n① 시상 도전군 관리\n도전군 관리 부탁드립니다.\n"
+           "② 이슈 정리\n가 담보 연계 원복과 나 담보 한도 축소가 가장 아픕니다.\n")
+    e = aa.entry_from_mail(date(2025, 10, 28), "x", txt, glossary=[])
+    assert [x["head"] for x in e["steps"]] == ["이슈 정리"]
+
+
+def test_merge_drops_days_without_direction():
+    s = aa.merge({"days": [{"date": "2025-01-02", "channel": "전속", "title": "old"}]}, [], drop=[("2025-01-02", "전속")])
+    assert s["days"] == []
+
+
 def test_one_card_when_no_numbers():
     body = "1. 영업방향 : 운전자 먼저\n- 운전자로 어프로치하고 치료비로 마무리합니다.\n- 변호사선임비 한도가 1월에 줄어듭니다.\n"
     e = aa.entry_from_mail(date(2026, 1, 5), "x", body, glossary=[{"word": "변호사선임비", "easy": "풀이"}])

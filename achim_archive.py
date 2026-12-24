@@ -142,9 +142,9 @@ def _draft_rules():
 
 _KEEP = re.compile(r"영업\s*방향|영업\s*포인트|이슈|액션|타겟|화법|상품|판매|절판|담보|치료비|수술비|보장|리모델링|신상품|개정|U/?W|어프로치")
 # 옛(강남 시절) 메일: '■ 소제목', '(이슈활용 및 액션플랜)' 같은 줄로 나뉜다
-_OLD_HEAD = re.compile(r"^\s*(?:■|□|◆|▣|【|★|#)\s*(.+?)\]?】?\s*$|^\s*\(([^()]{3,30})\)\s*$|^\s*\[([^\]]{2,20})\]\s*(.*)$")
+_OLD_HEAD = re.compile(r"^\s*(?:■|□|◆|▣|【|★|#)\s*(.+?)\]?】?\s*$|^\s*\(([^()]{3,30})\)\s*$|^\s*[\[(]([^\])]{2,12})[\])]\s*(.*)$")
 # 소제목이 하나도 없는 날: 영업 얘기 문단만 고른다(마감·시상 숫자 문단은 뺌)
-_SALES_PARA = re.compile(r"영업\s*(꺼리|방향|포인트)|영방|담보|치료비|수술비|진단비|일당|절판|신상품|상품|화법|리모델링|어프로치|보장")
+_SALES_PARA = re.compile(r"영업\s*(꺼리|방향|포인트)|영방|담보|치료비|수술비|진단비|일당|절판|신상품|상품|화법|리모델링|어프로치|보장|가입|고객|한도|보험료")
 _GENERIC_TITLE = re.compile(r"^(이슈\s*활용|액션\s*플랜|영업\s*방향|영업\s*포인트|이슈활용 및 액션플랜)\s*$|이슈활용|액션플랜")
 
 
@@ -182,6 +182,18 @@ def _untable(text):
     return "\n".join(out)
 
 
+def sales_sentences(text):
+    """소제목이 영업 얘기가 아닌 날: 문단을 문장으로 나눠 영업 얘기 문장만 고른다(마감·시상 문장은 뺌). 원래 순서대로 문단 단위로 묶는다."""
+    out = []
+    for p in mc.bullets(_untable(text or "")) or join_lines((text or "").splitlines()):
+        for para in join_lines(re.split(r"\n+", p)) if "\n" in p else [p]:
+            sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", para) if x.strip()]
+            kept = [x for x in sents if _SALES_PARA.search(x) and not _NUM_PARA.search(x) and not _NOT_DIRECTION.search(x)]
+            if kept:
+                out.append(" ".join(kept))
+    return out
+
+
 def direction_text(text):
     """메일 본문 → (소제목, 영업방향 본문). 지금 메일(1. 2. 3.)과 옛 메일(■, (소제목)) 둘 다."""
     secs = [(h, ls) for h, ls in mc.split_sections(text or "") if h]
@@ -193,8 +205,9 @@ def direction_text(text):
         picked = [(h, ls) for h, ls in old if _KEEP.search(h) and not _DROP.search(h)]
         if not picked:   # '# 아침열기 메시지'처럼 소제목이 영업 얘기가 아니면 영업 문단만
             loose = "\n".join("\n".join(ls) for h, ls in old if not _DROP.search(h)) if old else text
-            paras = [p for p in mc.bullets(_untable(loose or "")) if _SALES_PARA.search(p) and not _NUM_PARA.search(p)]
-            return ("", "\n".join("- " + p for p in paras)) if paras else ("", "")
+            if len(re.findall(r"^\s*[①②③④⑤⑥⑦⑧⑨]", loose or "", re.M)) >= 2:   # 번호 항목이면 항목별로 걸러 쓴다
+                return "", _untable(loose).strip()
+            return "", "\n".join("- " + p for p in sales_sentences(loose))
     head = re.sub(r"^.*?(영업\s*방향|영업\s*포인트)\s*[:：]?\s*", "", picked[0][0]).strip() or picked[0][0]
     body = _untable("\n".join("\n".join(ls) for _, ls in picked)).strip()
     return head, body
@@ -288,9 +301,11 @@ def entry_from_mail(day, subject, text, channel="전속", glossary=None):
             "quotes": [q for q in (_clean(q) for q in mc._QUOTE.findall(body)) if len(q) >= 12 and ("고객" in q or "님" in q)][:3]}
 
 
-def merge(store, entries):
-    """같은 날짜·채널은 새것으로 바꾸고 최신 날짜가 앞에 오게."""
+def merge(store, entries, drop=()):
+    """같은 날짜·채널은 새것으로 바꾸고 최신 날짜가 앞에 오게. drop: 새 기준으로 영업방향이 없는 (날짜, 채널)은 옛 카드를 지운다."""
     days = {(d.get("date"), d.get("channel", "전속")): d for d in (store or {}).get("days", []) if isinstance(d, dict)}
+    for k in drop:
+        days.pop(k, None)
     for e in entries:
         if e:
             days[(e["date"], e.get("channel", "전속"))] = e
@@ -380,7 +395,7 @@ def backfill(ids, until=None, recent=True):
         return 1
     mc.log(f"[보관함] 빼는 말 목록: {load_rules(kv)}")
     glossary = mc.load_glossary()
-    entries, miss, nodir = [], 0, []
+    entries, miss, nodir, gone = [], 0, [], []
     M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
     try:
         M.login(user, pw)
@@ -399,6 +414,7 @@ def backfill(ids, until=None, recent=True):
                 entries.append(e)
             else:
                 nodir.append(d.isoformat())
+                gone.append((d.isoformat(), "전속"))
     finally:
         try:
             M.logout()
@@ -422,12 +438,13 @@ def backfill(ids, until=None, recent=True):
                         entries.append(e)
                     else:
                         nodir.append(d.isoformat())
+                        gone.append((d.isoformat(), ch))
             d += timedelta(days=1)
-    store = merge(load(kv), entries)
+    store = merge(load(kv), entries, drop=gone)
     save(kv, store)
     steps = sum(1 for e in entries if len(e["steps"]) > 1)
     mc.log(f"[보관함] 넣음 {len(entries)}일(번호별 {steps}, 한 장 {len(entries) - steps}) · 메일 못 찾음 {miss} · "
-           f"영업방향 못 찾음 {len(nodir)}" + (f" ({', '.join(nodir[:40])})" if nodir else "") + f" · 보관함 전체 {len(store['days'])}일")
+           f"영업방향 못 찾음 {len(nodir)}" + (f" ({', '.join(nodir[:80])})" if nodir else "") + f" · 보관함 전체 {len(store['days'])}일")
     return 0
 
 
