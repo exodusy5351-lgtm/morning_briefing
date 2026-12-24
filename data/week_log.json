@@ -65,6 +65,30 @@
    "label": "성공·동기부여",
    "score": 0,
    "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/cmtReferred/5CB1AA4A56E76E53E064ECE7A7064E8B",
+   "title": "[5만달성] 전국 보험설계사 권익보호에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5CB1AC7A370C34EFE064B49691C6967B",
+   "title": "초기 알츠하이머병 치료제 레켐비의 건강보험 적용 요청에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
+   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
   }
  ]
 }
