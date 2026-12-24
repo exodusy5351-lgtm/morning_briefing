@@ -1,110 +1,68 @@
 {
- "2026-12-24": [
+ "2026-12-25": [
   {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE95d3AtWjZ0VWcxYmczY19KNmFoT2V1bDA1VVdRZ0QzaGZZei1raDFxTkxNQU9IWmd6d1cxOUdweEJCVkNLRUdPU054MXJ5dGFtUkVDTHRadFZ5R1ExTjBtWnRudmw2aFlVMlpZT3lR?oc=5",
-   "title": "건보 돈 한 푼 안 드는 비급여, 이제 값까지 나라가 정하겠다는 법안",
-   "cat": "silson",
-   "label": "제도·정책 이슈",
+   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE9lVGkxTzJ6eHFCTmZqaU42VFZkMWNaQ0hxQnZXZE1HbTZvTDhrNzZMMXpQTzN0X09TYnlGcXM5aGNVNnlkZG16cm9BdHFHU1dhb2NZT0J1MWZ3R2dJOHNfczUxTUFjUFg1?oc=5",
+   "title": "췌장암 항암제 내성에 도전하는 신약 후보…암 성장의 두 핵심 신호경로 동시 억제",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 8,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE5paVZHbXFYaV9fSl81YVBQUXc5WUpqTlVMWVM3NW13cklmODVTcGMyTWRPOVE2LWR1RGtvOXNfQWR5bDhjLU1uTFJNbE5ReTllWS1FX2dnU2FEWGxsS3NQRTUydmZITUo5cjZF?oc=5",
+   "title": "고대 안암·구로·안산 제6기 상급종병 재지정",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 6,
+   "core": [
+    "상급종합병원 입원·수술"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE1RLTc5ZGpHTjJNdkJuR2p4UmxtbFpqbVpzbDY5Tk14akI1R2tQNlFkQnhsQURwLTlvcHpxSWhMSVVBdXRWRlhJaE1XOGNiX1l6T2NBODRYVDR6NVpaTDhWQXRKdE4zcFJJVUZidkEzaw?oc=5",
+   "title": "소병훈 의원, '비급여 과다 징수액 환자 반환' 국민건강보험법 개정안 대표발의",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
    "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMidkFVX3lxTE1IclViT0x0S2FBMFdMOXNDR2ZWOVFNOW9XN2RwcFplVGxsX3FDaVJmNGVUTU1HdVU5djFBY0hKR1B3SEs2NWRpYUNwa2tjZ3RlNUxvYTFQbUI1b3BtMUg4cWFLazhqZTZpM0k0eUN1RFIzNXM4ekHSAWZBVV95cUxNRjJxb3VLRC1TQloycUZSbHEwT0tnSjhqQ2FxbVUxUEhualliRkZRMUVOZUFmbWYzQ25PeFV0LS1RYkppbmZ6X21EMWMzWGFvRUYzV20xcWpKY213VXpPRU1WZmNsc1E?oc=5",
-   "title": "마창대교 운영사, 수술비 1000만 원 기탁",
+   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9DbWctMk1Cams5MUhpXzBzX2FHazQzSE1GcE9GamxGeFN6VGdFVWJwNHpsLUdFR2ptVGszMExwMkNEeHhHTllhNGpVMWhEN183RjNQcEI2SENBSjJvZUpMY2RfYUNZSFEyeFNV?oc=5",
+   "title": "심평원, 23일 LS-SCLC 임핀지주·삼중음성 유방암 AC요법 급여기준 설정",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
-   "score": 9,
+   "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiTkFVX3lxTE84Z2hSQURrYUJjb050d0VpSVJMZWZPUUVJYmZpWWJlclBPdEdHQWQxWGp0R3l6cWZ6endBM1dpMWt2dUpZeUFhUGF5cnlYQQ?oc=5",
-   "title": "‘혈액암 투병’ 진성, 성대 물혹 재발에 수술 날짜 잡고도 수술 미룬 까닭",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 7,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9BeVhCVU90X2tiTjZYQ1lWWUVtbk5SVGtON2t2ZHNoaXliQ1RWTE91U01kWDhCSnpXQnFhSGV0X0M3amhTM3QyWjc5THVYNXlhU1hwOFpwdWdpQWhSTU90Sm5nckpHUQ?oc=5",
-   "title": "의료AI, 진단실 밖으로…아이 건강상담부터 암 재발 관리까지 '일상 돌봄' 넘본다",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 6,
-   "core": [
-    "간병인지원일당·간병"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFBEUHhjODFZcEFjU0lwZ0NvN1hFUG9OUUg5YjNPM00ycG4zb005Y1V2czhHa2JNLW9EUDBKUC1qVEczenBNZEhITlgyNTdHeUNxNTd1SmM3WDZfNENEeG5Cd25hUmxtTVhONjJGNldaSdIBZkFVX3lxTFBUS0U4bFRURmExNkFzaEpNS3hCQWh1UW0zRkdHYmgzd2w0WXlpU3JJc3NCY1h4TU56VWdUN21mQkJZb0QyMTBxaC1iV29MU05pZ1E1THV6SzUwX2lZSjdaTERoUFNYQQ?oc=5",
-   "title": "억대 신약의 시대, 건강보험은 어디까지 책임져야 하나[홍은심 기자와 읽는 메디컬 그라운드]",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 3,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMic0FVX3lxTE1ScDQyYXRfN3N1UWNSXzFxNFdRbnY5aHBHTVhhZUZPak1NS1ltMGxwWUtDNUNYd1BuT1NGRXliTGpWNzVZbDZ5YjRBcmtfM0tzNFQzMGhlazFLSTMwbHlpTExKQjhXNU1yUEpSZk5ZZGJlajA?oc=5",
-   "title": "[심층취재] 간병비 국가 지원한다지만…정작 돌봄 절실한 치매·와상 환자는 사각지대",
-   "cat": "caregiving",
-   "label": "간병·돌봄 대란",
-   "score": 6,
-   "core": [
-    "간병인지원일당·간병"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1mRHAxcTN0SkVPSXRQS3Vxc3ozVDBiczFfSElIMkppRkNReWduZWgzUGszdEdLMlItTW1ZaG1nSGhIbG9kdFJqbnJJNVd2NllKWGdTU0R4VEFKU1JkenA4MWtHcU9pMVhIUUt4am9JWjI?oc=5",
-   "title": "다빈치·Hugo·Toumai 등 7개 로봇 시스템 비교, 대한산부인과로봇수술학회 추계심포지엄서 발표",
+   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE8xV1dNZ0lLTk4yaGRUQXp6a19XT051cTZkRXd4LTU0S21UUlFBaGswSmFWOUhvR01ESC13QTU0RDIwNVBKbzVNRkpQOEhsRkZMbVdrYTgzVE1VWWNZWUIxb2JXaGFEWVJj0gFrQVVfeXFMUGFuakJqdmJ3X1RCNnQ0UnptQW91WnpqNUxBNW1NcW5INTI0ZXZ4eDVvMTlNTG9wR1RjMDUzejRxbXNjN1NYNEE3ekpoeWVSY3ltZjhFYlVOWXNUaTIxZ0FPekFxOW94UEdnMGc?oc=5",
+   "title": "내년 실손보험 평균 9.2%↑인상에···자동차보험 인하 기류, 이유는?",
    "cat": "product_trend",
    "label": "상품·시장 동향",
-   "score": 7,
+   "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMifEFVX3lxTE1vc1hpRXl6dUR3NFJqZHhFY3R1VjVibmF5Vm83ZkE3b1dRdHpLSlBtaHZuQWs4NnV0VUw0RXdwSGluX3BIWmNFbWx2TENMakVaX3RmcHJlQ1JTZ2RuOXlTZXFhSkl2YXBkdVYzeVhkb19zUl9zb2F5QjBnSTM?oc=5",
-   "title": "2027년 장기요양보험료율 0.9994% 확정, 내년부터 얼마나 더 내는지 확인하세요 > 뉴스",
+   "link": "https://news.google.com/rss/articles/CBMiV0FVX3lxTE5xSzNodl9JS2Q4TmxpX0hFVGpDYUZfeVlJZnlDMjIxN0FPaTBSb2F5cEdQdzlrTUwydWtTaUpzOFVxUFJUMncyZmE5bFBvMHZpNWQ4VzhRQQ?oc=5",
+   "title": "“20년 뒤엔 나 돌볼 사람 없을 것”… 청년 21% ‘의료 보장’ 못 믿는다",
    "cat": "product_trend",
    "label": "상품·시장 동향",
    "score": 3,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE9yWEFfLVotWW90Wlk3eV8tMGFwaGNDcTMzWEY3LUZrZFFhbldXMWhiUEtEeTNhcHR5d0ZUVXdsbDZBeGxRRTJSbFUwR0NlU0F3ZTBSZFBn?oc=5",
-   "title": "25조 비급여 시장 폭주…핀셋 규제로 막을 수 있나",
+   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE5lVVZyY1cwb0FZWGU2R2h6QV85V0xLS0dkTTFVME9hWW9NOUl4ZHltcXhHajYtOTk2a2dlRW1MTkhQanYtX0VTTlNjVGNSSXFKZlp1aVJJeHhIdVB2TDBfTmU1bmdmVnhaYUpodEVPX0jSAXRBVV95cUxQVUlxbVhPTHc4Mk1vTzd4LVBnWVlucDNySEJ4WVFhUk9QSlJmNGJJVDh3Y0pMdUpHZ3BIbHctVVA3T1MzeENoQS1fcnl1NjVIdDJVQnpBOTdsVDBCTVNlN0EtdTNKd21LTFE3X25QZGVNTVg0NA?oc=5",
+   "title": "“급여는 깎고 비급여는 통제”…당연지정제 폐지 카드까지 꺼낸 醫",
    "cat": "product_trend",
    "label": "상품·시장 동향",
    "score": 2,
    "core": []
   },
   {
-   "link": "https://www.youtube.com/watch?v=aoUjaKAjTmQ",
-   "title": "세종대왕도 눈병 고치러 찾던 600년 온천의 고장｜1호선 타고 떠나는 온천·먹방 힐링 여행. 시장 무료 족욕탕부터 60년 목욕탕, 버섯 명인 샤브샤브까지｜고향민국｜#골라듄다큐",
+   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFBaOTRBM3A3aVJoU3U3QktqYnFWT1NUdFZvbUl5ekR4UmZ2cEM1ZWxxcHVwUThCQWpPSWhoTVpScmJhcmxEdjFTR0ZTSzhHbkxzRDR3YUxXaFpKMEV4S2tQVlo5aERIakdkN2xtaDFXSdIBckFVX3lxTE1CRHJ2bjViLS14MUxSY2stRE9iYWd2WjhtOTg3SnhLQUUzOEpUQ1dZTDY3MER3OXpCYmppejRXVmZ0c0lfZWQ5ZDBId0dCMnVxbTBxem85cVFBSVdYM2lSS2ljdXpvUEd2dE1zTWJ6bi1pUQ?oc=5",
+   "title": "리조트 경쟁력은 ‘땅에 맞춘 설계’...30년 노하우 집약한 ‘리저브용평’ 주목",
    "cat": "motivation",
    "label": "성공·동기부여",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/cmtReferred/5CB1AA4A56E76E53E064ECE7A7064E8B",
-   "title": "[5만달성] 전국 보험설계사 권익보호에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5CB1AC7A370C34EFE064B49691C6967B",
-   "title": "초기 알츠하이머병 치료제 레켐비의 건강보험 적용 요청에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
-   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
    "score": 0,
    "core": []
   }
