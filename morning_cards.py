@@ -10,7 +10,9 @@
      - 제목에 [GA]가 있으면 GA 카드, 아니면 전속 카드. 모닝브리핑이 보낸 메일([모닝브리핑])은 뺀다.
      - 같은 날 여러 통이면 회사 주소에서 온 마지막 것(없으면 마지막 것)을 쓴다.
   2) 본문에서 '영업방향' 부분만 떼어 쓴다. 마감 가이드·시상·실적 숫자는 카드에도, 구글 AI에도 넘기지 않는다.
-  3) 카드를 만든다. 기본은 한 장(1매형: ★ 한 줄·오늘의 흐름·고객 화법·오늘 할 일). MORNING_CARD_LAYOUT=multi면 예전 4장(표지·이슈·제안·고객 화법).
+  3) 카드를 만든다. 기본은 '번호별'(표지 + 영업방향의 ①②③④를 한 장씩, 원문 문장 그대로 + 쉬운 풀이).
+     ①② 번호가 없는 날은 한 장(1매형: ★ 한 줄·오늘의 흐름·고객 화법·오늘 할 일).
+     MORNING_CARD_LAYOUT=one이면 늘 한 장, multi면 예전 4장(표지·이슈·제안·고객 화법).
      MORNING_CARD_AI=1이면 구글 AI(카드 전용 키)로 문구를 다듬고, 숫자·담보명이 원문에 없으면 그 줄을 뺀다.
   4) PNG로 찍어 승현님 Gmail로 보내고, 앱 보관함(비공개 KV)의 승현님 전용 칸(owner/cards/)에 올린다.
   5) 영업방향에서 찾은 주제 이름만 sales_focus.json에 적는다(다음 새벽 기사 검색에 반영, 원문 없음).
@@ -38,7 +40,7 @@ FORWARD = re.compile(r"^\s*(FW|FWD|RE|전달|답장|회신)\s*[:：]|\.eml\s*$",
 GA_MARK = re.compile(r"\[\s*GA\s*\]|GA\s*용|\(GA\)", re.I)
 MAX_BODY_BYTES = 400_000               # 본문 글자 부분만, 첨부(영상·PPT)는 받지 않는다
 FOOTNOTE = "※ 영업단 내부 교육용 · 고객 배포·외부 공유 금지 · 금액·담보는 아침열기 원문 기준"
-CARD_LAYOUT = os.environ.get("MORNING_CARD_LAYOUT", "one").strip() or "one"   # one = 한 장(기본) · multi = 표지+3장(예전)
+CARD_LAYOUT = os.environ.get("MORNING_CARD_LAYOUT", "steps").strip() or "steps"   # steps = 표지+①②③④ 한 장씩(기본, 번호가 없으면 one) · one = 한 장 · multi = 표지+3장(예전)
 OWNER_PREFIX = "owner/cards/"          # 앱 보관함에서 승현님 코드로만 열리는 칸
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 OPEN_HOUR = 6                          # 카드가 열리는 시각(KST) — 이 시각 전에 온 메일까지 그날 카드
@@ -654,6 +656,137 @@ def render_one(spec, one, date_label, prefix):
     return [(f"{prefix}_00_one", doc)]
 
 
+# ---- 번호별(①②③④ 한 장씩): 승현님 12/24 "1번, 2번, 3번, 4번을 카드 뉴스로 보여주는 게 맞을 것 같은데" ----
+_BULLET = ("-", "·", "•", "○", "▷")
+GLOSSARY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "card_glossary.json")
+
+
+def load_glossary(path=GLOSSARY_PATH):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [t for t in json.load(f).get("terms", []) if t.get("word") and t.get("easy")]
+    except Exception:
+        return []
+
+
+def easy_terms(text, glossary, limit=3, skip=()):
+    """카드 글에 나온 어려운 말 → [(말, 풀이)] (글에 먼저 나온 순서, 최대 limit개)"""
+    found = []
+    for t in glossary:
+        words = [t["word"]] + list(t.get("also") or [])
+        pos = [text.find(w) for w in words if w and text.find(w) >= 0]
+        if not pos:
+            continue
+        # '비급여' 안의 '급여'처럼 더 긴 말에 들어 있기만 하면 빼기
+        if t["word"] == "급여" and not re.search(r"(?<!비)급여", text):
+            continue
+        if t["word"] in skip:
+            continue
+        found.append((min(pos), t["word"], t["easy"]))
+    found.sort()
+    out, seen = [], set()
+    for _, w, e in found:
+        if w not in seen:
+            seen.add(w)
+            out.append((w, e))
+    return out[:limit]
+
+
+def step_spec(spec, body, glossary=None):
+    """영업방향 본문에서 ①②③… 소제목별로 원문 문장을 나눈다. 번호가 2개 미만이면 None.
+    → {"title1","title2","sub","intro","closing","steps":[{"no","head","notes","points","terms"}]}"""
+    glossary = load_glossary() if glossary is None else glossary
+    steps, intro, cur = [], [], None
+    for raw in (body or "").splitlines():
+        l = raw.strip()
+        if not l:
+            continue
+        m = _CIRCLED.match(l)
+        if m:
+            cur = {"no": m.group(1), "head": m.group(2).strip(), "notes": [], "points": [], "tail": []}
+            steps.append(cur)
+            continue
+        if cur is None:
+            intro.append(l)
+        elif l.startswith(_BULLET):
+            cur["points"].append(l.lstrip("".join(_BULLET) + " ").strip())
+        elif cur["points"]:
+            cur["tail"].append(l)
+        else:
+            cur["notes"].append(l)
+    if len(steps) < 2:
+        return None
+    closing = steps[-1].pop("tail")   # 마지막 번호 뒤 맺음말
+    for st in steps[:-1]:
+        st["points"] += st.pop("tail")
+    used = set()   # 앞 카드에서 푼 말은 다시 풀지 않는다
+    for st in steps:
+        st["terms"] = easy_terms(" ".join([st["head"]] + st["notes"] + st["points"]), glossary, skip=used)
+        used.update(w for w, _ in st["terms"])
+    return {"title1": spec.get("title1", ""), "title2": spec.get("title2", ""), "sub": spec.get("sub", ""),
+            "intro": intro, "closing": closing[:3], "steps": steps}
+
+
+STEP_CSS = """
+.step .top{padding:40px 72px 24px}
+.step .t1,.step .t2{font-size:56px}
+.stepno{display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:#0b3fd8;color:#fff;font-size:36px;font-weight:900;margin-right:14px}
+.prow{display:flex;gap:16px;padding:18px 0;border-bottom:2px solid #e5e7eb;font-size:30px;font-weight:700;line-height:1.45;color:#111827;word-break:keep-all}
+.prow:before{content:'';flex:0 0 12px;height:12px;margin-top:17px;border-radius:50%;background:#0b3fd8}
+.prow b{color:#d93a3f;font-weight:900}
+.note{font-size:26px;font-weight:600;color:#374151;line-height:1.55;margin-bottom:6px;word-break:keep-all}
+.easy{margin-top:26px;background:#fffbeb;border:2px solid #fde68a;border-radius:18px;padding:18px 24px}
+.easy .el{font-size:21px;font-weight:800;color:#b45309;margin-bottom:6px}
+.easy .er{font-size:22px;line-height:1.5;color:#374151;margin:6px 0;word-break:keep-all}
+.easy .er b{color:#111827;margin-right:8px}
+.close{margin-top:24px;background:#0d1b4c;color:#fff;border-radius:18px;padding:22px 28px;font-size:28px;font-weight:800;line-height:1.5;word-break:keep-all}
+.crow{display:flex;align-items:center;padding:16px 0;border-bottom:2px solid #e5e7eb;font-size:30px;font-weight:800;color:#111827;word-break:keep-all}
+"""
+_NUM = re.compile(r"(약\s*)?\d[\d,.]*(?:\s*(?:억|천만|천|만))*(?:\s*(?:원|개월|일|%|년|명|개))?")
+
+
+def _num_hl(text):
+    """숫자·금액만 굵게(글자는 모두 escape)"""
+    out, i = [], 0
+    for m in _NUM.finditer(text):
+        g = m.group(0)
+        if (len(g.strip()) < 2 and not re.search(r"[원월일%년]", g)) or text[m.end():m.end() + 1] == "/" or text[max(m.start() - 1, 0):m.start()] == "/":
+            continue   # 날짜(12/23)·한 자리 숫자는 그대로
+        out.append(html.escape(text[i:m.start()]))
+        out.append(f"<b>{html.escape(m.group(0))}</b>")
+        i = m.end()
+    out.append(html.escape(text[i:]))
+    return "".join(out)
+
+
+def render_steps(spec, st, date_label, prefix):
+    """표지 + 번호별 카드 → [(이름, html)]"""
+    ch, brand, n = spec["channel"], cn.CARD_BRAND, len(st["steps"])
+    css = f"{cn.CSS}{EXTRA_CSS}{ONE_CSS}{STEP_CSS}"
+    page = lambda inner: f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>{css}</style></head><body>{inner}</body></html>'
+    top = cn._top(brand, date_label + " · 아침열기", ONE_PILL, st["title1"], st["title2"], "", ch)
+    parts = []
+    if st["sub"]:
+        parts.append(f'<div class="star"><b>★</b>{html.escape(st["sub"])}</div>')
+    parts.append(f'<div class="sec">오늘 카드 {n}장</div>' + "".join(
+        f'<div class="crow"><span class="stepno">{html.escape(x["no"])}</span>{html.escape(x["head"])}</div>' for x in st["steps"]))
+    if st["closing"]:
+        parts.append('<div class="close">' + "<br>".join(html.escape(c) for c in st["closing"]) + '</div>')
+    pages = [(f"{prefix}_00_cover", page(f'<div class="card one step">{top}<div class="fitbox">{"".join(parts)}</div>{_foot()}</div>'))]
+    for i, x in enumerate(st["steps"], 1):
+        t1, t2 = split_title(x["head"], 12)
+        top = cn._top(brand, f"아침열기 {i} / {n}", f"{x['no']} 신단장의 아침열기", t1, t2, "", ch)
+        parts = [f'<div class="note">{html.escape(t)}</div>' for t in x["notes"]]
+        parts += [f'<div class="prow"><span>{_num_hl(p)}</span></div>' for p in x["points"]]
+        if x["terms"]:
+            parts.append('<div class="easy"><div class="el">💡 쉬운 풀이</div>' + "".join(
+                f'<div class="er"><b>{html.escape(w)}</b>{html.escape(e)}</div>' for w, e in x["terms"]) + '</div>')
+        if i == n and st["closing"]:
+            parts.append('<div class="close">' + "<br>".join(html.escape(c) for c in st["closing"]) + '</div>')
+        pages.append((f"{prefix}_{i:02d}_step", page(f'<div class="card one step">{top}<div class="fitbox">{"".join(parts)}</div>{_foot()}</div>')))
+    return pages
+
+
 # =========================================================================
 # 5. 보내기 (메일 · 앱 보관함 승현님 전용 칸)
 # =========================================================================
@@ -841,14 +974,19 @@ def make_cards(mails, day, llm=None, out_dir=None, screenshot=cn.screenshot_page
             continue
         spec["_head"], spec["_body"] = head, body
         specs.append(spec)
-        log(f"[아침열기 카드] {channel}: " + ("한 장짜리" if CARD_LAYOUT == "one" else f"카드 {len(spec['cards'])}장 + 표지") + f" ({spec['engine']})")
+        log(f"[아침열기 카드] {channel}: " + {"one": "한 장짜리", "steps": "번호별(없으면 한 장)"}.get(CARD_LAYOUT, f"카드 {len(spec['cards'])}장 + 표지") + f" ({spec['engine']})")
     if not specs:
         return [], [], None
     out_dir = out_dir or f"card_news_achim_{day.strftime('%Y%m%d')}"
     pngs, by_prefix = [], {}
     for spec in specs:
         prefix = CHANNEL_FILE[spec["channel"]]
-        if CARD_LAYOUT == "one":
+        st = step_spec(spec, spec.get("_body", "")) if CARD_LAYOUT == "steps" else None
+        if st:
+            spec["steps"] = st
+            spec["cards"] = [{"kind": f"{x['no']} {x['head']}", "title1": x["head"], "title2": "", "sub": ""} for x in st["steps"]]
+            pages = render_steps(spec, st, date_label, prefix)
+        elif CARD_LAYOUT in ("one", "steps"):
             spec["one"] = one_page_spec(spec, spec.get("_body", ""))
             pages = render_one(spec, spec["one"], date_label, prefix)
         else:

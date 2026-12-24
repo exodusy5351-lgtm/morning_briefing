@@ -179,6 +179,40 @@ _rec = mc.day_record(date(2026, 12, 24), "12/24(목)", [{"channel": "전속", "t
                      {mc.CHANNEL_FILE["전속"]: ["/tmp/achim_00_one.png"]})
 check(_rec["cover"]["file"] == "achim_00_one.png" and _rec["cards"] == [], f"앱 기록: 한 장이 표지, 나머지 카드 없음 {_rec}")
 
+# 9. 번호별 카드(①②③④ 한 장씩) — 2026-12-24 승현님 "1번, 2번, 3번, 4번을 카드 뉴스로"
+_step_body = """예시 들어가는 말입니다.
+① 예시 첫째 소제목
+- 예시 암질심에서 급여 불발, 1회 약 3천만 원
+- 예시 둘째 줄
+② 예시 둘째 소제목
+설명 한 줄
+- 예시 생존기간 13.6개월 vs 8.3개월, 아직 비급여
+- 예시 암질심 다시 나옴
+③ 예시 셋째 소제목
+- 예시 마지막 줄
+맺음말 한 줄입니다.
+맺음말 둘째 줄!"""
+_st = mc.step_spec({"title1": "예시", "title2": "제목", "sub": "예시 ★ 한 줄"}, _step_body)
+check(_st and [x["no"] for x in _st["steps"]] == ["①", "②", "③"], f"번호 나누기: {_st and _st['steps']}")
+check(_st["intro"] == ["예시 들어가는 말입니다."] and _st["closing"] == ["맺음말 한 줄입니다.", "맺음말 둘째 줄!"], f"앞말·맺음말: {_st['intro']} {_st['closing']}")
+check(_st["steps"][0]["points"] == ["예시 암질심에서 급여 불발, 1회 약 3천만 원", "예시 둘째 줄"] and _st["steps"][1]["notes"] == ["설명 한 줄"], "원문 문장 그대로")
+check([w for w, _ in _st["steps"][0]["terms"]] == ["암질심", "급여"] and "암질심" not in [w for w, _ in _st["steps"][1]["terms"]], f"쉬운 풀이(앞 장에서 푼 말은 빼기): {[x['terms'] for x in _st['steps']]}")
+check("비급여" in [w for w, _ in _st["steps"][1]["terms"]], "비급여 풀이")
+check(mc.step_spec({}, "① 하나만\n- 줄") is None, "번호 1개면 번호별 아님")
+_pg = mc.render_steps({"channel": "전속"}, _st, "12/24(목)", "achim")
+check([n for n, _ in _pg] == ["achim_00_cover", "achim_01_step", "achim_02_step", "achim_03_step"], f"번호별 페이지: {[n for n, _ in _pg]}")
+check("<b>약 3천만 원</b>" in _pg[1][1] and "쉬운 풀이" in _pg[1][1] and "맺음말 둘째 줄!" in _pg[3][1] and "fitbox" in _pg[2][1], "번호별 카드 내용")
+check("12/23" not in mc._num_hl("어제(12/23)").replace("<b>", "") or "<b>12</b>" not in mc._num_hl("어제(12/23)"), "날짜는 굵게 안 함")
+shots.clear()
+mc.CARD_LAYOUT = "steps"
+specs, pngs, rec = mc.make_cards({"전속": {"subject": "[필독] 아침열기 ※ 예시", "text": "3. 영업방향 : 예시\n" + _step_body}},
+                                 date(2026, 12, 24), screenshot=fake_shot, out_dir="/tmp/achim_test")
+check(len(pngs) == 4 and rec["cover"]["file"] == "j_00_cover.png" and [c["tag"] for c in rec["cards"]][0] == "전속 · ① 예시 첫째 소제목", f"번호별 앱 기록: {rec}")
+shots.clear()
+specs, pngs, rec = mc.make_cards({"전속": {"subject": "[필독] 아침열기 ※ 반복보장", "text": SAMPLE}},
+                                 date(2026, 12, 17), screenshot=fake_shot, out_dir="/tmp/achim_test")
+check(len(pngs) == 1 and pngs[0].endswith("j_00_one.png"), f"번호 없는 날은 한 장: {pngs}")
+
 if fails:
     print(f"실패 {len(fails)}건")
     for m in fails:
