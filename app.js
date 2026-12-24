@@ -151,7 +151,7 @@
   // src: 'news' = 뉴스 카드(공통), 'owner' = 아침열기 카드(전속·GA, 승현님 코드로만 보임)
   var state = { code: '', role: '', src: 'news', index: [], day: null, pos: 0, tag: '전체', q: '' };
   var blobCache = {};
-  var root, histRoot, colRoot, libRoot, bgRoot;
+  var root, histRoot, colRoot, archRoot, libRoot, bgRoot;
 
   function $(sel, el) { return (el || document).querySelector(sel); }
   function h(tag, attrs, kids) {
@@ -218,13 +218,15 @@
     document.body.classList.toggle('view-cards', v === 'cards');
     document.body.classList.toggle('view-hist', v === 'hist');
     document.body.classList.toggle('view-col', v === 'col');
+    document.body.classList.toggle('view-arch', v === 'arch');
     document.body.classList.toggle('view-lib', v === 'lib');
     document.body.classList.toggle('view-bg', v === 'bg');
     document.querySelectorAll('.app-tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
     try { localStorage.setItem(KEY_VIEW, v); } catch (e) {}
     if (v === 'cards' && !root.dataset.ready) start();
     if (v === 'hist' && window.AchimHistory) window.AchimHistory.open(histRoot);   // history.js
-    if (v === 'col' && window.AchimColumns) window.AchimColumns.open(colRoot);      // columns.js (승현님 코드로만)
+    if (v === 'col' && window.AchimColumns) window.AchimColumns.open(colRoot);      // columns.js (12/24부터 탭 숨김, 글은 보관)
+    if (v === 'arch' && window.AchimArchive) window.AchimArchive.open(archRoot);    // archive.js 아침열기 보관함 (승현님 코드로만)
     if (v === 'lib' && window.AchimYakgwan) window.AchimYakgwan.open(libRoot);      // yakgwan.js (승현님 코드로만)
     if (v === 'bg' && window.AchimBackground) window.AchimBackground.open(bgRoot);  // background.js (누구나)
     window.scrollTo(0, 0);
@@ -234,6 +236,7 @@
       cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="16" rx="2"/><path d="M19 7v12a2 2 0 0 1-2 2H8"/></svg>',
       hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
       col: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+      arch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>',
       lib: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg>',
       bg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>',
       news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v16H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v10a2 2 0 0 1-2 2"/><path d="M8 8h4M8 12h4M8 16h4"/></svg>'
@@ -249,14 +252,17 @@
     document.body.classList.add('has-app-tabs');
     colTab();
   }
-  // 칼럼 탭: 승현님 코드(owner)로 연 폰에만 보인다. RC 폰에는 탭 자체가 없다.
+  // 보관함·자료실 탭: 승현님 코드(owner)로 연 폰에만 보인다. RC 폰에는 탭 자체가 없다.
+  // 칼럼 탭은 2026-12-24 승현님 결정으로 숨김(칼럼 글은 보관함에 그대로 둠, columns.js도 남겨 둠).
   var tabIco = null;
   function colTab() {
     var nav = document.querySelector('.app-tabs');
     if (!nav || !tabIco) return;
     var owner = (function () { try { return localStorage.getItem(KEY_ROLE) === 'owner'; } catch (e) { return false; } })();
-    // 칼럼·자료실(약관 찾기) 둘 다 승현님 코드 전용
-    [['col', '칼럼'], ['lib', '자료실']].forEach(function (t) {
+    // 아침열기 보관함·자료실(약관 찾기) 둘 다 승현님 코드 전용. 예전 칼럼 탭이 남아 있으면 치운다.
+    var oldCol = nav.querySelector('[data-v="col"]');
+    if (oldCol) { oldCol.remove(); if (document.body.classList.contains('view-col')) setView('cards'); }
+    [['arch', '보관함'], ['lib', '자료실']].forEach(function (t) {
       var b = nav.querySelector('[data-v="' + t[0] + '"]');
       if (owner && !b) {
         b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });
@@ -588,14 +594,17 @@
     colRoot = h('section', { id: 'col-view', 'aria-label': '영업방향 칼럼' });
     histRoot.insertAdjacentElement('afterend', colRoot);
     libRoot = h('section', { id: 'lib-view', 'aria-label': '자료실 약관 찾기' });
-    colRoot.insertAdjacentElement('afterend', libRoot);
+    archRoot = h('section', { id: 'arch-view', 'aria-label': '아침열기 보관함' });
+    colRoot.insertAdjacentElement('afterend', archRoot);
+    archRoot.insertAdjacentElement('afterend', libRoot);
     bgRoot = h('section', { id: 'bg-view', 'aria-label': '오늘의 배경자료' });
     libRoot.insertAdjacentElement('afterend', bgRoot);
     window.AchimApp = { setView: setView };
     buildTabs();
-    var first = { '#news': 'news', '#cards': 'cards', '#hist': 'hist', '#col': 'col', '#lib': 'lib', '#bg': 'bg' }[location.hash] || null;
+    var first = { '#news': 'news', '#cards': 'cards', '#hist': 'hist', '#col': 'arch', '#arch': 'arch', '#lib': 'lib', '#bg': 'bg' }[location.hash] || null;
     if (!first) { try { first = localStorage.getItem(KEY_VIEW); } catch (e) {} }
-    if (first === 'col' && !document.querySelector('.app-tabs [data-v="col"]')) first = 'cards';
+    if (first === 'col') first = 'arch';   // 예전 칼럼 탭을 보던 폰
+    if (first === 'arch' && !document.querySelector('.app-tabs [data-v="arch"]')) first = 'cards';
     if (first === 'lib' && !document.querySelector('.app-tabs [data-v="lib"]')) first = 'cards';
     // 코드를 넣은 사람·앱 아이콘으로 연 사람은 카드부터, 처음 온 RC는 기사부터(코드 화면에 막히지 않게)
     if (!first) first = (getCode() || document.documentElement.classList.contains('standalone')) ? 'cards' : 'news';

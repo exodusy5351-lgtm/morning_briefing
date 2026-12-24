@@ -1,0 +1,41 @@
+name: Achim archive backfill
+
+# 아침열기 카드 보관함(승현님 전용 '보관함' 탭)에 지난 아침열기를 한 번에 넣는다. (2026-12-24 승현님)
+# ids 칸에 '날짜:Gmail메일ID' 목록(쉼표)을 넣고 돌리면, 그 메일의 영업방향을 번호별 카드 글로 바꿔
+# 비공개 보관함 owner/archive/all.json에 날짜순으로 넣는다. 목록 다음 날부터 오늘까지는 제목으로 찾아 넣는다.
+# 원문·카드 글은 리포·로그에 남지 않는다(로그는 개수·날짜만). 같은 날짜는 새것으로 바뀌므로 여러 번 돌려도 된다.
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "날짜:Gmail메일ID 목록(쉼표로)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morning-cards        # 매일 카드 작업과 보관함을 동시에 고치지 않게 같은 줄에 세운다
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Dependencies
+        run: pip install requests holidays
+      - name: Backfill archive
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          ARCHIVE_IDS: ${{ inputs.ids }}
+          TZ: Asia/Seoul
+        run: python achim_archive.py backfill

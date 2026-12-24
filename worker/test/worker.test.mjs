@@ -36,6 +36,8 @@ ok((await call("/api/stats", { code: "rc-654321" })).status === 403, "rc no stat
 
 // 영업방향 칼럼(승현님 코드로만)
 ok((await (await call("/api/owner/columns", { code: "owner-123456" })).json()).columns.length === 0, "columns empty");
+ok((await (await call("/api/owner/archive", { code: "owner-123456" })).json()).days.length === 0, "archive empty");
+ok((await call("/api/owner/archive", { code: "rc-654321" })).status === 403, "rc blocked from archive");
 ok((await call("/api/owner/columns", { code: "rc-654321" })).status === 403, "rc blocked from columns");
 const col = (id, title) => ({ id, title, lead: "", sections: [{ heading: "h", body: "b", from_dates: [] }], refs: [], dates: ["2026-12-17"] });
 let imp = await call("/api/owner/columns/import", { code: "owner-123456", method: "POST", body: JSON.stringify({ columns: [col("ganpye", "간폐신"), col("5dae", "5대")] }) });

@@ -677,8 +677,8 @@ def easy_terms(text, glossary, limit=3, skip=()):
         pos = [text.find(w) for w in words if w and text.find(w) >= 0]
         if not pos:
             continue
-        # '비급여' 안의 '급여'처럼 더 긴 말에 들어 있기만 하면 빼기
-        if t["word"] == "급여" and not re.search(r"(?<!비)급여", text):
+        # '비급여' 안의 '급여', '비관혈' 안의 '관혈'처럼 '비'가 붙은 말에만 들어 있으면 빼기
+        if ("비" + t["word"]) in text and not re.search(r"(?<!비)" + re.escape(t["word"]), text):
             continue
         if t["word"] in skip:
             continue
@@ -1021,13 +1021,14 @@ def main(argv=None, now=None):
     if made and not force and (made == src or made == "old"):
         log("[아침열기 카드] 이 메일로 만든 카드가 이미 있음 → 생략")
         return 0
-    # 영업방향 칼럼(승현님 전용 칼럼 탭): 영업방향을 이번 주 모음에 넣어 두고, 토요일에 주제 칼럼 뒤에 '주간 업데이트'로 붙인다.
-    # 실패해도 카드는 그대로 만든다.
+    # 아침열기 보관함(승현님 전용 '보관함' 탭, 2026-12-24 승현님: 칼럼 대신 아침열기를 카드로 날짜순 쌓기).
+    # 원문 문장만 글로 넣는다(AI·그림 없음). 실패해도 카드는 그대로 만든다.
+    # (예전 칼럼 주간 업데이트용 모음 넣기는 12/24 접음 — column_auto.py는 지우지 않고 둔다)
     try:
-        import column_auto
-        column_auto.capture(mails, direction_section)
+        import achim_archive
+        achim_archive.add_mails(mails, target)
     except Exception as e:
-        log(f"[칼럼] 칼럼 반영 실패(카드는 계속): {type(e).__name__}")
+        log(f"[보관함] 보관함 넣기 실패(카드는 계속): {type(e).__name__}")
     llm = None
     if os.environ.get("MORNING_CARD_AI", "0").strip() == "1":
         import briefing_agent as ba   # 카드 전용 구글 AI 키(GEMINI_CARD_API_KEY) · 최대 2번

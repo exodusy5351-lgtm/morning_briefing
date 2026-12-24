@@ -8,6 +8,7 @@
 // 승현님 전용(owner 코드만): 아침열기 글로 만든 영업 방향 카드(전속·GA) — KV의 owner/ 아래
 // GET /api/owner/index · /api/owner/day/날짜 · /api/owner/img/날짜/파일.png
 // 승현님 전용 영업방향 칼럼(주제별, 근거 기사 포함) — KV의 owner/columns/all.json 한 칸
+// GET  /api/owner/archive          아침열기 카드 보관함(날짜순 글 카드) {updated, days:[...]} — KV owner/archive/all.json
 // GET  /api/owner/columns          칼럼 전체 {updated, columns:[...], inbox:[...]}
 // GET  /api/owner/yakgwan          자료실 약관 표 {product, updated, riders:[...], s8:[...], s5:[...]} (약관 원문은 리포에 없고 여기에만)
 // POST /api/owner/yakgwan/import   약관 표 파일 넣기(통째로 바꿈)
@@ -262,6 +263,10 @@ export default {
         return json(await hubCall(env, `/stats?from=${from}&to=${to}`), 200, cors);
       }
       const sub = path.slice("/api/owner".length);
+      if (sub === "/archive" && req.method === "GET") {
+        const obj = await env.CARDS.get("owner/archive/all.json", "arrayBuffer");
+        return obj ? kvJson(obj, cors) : json({ days: [] }, 200, cors);
+      }
       if (sub === "/columns" || sub.startsWith("/columns/")) {
         const c = await columnsRoute(sub, req, env, cors);
         return c || json({ error: "path" }, 404, cors);

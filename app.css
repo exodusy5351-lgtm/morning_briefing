@@ -58,6 +58,8 @@ body.view-hist .container > *:not(header):not(#hist-view) { display: none !impor
 body:not(.view-hist) #hist-view { display: none; }
 body.view-col .container > *:not(header):not(#col-view) { display: none !important; }
 body:not(.view-col) #col-view { display: none; }
+body.view-arch .container > *:not(header):not(#arch-view) { display: none !important; }
+body:not(.view-arch) #arch-view { display: none; }
 body.view-lib .container > *:not(header):not(#lib-view) { display: none !important; }
 body:not(.view-lib) #lib-view { display: none; }
 body.view-bg .container > *:not(header):not(#bg-view) { display: none !important; }
@@ -321,3 +323,49 @@ body:not(.view-bg) #bg-view { display: none; }
 .bg-viewer iframe { flex: 1; width: 100%; border: 0; background: #f4f5f9; }
 body.bg-viewer-on { overflow: hidden; }
 body.bg-viewer-on .app-tabs { display: none; }
+
+/* ---------- 아침열기 보관함(승현님 전용, 2026-12-24) ---------- */
+#arch-view { margin-bottom: 1.5rem; }
+.arc-box, .arc-art { text-align: left; }
+.arc-bens { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.arc-bens .arc-lab { font-size: 0.78rem; font-weight: 800; color: var(--text-muted); margin-right: 2px; }
+.arc-bens button { font: inherit; font-size: 0.82rem; font-weight: 700; padding: 5px 11px; min-height: 32px; border-radius: 8px; border: 1px solid #fcd34d; background: #fffbeb; color: #b45309; }
+.arc-bens button.on { background: #b45309; color: #fff; border-color: #b45309; }
+.arc-bens small, .col-chips small { opacity: 0.7; font-size: 0.78em; }
+[data-theme="dark"] .arc-bens button { background: rgba(245, 158, 11, 0.12); color: #fcd34d; border-color: rgba(252, 211, 77, 0.4); }
+.arc-count { font-size: 0.8rem; color: var(--text-muted); margin: 4px 0 6px; }
+.arc-month { font-size: 0.85rem; font-weight: 800; color: var(--text-sub); margin: 14px 2px 6px; }
+.arc-item .arc-it-t { font-size: 1.02rem; font-weight: 800; line-height: 1.45; margin-bottom: 2px; word-break: keep-all; overflow-wrap: anywhere; }
+.arc-item .arc-it-s { font-size: 0.86rem; line-height: 1.45; color: var(--text-sub); margin-bottom: 4px; word-break: keep-all; }
+.arc-item b { display: inline; font-size: inherit; margin: 0; }
+mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 1px; }
+.arc-more { width: 100%; margin-top: 6px; }
+.arc-back { margin-bottom: 8px; }
+.arc-card { background: #fff; color: #111827; border-radius: 18px; overflow: hidden; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12); border: 1px solid #e5e7eb; }
+.arc-top { background: #0d1b4c; color: #fff; padding: 14px 16px 16px; }
+.arc-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.75rem; opacity: 0.9; margin-bottom: 8px; }
+.arc-meta i { font-style: normal; font-weight: 800; background: #ffd166; color: #0d1b4c; border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
+.arc-title { font-size: 1.28rem; font-weight: 900; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.arc-title b { color: #ffd166; }
+.arc-body { padding: 14px 16px 16px; }
+.arc-star { background: #0d1b4c; color: #fff; border-radius: 12px; padding: 11px 13px; font-size: 0.95rem; font-weight: 800; line-height: 1.5; word-break: keep-all; margin-bottom: 10px; }
+.arc-star > b:first-child { color: #ffd166; margin-right: 6px; }
+.arc-star b { color: #ffd166; }
+.arc-sec { font-size: 0.8rem; font-weight: 900; color: #0b3fd8; margin: 12px 0 4px; letter-spacing: 0.02em; }
+.arc-crow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #e5e7eb; font-size: 0.98rem; font-weight: 800; line-height: 1.4; word-break: keep-all; }
+.arc-no { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #0b3fd8; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; }
+.arc-note { font-size: 0.95rem; line-height: 1.65; color: #374151; margin-bottom: 7px; word-break: keep-all; overflow-wrap: anywhere; }
+.arc-pt { position: relative; padding: 9px 0 9px 16px; border-bottom: 1px solid #eef0f3; font-size: 0.97rem; font-weight: 600; line-height: 1.6; color: #111827; word-break: keep-all; overflow-wrap: anywhere; }
+.arc-pt:before { content: ''; position: absolute; left: 2px; top: 18px; width: 7px; height: 7px; border-radius: 50%; background: #0b3fd8; }
+.arc-note b, .arc-pt b, .arc-q b, .arc-close b { color: #d93a3f; font-weight: 900; }
+.arc-q { margin-top: 8px; background: #f8fafc; border-left: 5px solid #0b3fd8; border-radius: 8px; padding: 9px 12px; font-size: 0.95rem; font-weight: 600; line-height: 1.6; word-break: keep-all; }
+.arc-easy { margin-top: 14px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 13px; }
+.arc-el { font-size: 0.8rem; font-weight: 900; color: #b45309; margin-bottom: 4px; }
+.arc-er { font-size: 0.88rem; line-height: 1.55; color: #374151; margin: 4px 0; word-break: keep-all; }
+.arc-er b { color: #111827; margin-right: 4px; }
+.arc-close { margin-top: 14px; background: #0d1b4c; color: #fff; border-radius: 12px; padding: 11px 13px; font-size: 0.95rem; font-weight: 800; line-height: 1.55; word-break: keep-all; }
+.arc-close b { color: #ffd166; }
+.arc-tags { margin-top: 10px; }
+.arc-tags button { color: #1e3a8a !important; border-color: #1e3a8a !important; }
+.arc-nav { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0 10px; }
+.arc-foot { font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; }
