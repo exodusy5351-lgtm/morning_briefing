@@ -1,7 +1,7 @@
 // 아침열기 앱 서비스워커: 기사 화면은 항상 새것 먼저(매일 새벽 갱신), 안 되면 마지막으로 본 화면.
-const VERSION = 'v15';
+const VERSION = 'v16';
 const CACHE = 'achim-' + VERSION;
-const CORE = ['./', './index.html', './app.css', './app.js', './site.css', './site.js', './history.js', './columns.js', './yakgwan.js', './manifest.webmanifest',
+const CORE = ['./', './index.html', './app.css', './app.js', './site.css', './site.js', './history.js', './columns.js', './yakgwan.js', './background.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 self.addEventListener('install', (e) => {
@@ -33,8 +33,8 @@ self.addEventListener('fetch', (e) => {
   // 카드 보관함 주소는 늘 새로 받음
   if (sameOrigin && url.pathname.endsWith('/card_api.json')) return;
 
-  // 지난 기사(매일 늘어남): 새것 먼저, 인터넷이 안 되면 마지막으로 받은 것
-  if (sameOrigin && url.pathname.includes('/data/history/')) {
+  // 지난 기사·배경자료(매일 늘어남): 새것 먼저, 인터넷이 안 되면 마지막으로 받은 것
+  if (sameOrigin && (url.pathname.includes('/data/history/') || url.pathname.includes('/data/background/') || url.pathname.includes('/background/'))) {
     e.respondWith(fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
