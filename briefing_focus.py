@@ -26,6 +26,7 @@ from html import escape as _esc
 # 1. 아침열기 영업 방향
 # =========================================================================
 FOCUS_MAX_AGE_DAYS = 3   # 금요일 아침열기가 월요일 새벽 실행까지 쓰이도록 (그보다 오래되면 무시)
+CORE_MAX_TOPICS = 5          # 주력 담보(고정) 주제 수 — 아침열기 영업방향 주제(3개)와 따로
 FOCUS_MAX_TOPICS = 3         # 검색 쿼리를 추가할 주제 수 (RSS 요청 수 = 주제 수)
 FOCUS_TITLE_BONUS = 5        # 제목에 영업 방향 키워드가 있으면 가산
 FOCUS_BODY_BONUS = 3         # 본문에만 있으면 가산
@@ -146,13 +147,13 @@ def parse_sales_focus(text, today=None, source=""):
             "text": body, "source": source}
 
 
-def focus_from_topic_list(spec, today=None, source=""):
+def focus_from_topic_list(spec, today=None, source="", max_topics=None):
     """{"date": "YYYY-MM-DD", "topics": [주제 이름...], "keywords": [추가 단어...]} -> focus
     사전에 없는 이름도 받아서 그 이름 자체를 검색어·키워드로 쓴다."""
     today = today or datetime.now().date()
     by_name = {e["name"]: e for e in FOCUS_DICTIONARY}
     topics = []
-    for name in (spec.get("topics") or [])[:FOCUS_MAX_TOPICS]:
+    for name in (spec.get("topics") or [])[:max_topics or FOCUS_MAX_TOPICS]:
         if name in by_name:
             topics.append(dict(by_name[name]))
         elif isinstance(name, str) and 2 <= len(name) <= 20:
@@ -304,7 +305,7 @@ def load_core_coverages(path=CORE_FILE, today=None):
     except Exception as e:
         print(f"[주력담보] 설정({path}) 읽기 실패 → 주력 담보 가중 없이 진행: {e}")
         return None
-    spec = focus_from_topic_list({"topics": _active_core_names(cfg.get("topics"), today)})
+    spec = focus_from_topic_list({"topics": _active_core_names(cfg.get("topics"), today)}, max_topics=CORE_MAX_TOPICS)
     if not spec:
         return None
     return {"topics": spec["topics"], "title_bonus": int(cfg.get("title_bonus", 8)),

@@ -1000,6 +1000,8 @@ def validate_theme_domain(cat_id, text):
         required = ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기", "신의료"]
     elif cat_id == "caregiving": # 간병·돌봄 대란
         required = ["간병비", "간병인", "간병파산", "간병지옥", "요양", "돌봄", "간병"]
+    elif cat_id in ["medical_policy", "trade_press"]: # 의료정책·전문지 — 보험·환자 부담과 이어지는 말이 있어야 통과
+        required = ["상급종합병원", "상급종병", "진료권역", "약평위", "암질심", "급여", "본인부담", "환자", "입원", "수술", "신약", "약가"]
     elif cat_id in ["silson", "fss_reform", "reform_insurance"]: # 제도·정책 이슈
         required = ["보험", "금융", "금감원", "건보", "실손", "의료", "제도", "정책", "급여", "가이드라인", "개정"]
     elif cat_id == "product_trend": # 상품·시장 동향 (대출 저당물 '담보' 제외하고 '보험담보' '특약' 등 민간보험 관련만 통과)

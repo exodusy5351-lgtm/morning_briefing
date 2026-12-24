@@ -112,6 +112,20 @@ CATEGORIES = {
         "badge_color": "#10B981",  # Emerald/Green
         "badge_bg": "rgba(16, 185, 129, 0.1)"
     },
+    # 의료정책(상급종합병원 지정·약평위·암질심·급여 결정) — 2026-12-24 승현님 "이런 기사도 긁어오게"(데일리팜 6기 상급종병 지정 기사가 빠짐)
+    "medical_policy": {
+        "label": "제도·정책 이슈",
+        "query": '("상급종합병원" OR "상급종병" OR "진료권역" OR "약평위" OR "암질심" OR "급여 결정" OR "급여기준" OR "약가협상" OR "본인부담률") ("지정" OR "탈락" OR "신규" OR "급여" OR "본인부담" OR "심의" OR "결정" OR "통과" OR "불발") -MOU -협약 -주가 -실적 -인사 -동정 -개원 -채용 -봉사',
+        "badge_color": "#3B82F6",  # Blue
+        "badge_bg": "rgba(59, 130, 246, 0.1)"
+    },
+    # 의약·병원 전문지(데일리팜·메디칼타임즈·청년의사·의학신문·데일리메디) — 일반 검색에 잘 안 잡히는 정책 기사
+    "trade_press": {
+        "label": "제도·정책 이슈",
+        "query": '(site:dailypharm.com OR site:medicaltimes.com OR site:docdocdoc.co.kr OR site:bosa.co.kr OR site:dailymedi.com) ("상급종합병원" OR "상급종병" OR "진료권역" OR "약평위" OR "암질심" OR "급여" OR "비급여" OR "본인부담") -주가 -실적 -인사 -동정 -채용',
+        "badge_color": "#3B82F6",  # Blue
+        "badge_bg": "rgba(59, 130, 246, 0.1)"
+    },
     "reform_insurance": {
         "label": "제도·정책 이슈",
         "query": '("건강보험" OR "건보 재정" OR "필수의료" OR "의료개혁" OR "건보료") ("개정" OR "급여" OR "사각지대" OR "부담") -지자체 -MOU -동정 -인사 -주가 -실적 -지사 -지부 -지역본부 -출장소 -캠페인',
