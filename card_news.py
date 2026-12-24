@@ -653,7 +653,7 @@ def _page(inner):
 
 
 def _top(brand, meta, pill, t1, t2, sub, channel="공통"):
-    chan = f'<span class="chan">{html.escape(channel)}</span>' if channel in ("전속", "GA") else ""
+    chan = f'<span class="chan">{html.escape(channel)}</span>' if channel == "GA" else ""
     return (f'<div class="top"><div class="brand-row"><div class="brand">{html.escape(brand)}</div>'
             f'<div class="meta">{html.escape(meta)}</div></div>'
             f'<div><span class="pill">{_plain(pill)}</span>{chan}</div>'

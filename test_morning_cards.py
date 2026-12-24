@@ -97,7 +97,7 @@ check(rec["cover"]["file"] == "j_00_cover.png" and len(rec["cards"]) == 7, f"앱
 check(rec["cards"][3]["tag"] == "GA · 표지" and rec["cards"][0]["tag"] == "전속 · 이슈", f"태그: {[c['tag'] for c in rec['cards']]}")
 check(all(c["link"] == "" for c in rec["cards"]), "아침열기 카드에 링크가 있으면 안 됨")
 doc = dict(shots)["j_03_talk"]
-check("고객님, 요즘은" in doc and mc.FOOTNOTE in doc and "전속" in doc, "화법 카드 HTML")
+check("고객님, 요즘은" in doc and mc.FOOTNOTE in doc and 'class="chan">전속' not in doc, "화법 카드 HTML")
 check("9.9%" not in "".join(d for _, d in shots), "카드에 실적 숫자가 들어감")
 shots.clear()
 mc.CARD_LAYOUT = "one"

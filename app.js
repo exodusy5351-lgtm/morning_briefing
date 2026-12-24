@@ -317,7 +317,7 @@
   function srcSwitch() {
     if (state.role !== 'owner') return null;
     var box = h('div', { class: 'cv-src', role: 'tablist' });
-    [['news', '뉴스 카드'], ['owner', '아침열기 카드 (전속·GA)']].forEach(function (t) {
+    [['news', '뉴스 카드'], ['owner', '아침열기 카드']].forEach(function (t) {
       box.appendChild(h('button', { type: 'button', class: state.src === t[0] ? 'on' : '', text: t[1], onclick: function () {
         if (state.src === t[0]) return;
         state.src = t[0]; state.tag = '전체'; state.q = '';
