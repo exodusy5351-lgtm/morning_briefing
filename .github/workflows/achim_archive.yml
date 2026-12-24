@@ -7,6 +7,10 @@ name: Achim archive backfill
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "backfill = 지난 아침열기 넣기, export = 옵시디언 묶음을 승현님 메일로"
+        required: false
+        default: "backfill"
       ids:
         description: "날짜:Gmail메일ID 목록(쉼표로)"
         required: false
@@ -37,6 +41,9 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           ARCHIVE_RULES: ${{ secrets.ARCHIVE_RULES }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
           ARCHIVE_IDS: ${{ inputs.ids }}
+          MODE: ${{ inputs.mode }}
           TZ: Asia/Seoul
-        run: python achim_archive.py backfill
+        run: |
+          if [ "$MODE" = "export" ]; then python achim_archive.py export; else python achim_archive.py backfill; fi

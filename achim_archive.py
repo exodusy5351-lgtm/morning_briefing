@@ -448,7 +448,42 @@ def backfill(ids, until=None, recent=True):
     return 0
 
 
+def export():
+    """보관함 → 옵시디언 폴더 zip → 승현님 메일(MAIL_TO, 없으면 보내는 주소)로만 보낸다. 리포·로그엔 개수만."""
+    import smtplib
+    from email.header import Header
+    from email.mime.application import MIMEApplication
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    import obsidian_export as ox
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    to = os.environ.get("MAIL_TO", "").strip() or user
+    kv = _kv()
+    if not (user and pw and kv):
+        mc.log("[보관함] 메일·보관함 설정 없음 → 생략")
+        return 1
+    store = load(kv)
+    files = ox.build(store)
+    data = ox.to_zip(files)
+    today = datetime.now(mc.KST).strftime("%Y%m%d")
+    msg = MIMEMultipart()
+    msg["Subject"] = Header(f"{mc.SELF_PREFIX} 옵시디언용 보관함 {len(store.get('days', []))}일 ({today})", "utf-8")
+    msg["From"], msg["To"] = user, to
+    msg.attach(MIMEText("신단장의 아침열기 보관함을 옵시디언 폴더로 묶은 파일입니다. 압축을 풀고 옵시디언에서 '폴더를 보관소로 열기'로 여시면 됩니다.", "plain", "utf-8"))
+    att = MIMEApplication(data, _subtype="zip")
+    att.add_header("Content-Disposition", "attachment", filename=f"obsidian_achim_{today}.zip")
+    msg.attach(att)
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
+        smtp.login(user, pw)
+        smtp.sendmail(user, [to], msg.as_string())
+    mc.log(f"[보관함] 옵시디언 묶음 메일 보냄: {len(store.get('days', []))}일, 파일 {len(files)}개, {len(data) // 1024}KB")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "export":
+        sys.exit(export())
     if len(sys.argv) > 1 and sys.argv[1] == "backfill":
         sys.exit(backfill(parse_ids(os.environ.get("ARCHIVE_IDS", ""))))
     print(__doc__)
