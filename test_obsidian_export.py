@@ -30,7 +30,14 @@ def test_zip():
     assert "신단장의 아침열기/날짜/2026-01-02.md" in z.namelist()
 
 
+def test_day_bundle_only_that_day_and_hubs():
+    b = ox.day_bundle(STORE, "2026-01-02")
+    assert "날짜/2026-01-02.md" in b and "날짜/2025-12-30.md" not in b
+    assert "처음 읽기.md" in b and "담보/운전자.md" in b and "[[2025-12-30]]" in b["담보/운전자.md"]
+
+
 if __name__ == "__main__":
+    test_day_bundle_only_that_day_and_hubs()
     test_build_files_and_links()
     test_zip()
     print("옵시디언 묶음 테스트 통과")

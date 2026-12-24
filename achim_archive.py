@@ -357,6 +357,11 @@ def add_mails(mails, day):
     store = merge(load(kv), entries)
     save(kv, store)
     mc.log(f"[보관함] {day:%m/%d} 아침열기 {len(entries)}건 넣음(전체 {len(store['days'])}일)")
+    if os.environ.get("OBSIDIAN_DAILY", "0").strip() == "1":
+        try:
+            mail_obsidian_day(store, day)
+        except Exception as e:
+            mc.log(f"[보관함] 옵시디언 하루 묶음 메일 실패(카드는 계속): {type(e).__name__}")
     return True
 
 
@@ -448,35 +453,63 @@ def backfill(ids, until=None, recent=True):
     return 0
 
 
-def export():
-    """보관함 → 옵시디언 폴더 zip → 승현님 메일(MAIL_TO, 없으면 보내는 주소)로만 보낸다. 리포·로그엔 개수만."""
+OBSIDIAN_DAY_SUBJECT = "옵시디언 하루"   # 승현님 Google Apps Script가 이 제목 메일의 첨부를 드라이브 보관함 폴더에 붙인다
+
+
+def _mail_zip(subject, body, data, filename):
+    """zip 한 개를 승현님 메일(MAIL_TO, 없으면 보내는 주소)로만 보낸다."""
     import smtplib
     from email.header import Header
     from email.mime.application import MIMEApplication
     from email.mime.multipart import MIMEMultipart
     from email.mime.text import MIMEText
-    import obsidian_export as ox
     user = os.environ.get("MAIL_USERNAME", "").strip()
     pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
     to = os.environ.get("MAIL_TO", "").strip() or user
+    if not (user and pw):
+        return False
+    msg = MIMEMultipart()
+    msg["Subject"] = Header(f"{mc.SELF_PREFIX} {subject}", "utf-8")
+    msg["From"], msg["To"] = user, to
+    msg.attach(MIMEText(body, "plain", "utf-8"))
+    att = MIMEApplication(data, _subtype="zip")
+    att.add_header("Content-Disposition", "attachment", filename=filename)
+    msg.attach(att)
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
+        smtp.login(user, pw)
+        smtp.sendmail(user, [to], msg.as_string())
+    return True
+
+
+def mail_obsidian_day(store, day):
+    """매일(승현님 12/24 '매일 붙게 해줘'): 그날 파일 + 담보·주제 모음·처음 읽기를 zip으로 메일. 실패해도 카드는 그대로."""
+    import obsidian_export as ox
+    files = ox.day_bundle(store, day.strftime("%Y-%m-%d"))
+    if not any(k.startswith("날짜/") for k in files):
+        return False
+    ok = _mail_zip(f"{OBSIDIAN_DAY_SUBJECT} {day:%Y-%m-%d}", "옵시디언 보관함에 붙일 그날 아침열기와 갱신된 모음 페이지입니다(자동으로 드라이브 보관함 폴더에 붙습니다).",
+                   ox.to_zip(files), f"obsidian_day_{day:%Y%m%d}.zip")
+    if ok:
+        mc.log(f"[보관함] 옵시디언 하루 묶음 메일 보냄: 파일 {len(files)}개")
+    return ok
+
+
+def export():
+    """보관함 → 옵시디언 폴더 zip → 승현님 메일(MAIL_TO, 없으면 보내는 주소)로만 보낸다. 리포·로그엔 개수만."""
+    import obsidian_export as ox
     kv = _kv()
-    if not (user and pw and kv):
+    if not kv:
         mc.log("[보관함] 메일·보관함 설정 없음 → 생략")
         return 1
     store = load(kv)
     files = ox.build(store)
     data = ox.to_zip(files)
     today = datetime.now(mc.KST).strftime("%Y%m%d")
-    msg = MIMEMultipart()
-    msg["Subject"] = Header(f"{mc.SELF_PREFIX} 옵시디언용 보관함 {len(store.get('days', []))}일 ({today})", "utf-8")
-    msg["From"], msg["To"] = user, to
-    msg.attach(MIMEText("신단장의 아침열기 보관함을 옵시디언 폴더로 묶은 파일입니다. 압축을 풀고 옵시디언에서 '폴더를 보관소로 열기'로 여시면 됩니다.", "plain", "utf-8"))
-    att = MIMEApplication(data, _subtype="zip")
-    att.add_header("Content-Disposition", "attachment", filename=f"obsidian_achim_{today}.zip")
-    msg.attach(att)
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
-        smtp.login(user, pw)
-        smtp.sendmail(user, [to], msg.as_string())
+    if not _mail_zip(f"옵시디언용 보관함 {len(store.get('days', []))}일 ({today})",
+                     "신단장의 아침열기 보관함을 옵시디언 폴더로 묶은 파일입니다. 압축을 풀고 옵시디언에서 '폴더를 보관소로 열기'로 여시면 됩니다.",
+                     data, f"obsidian_achim_{today}.zip"):
+        mc.log("[보관함] 메일·보관함 설정 없음 → 생략")
+        return 1
     mc.log(f"[보관함] 옵시디언 묶음 메일 보냄: {len(store.get('days', []))}일, 파일 {len(files)}개, {len(data) // 1024}KB")
     return 0
 

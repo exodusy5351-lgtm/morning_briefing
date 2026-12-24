@@ -141,3 +141,8 @@ def to_zip(files, root="신단장의 아침열기"):
         for path, text in sorted(files.items()):
             z.writestr(f"{root}/{path}", text.encode("utf-8"))
     return buf.getvalue()
+
+
+def day_bundle(store, date):
+    """그날 파일(채널별) + 담보·주제 모음 + 처음 읽기만. 매일 드라이브 보관함 폴더에 덮어쓴다."""
+    return {k: v for k, v in build(store).items() if not k.startswith("날짜/") or k[3:].startswith(date)}

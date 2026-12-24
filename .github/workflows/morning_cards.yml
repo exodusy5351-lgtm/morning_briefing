@@ -52,6 +52,9 @@ jobs:
           # 구글 AI로 문구 다듬기(2026-12-19 승현님 '켜기'): 영업방향 부분만 카드 전용 키로 보내고, 원문에 없는 숫자·담보는 뺀다.
           # 끄려면 "0" — 원문 문장만으로 만든다(영업방향 글이 밖으로 안 나감)
           MORNING_CARD_AI: "1"
+          # 옵시디언 보관함에 매일 붙이기(2026-12-24 승현님 '매일 붙게 해줘'): 그날 파일·모음 페이지를 승현님 메일로만 보내고,
+          # 승현님 Google Apps Script가 드라이브 보관함 폴더에 붙인다. 끄려면 "0".
+          OBSIDIAN_DAILY: "1"
           MORNING_CARDS_FORCE: ${{ inputs.force && '1' || '0' }}
           TZ: Asia/Seoul
         run: python morning_cards.py
