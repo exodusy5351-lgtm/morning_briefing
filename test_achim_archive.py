@@ -3,6 +3,16 @@ from datetime import date
 
 import achim_archive as aa
 
+# 실제 빼는 말 목록은 잠긴 곳에만 있다. 시험은 일반적인 말로 만든 시험용 목록으로 한다.
+aa.set_rules({
+    "drop": r"마감|시상|실적|가이드|진척|목표|리뷰",
+    "num_para": r"%|시상|마감|진척|계획",
+    "tag_drop": r"%|시상|마감|진척|목표",
+    "not_direction": r"%\s*(목표|달성)|(오늘|누계|주간)\s*\d+(\.\d+)?\s*%|시상|마감|진척|가이드(?!라인)|목표|상금",
+    "cheer": r"^(화이팅|파이팅|오늘도)",
+    "step_drop": r"시상|가이드(?!라인)|마감|진척|환경\s*정리",
+})
+
 NOW = """안녕하십니까! 영업단장입니다.
 
 1. 마감 가이드
@@ -55,12 +65,40 @@ def test_now_mail_steps_without_closing_numbers():
 
 def test_old_mail_sections_and_joined_lines():
     e = aa.entry_from_mail(date(2025, 10, 20), "아침열기 ※ x", OLD, glossary=[])
-    assert [s["head"] for s in e["steps"]] == ["유사암치료비", "절판모드 환경정리"]
+    assert [s["head"] for s in e["steps"]] == ["유사암치료비"]   # '절판모드 환경정리'(운영 얘기)는 뺌
     assert e["steps"][0]["notes"] == ["유사암치료비는 한도확대가 풀린지 얼마 안되, 추가가입 여력이 있는 고객이 많습니다."]
     assert "55.5" not in str(e)
-    assert e["title"] == "유사암치료비 · 절판모드 환경정리"
+    assert e["title"] == "유사암치료비"
     e = aa.entry_from_mail(date(2025, 10, 20), "아침열기 ※ 3주차 11%, 당일 1% 필달!", OLD, glossary=[])
     assert e["tag"] == ""   # 제목 ※ 줄이 마감 얘기면 뺌
+
+
+def test_bracket_star_heads_and_table():
+    txt = ("★ 1/7(수) 현재 진척\n| 영업단 00.0 (비교 △0.0) |\n목금 0% 가이드\n"
+           "[영업방향] 가 담보 플랜으로 올인!\n가 담보는 반복해서 보장합니다.\n"
+           "| ① 업계비교 - 가 담보가 좋습니다 ② 플랜 - 보험료 2만원대 |\n")
+    e = aa.entry_from_mail(date(2026, 1, 8), "x ※ 0% 목표", txt, glossary=[])
+    assert e["title"] == "가 담보 플랜으로 올인!" and [s["no"] for s in e["steps"]] == ["①", "②"]
+    assert e["intro"] == ["가 담보는 반복해서 보장합니다."] and "00.0" not in str(e)
+
+
+def test_generic_head_keeps_only_sales_paragraphs():
+    txt = ("# 아침열기 메시지\n - 지난달 마감이 끝났습니다.\n - 날짜별 계획을 세웠습니다.\n"
+           "- 영업꺼리는 지난주 회의 때 정한 대로 가 상품 중심으로, 중고액 계약을 새로 찾아봅니다!\n")
+    e = aa.entry_from_mail(date(2025, 5, 2), "x ※ 누계 0% 목표", txt, glossary=[])
+    assert e["title"] == "오늘의 영업방향" and e["steps"][0]["points"] == ["영업꺼리는 지난주 회의 때 정한 대로 가 상품 중심으로, 중고액 계약을 새로 찾아봅니다!"]
+
+
+def test_drops_award_and_guide_sentences():
+    txt = ("1. 영업방향 : 가 담보 절판\n"
+           "① 반복 보장\n 가 담보는 치료받을 때마다 반복해서 보장합니다. 이번 주 팀시상은 오늘 마감입니다.\n"
+           " 오늘 4% 가이드 두고 챙겨봐 주십쇼.\n"
+           "② 주간 시상 관리\n 20만원 해둔 RC님은 시상금이 달라집니다.\n"
+           "③ 지금이 가장 저렴\n 다음 달부터 보험료가 오릅니다.\n 화이팅입니다.\n")
+    e = aa.entry_from_mail(date(2026, 3, 2), "x", txt, glossary=[])
+    assert [s["head"] for s in e["steps"]] == ["반복 보장", "지금이 가장 저렴"]
+    assert e["steps"][0]["notes"] == ["가 담보는 치료받을 때마다 반복해서 보장합니다."]
+    assert e["steps"][1]["notes"] == ["다음 달부터 보험료가 오릅니다."]
 
 
 def test_one_card_when_no_numbers():

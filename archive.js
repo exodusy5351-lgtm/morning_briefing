@@ -160,7 +160,7 @@
     st.root.innerHTML = '';
     var box = h('div', { class: 'arc-box' });
     var first = days[days.length - 1], last = days[0];
-    box.appendChild(h('div', { class: 'col-head' }, [h('h2', { text: '아침열기 보관함' }),
+    box.appendChild(h('div', { class: 'col-head' }, [h('h2', { text: '신단장의 아침열기 보관함' }),
       h('span', { text: days.length + '일 · ' + ymd(first && first.date) + ' ~ ' + ymd(last && last.date) })]));
     var q = h('input', { class: 'col-q', type: 'search', placeholder: '담보·말로 찾기 (예: 비통치, 유사암, 레켐비)', 'aria-label': '보관함 찾기', value: st.q });
     var timer;
@@ -265,7 +265,7 @@
     nav.appendChild(older ? h('button', { type: 'button', class: 'cv-btn', text: '‹ ' + older.label, onclick: function () { detail(older); window.scrollTo(0, 0); } }) : h('span'));
     nav.appendChild(newer ? h('button', { type: 'button', class: 'cv-btn', text: newer.label + ' ›', onclick: function () { detail(newer); window.scrollTo(0, 0); } }) : h('span'));
     box.appendChild(nav);
-    box.appendChild(h('p', { class: 'arc-foot', text: '아침열기 원문 문장 그대로입니다(마감·시상 부분은 뺐어요). 영업단 내부 교육용이에요.' }));
+    box.appendChild(h('p', { class: 'arc-foot', text: '아침열기 원문에서 영업방향 문장만 그대로 옮겼어요(마감·시상·주간 가이드 문장은 뺐어요). 영업단 내부 교육용이에요.' }));
     st.root.appendChild(box);
   }
 

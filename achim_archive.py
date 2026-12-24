@@ -22,12 +22,129 @@ from datetime import date, datetime, timedelta
 import morning_cards as mc
 
 ARCHIVE_KEY = "owner/archive/all.json"
+RULES_KEY = "owner/archive/rules.json"
 
-# 영업방향이 아닌 부분(마감·시상 등) — morning_cards보다 조금 더 넓게
-_DROP = re.compile(r"마감|시상|실적|가이드|KPI|랭크|진척|목표\s*달성|도입|활동\s*관리|책임액|성과\s*지원|운영비|만찬|여행|평가|인센티브|리뷰")
+# 빼는 말 목록(마감·시상·가이드·지점 운영 말 등)은 공개 리포에 두지 않는다(승현님 12/24 "목록은 보관함에").
+# 실제 목록은 잠긴 곳에만: GitHub 비밀값 ARCHIVE_RULES(JSON) → 비공개 보관함 KV owner/archive/rules.json.
+# 아래 기본값은 목록을 못 읽었을 때만 쓰는 아주 일반적인 말이다.
+_DEFAULT_RULES = {
+    "drop": r"마감|시상|실적|가이드|진척|인센티브",
+    "num_para": r"%|시상|마감|진척|인센티브",
+    "tag_drop": r"%|시상|마감|진척|인센티브",
+    "not_direction": r"\d+(\.\d+)?\s*%|시상|마감|진척|인센티브|가이드(?!라인)",
+    "cheer": r"^(화이팅|파이팅)",
+    "step_drop": r"시상|가이드(?!라인)|마감|진척|인센티브",
+}
+_NEVER = re.compile(r"(?!x)x")   # 아무것도 안 맞는 식
+
+
+def set_rules(rules):
+    """빼는 말 목록을 바꾼다(KV·비밀값에서 읽은 것, 또는 시험용)."""
+    global _DROP, _NUM_PARA, _TAG_DROP, _NOT_DIRECTION, _CHEER, _STEP_DROP, RULES_SOURCE
+    r = {**_DEFAULT_RULES, **{k: v for k, v in (rules or {}).items() if isinstance(v, str)}}
+    def c(k):
+        try:
+            return re.compile(r[k]) if r[k] else _NEVER
+        except re.error:
+            return re.compile(_DEFAULT_RULES[k])
+    _DROP, _NUM_PARA, _TAG_DROP = c("drop"), c("num_para"), c("tag_drop")
+    _NOT_DIRECTION, _CHEER, _STEP_DROP = c("not_direction"), c("cheer"), c("step_drop")
+
+
+def _env_rules():
+    raw = os.environ.get("ARCHIVE_RULES", "").strip()
+    if not raw:
+        return None
+    try:
+        r = json.loads(raw)
+        return r if isinstance(r, dict) else None
+    except ValueError:
+        return None
+
+
+set_rules(_env_rules())
+
+
+def load_rules(kv):
+    """비밀값이 있으면 그걸 쓰고 보관함(KV)에도 사본을 둔다. 없으면 보관함에서 읽는다. 로그엔 출처만."""
+    import urllib.parse
+    env = _env_rules()
+    requests, auth, base = kv
+    url = f"{base}/{urllib.parse.quote(RULES_KEY, safe='')}"
+    if env:
+        set_rules(env)
+        try:
+            requests.put(url, headers={**auth, "Content-Type": "application/octet-stream"},
+                         data=json.dumps(env, ensure_ascii=False).encode("utf-8"), timeout=60)
+        except Exception:
+            pass
+        return "비밀값"
+    try:
+        r = requests.get(url, headers=auth, timeout=60)
+        if r.status_code == 200:
+            set_rules(json.loads(r.content.decode("utf-8")))
+            return "보관함"
+    except Exception:
+        pass
+    got = _draft_rules()   # 처음 한 번: 승현님 Gmail 임시보관함의 목록 초안을 읽어 보관함(KV)으로 옮긴다
+    if got:
+        set_rules(got)
+        try:
+            requests.put(url, headers={**auth, "Content-Type": "application/octet-stream"},
+                         data=json.dumps(got, ensure_ascii=False).encode("utf-8"), timeout=60)
+            return "임시보관함 초안 → 보관함에 저장"
+        except Exception:
+            return "임시보관함 초안"
+    return "기본값"
+
+
+RULES_DRAFT_SUBJECT = "ARCHIVE-RULES"
+
+
+def _draft_rules():
+    """Gmail 임시보관함에서 제목 ARCHIVE-RULES 초안을 찾아 목록(JSON)을 읽는다. 내용은 로그에 안 남긴다."""
+    import email
+    import imaplib
+    user = os.environ.get("MAIL_USERNAME", "").strip()
+    pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+    if not (user and pw):
+        return None
+    try:
+        M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
+        M.login(user, pw)
+        try:
+            box = None
+            for raw in M.list()[1] or []:
+                line = raw.decode("utf-8", "replace")
+                if "\\Drafts" in line:
+                    box = line.rsplit(' "/" ', 1)[-1].strip()
+                    break
+            if not box or M.select(box, readonly=True)[0] != "OK":
+                return None
+            typ, data = M.search(None, "SUBJECT", RULES_DRAFT_SUBJECT)
+            ids = (data[0] or b"").split() if typ == "OK" else []
+            if not ids:
+                return None
+            typ, msg = M.fetch(ids[-1], "(RFC822)")
+            m = email.message_from_bytes(msg[0][1])
+            part = next((x for x in m.walk() if x.get_content_type() == "text/plain"), m)
+            text = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace")
+            j = text[text.find("{"): text.rfind("}") + 1]
+            r = json.loads(j)
+            return r if isinstance(r, dict) else None
+        finally:
+            try:
+                M.logout()
+            except Exception:
+                pass
+    except Exception:
+        return None
+
 _KEEP = re.compile(r"영업\s*방향|영업\s*포인트|이슈|액션|타겟|화법|상품|판매|절판|담보|치료비|수술비|보장|리모델링|신상품|개정|U/?W|어프로치")
 # 옛(강남 시절) 메일: '■ 소제목', '(이슈활용 및 액션플랜)' 같은 줄로 나뉜다
-_OLD_HEAD = re.compile(r"^\s*(?:■|□|◆|▣|【)\s*(.+?)\]?】?\s*$|^\s*\(([^()]{3,30})\)\s*$")
+_OLD_HEAD = re.compile(r"^\s*(?:■|□|◆|▣|【|★|#)\s*(.+?)\]?】?\s*$|^\s*\(([^()]{3,30})\)\s*$|^\s*\[([^\]]{2,20})\]\s*(.*)$")
+# 소제목이 하나도 없는 날: 영업 얘기 문단만 고른다(마감·시상 숫자 문단은 뺌)
+_SALES_PARA = re.compile(r"영업\s*(꺼리|방향|포인트)|영방|담보|치료비|수술비|진단비|일당|절판|신상품|상품|화법|리모델링|어프로치|보장")
 _GENERIC_TITLE = re.compile(r"^(이슈\s*활용|액션\s*플랜|영업\s*방향|영업\s*포인트|이슈활용 및 액션플랜)\s*$|이슈활용|액션플랜")
 
 
@@ -38,7 +155,7 @@ def _old_sections(text):
         m = _OLD_HEAD.match(s)
         if m and len(s.strip()) <= 40:
             secs.append(cur)
-            cur = ((m.group(1) or m.group(2) or "").strip(), [])
+            cur = ((m.group(1) or m.group(2) or " ".join(x for x in (m.group(3), m.group(4)) if x) or "").strip(), [])
             continue
         if mc._SIGN.search(s.strip()):
             secs.append(cur)
@@ -49,6 +166,22 @@ def _old_sections(text):
     return [(h, ls) for h, ls in secs if h and h != "__end__"]
 
 
+def _untable(text):
+    """메일 속 표(| … |) 줄은 칸 선을 지우고, 한 줄에 붙은 ①②③은 줄을 나눈다."""
+    out = []
+    for line in (text or "").splitlines():
+        s = line.strip()
+        if s.startswith("|"):
+            s = re.sub(r"\s*\|\s*", " ", s).strip()
+            if not s:
+                continue
+            s = re.sub(r"\s*([①②③④⑤⑥⑦⑧⑨])\s*", lambda m: "\n" + m.group(1) + " ", s).strip()
+            out.extend(x.strip() for x in s.split("\n") if x.strip())
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def direction_text(text):
     """메일 본문 → (소제목, 영업방향 본문). 지금 메일(1. 2. 3.)과 옛 메일(■, (소제목)) 둘 다."""
     secs = [(h, ls) for h, ls in mc.split_sections(text or "") if h]
@@ -57,12 +190,13 @@ def direction_text(text):
         picked = [(h, ls) for h, ls in secs if not _DROP.search(h)]
     if not picked:
         old = _old_sections(text)
-        picked = [(h, ls) for h, ls in old if _KEEP.search(h) and not _DROP.search(h)] or \
-                 [(h, ls) for h, ls in old if not _DROP.search(h)]
-    if not picked:
-        return "", ""
+        picked = [(h, ls) for h, ls in old if _KEEP.search(h) and not _DROP.search(h)]
+        if not picked:   # '# 아침열기 메시지'처럼 소제목이 영업 얘기가 아니면 영업 문단만
+            loose = "\n".join("\n".join(ls) for h, ls in old if not _DROP.search(h)) if old else text
+            paras = [p for p in mc.bullets(_untable(loose or "")) if _SALES_PARA.search(p) and not _NUM_PARA.search(p)]
+            return ("", "\n".join("- " + p for p in paras)) if paras else ("", "")
     head = re.sub(r"^.*?(영업\s*방향|영업\s*포인트)\s*[:：]?\s*", "", picked[0][0]).strip() or picked[0][0]
-    body = "\n".join("\n".join(ls) for _, ls in picked).strip()
+    body = _untable("\n".join("\n".join(ls) for _, ls in picked)).strip()
     return head, body
 
 
@@ -75,7 +209,6 @@ def _ok_line(s):
     return s and not re.fullmatch(r"[|\s\-–—=_*]+", s)
 
 
-_TAG_DROP = re.compile(r"%|필달|책임액|시상|마감|G/?L|KPI|가동|달성|랭크|진척|인센티브")
 _END = re.compile(r"([.!?)\]…~]|[다요죠까네]|ㅎ+)$")
 
 
@@ -95,6 +228,20 @@ def join_lines(lines):
     return out
 
 
+
+
+def keep_direction(lines):
+    """문장 단위로 마감·시상·가이드·응원 문장을 뺀다. 남은 문장만 원래 순서대로."""
+    out = []
+    for l in lines:
+        sents = re.split(r"(?<=[.!?])\s+", l)
+        kept = [x.strip() for x in sents if x.strip() and not _NOT_DIRECTION.search(x) and not _CHEER.search(x.strip())]
+        t = " ".join(kept).strip()
+        if len(t) >= 6:
+            out.append(t)
+    return out
+
+
 def entry_from_mail(day, subject, text, channel="전속", glossary=None):
     """메일 하나 → 보관함 한 칸(글만). 영업방향을 못 찾으면 None."""
     glossary = mc.load_glossary() if glossary is None else glossary
@@ -107,21 +254,35 @@ def entry_from_mail(day, subject, text, channel="전속", glossary=None):
     spec = {"title1": head, "title2": "", "sub": tag}
     st = mc.step_spec(spec, body, glossary)
     if st:
-        steps = [{"no": x["no"], "head": _clean(x["head"]), "notes": join_lines(x["notes"]),
-                  "points": [_clean(p) for p in x["points"] if _ok_line(p)], "terms": [list(t) for t in x["terms"]]}
-                 for x in st["steps"]]
-        intro = [_clean(x) for x in st["intro"] if _ok_line(x)]
-        closing = [_clean(x) for x in st["closing"] if _ok_line(x)]
+        steps, used = [], set()
+        for x in st["steps"]:
+            if _STEP_DROP.search(x["head"]):
+                continue
+            hd, notes0 = _clean(x["head"]), join_lines(x["notes"])
+            if " - " in hd and len(hd) > 12:   # 표 칸 '① 제목 - 설명'은 제목과 설명으로 나눈다
+                hd, rest = hd.split(" - ", 1)
+                notes0 = [rest] + notes0
+            notes = keep_direction(notes0)
+            points = keep_direction([_clean(p) for p in x["points"] if _ok_line(p)])
+            if not (notes or points or hd):
+                continue
+            steps.append({"no": x["no"], "head": hd, "notes": notes, "points": points,
+                          "terms": [list(t) for t in mc.easy_terms(" ".join([hd] + notes + points), glossary, skip=used)]})
+            used.update(t[0] for t in steps[-1]["terms"])
+        intro = keep_direction(join_lines(st["intro"]))
+        closing = keep_direction(join_lines(st["closing"]))
+        if not steps:
+            return None
     else:   # 번호가 없는 날: 한 장(원문 문단 그대로)
-        pts = [_clean(p) for p in mc.bullets(body) if _ok_line(p)]
+        pts = keep_direction([_clean(p) for p in mc.bullets(body) if _ok_line(p)])
         if not pts:
             return None
-        steps = [{"no": "", "head": _clean(head) or tag, "notes": [], "points": pts,
+        steps = [{"no": "", "head": _clean(head) or tag or "오늘의 영업방향", "notes": [], "points": pts,
                   "terms": [list(t) for t in mc.easy_terms(" ".join(pts), glossary)]}]
         intro, closing = [], []
     title = _clean(head)
     if not title or _GENERIC_TITLE.search(title):
-        title = " · ".join(s["head"] for s in steps if s["head"])[:80] or tag
+        title = " · ".join(s["head"] for s in steps if s["head"])[:80] or tag or "오늘의 영업방향"
     return {"date": day.strftime("%Y-%m-%d"), "label": mc.day_label(day), "channel": channel,
             "title": title, "tag": _clean(tag), "intro": intro[:4], "closing": closing[:3], "steps": steps,
             "quotes": [q for q in (_clean(q) for q in mc._QUOTE.findall(body)) if len(q) >= 12 and ("고객" in q or "님" in q)][:3]}
@@ -168,14 +329,15 @@ def save(kv, store):
 
 def add_mails(mails, day):
     """morning_cards.py가 그날 메일로 부른다. 실패해도 카드는 그대로."""
+    kv = _kv()
+    if not kv:
+        mc.log("[보관함] 앱 보관함 설정 없음 → 생략")
+        return False
+    mc.log(f"[보관함] 빼는 말 목록: {load_rules(kv)}")
     entries = [entry_from_mail(day, m["subject"], m.get("text", ""), ch) for ch, m in mails.items()]
     entries = [e for e in entries if e]
     if not entries:
         mc.log("[보관함] 영업방향 부분을 찾지 못해 보관함에 안 넣음")
-        return False
-    kv = _kv()
-    if not kv:
-        mc.log("[보관함] 앱 보관함 설정 없음 → 생략")
         return False
     store = merge(load(kv), entries)
     save(kv, store)
@@ -216,6 +378,7 @@ def backfill(ids, until=None, recent=True):
     if not (user and pw and kv):
         mc.log("[보관함] 메일·보관함 설정 없음 → 생략")
         return 1
+    mc.log(f"[보관함] 빼는 말 목록: {load_rules(kv)}")
     glossary = mc.load_glossary()
     entries, miss, nodir = [], 0, []
     M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
