@@ -1,66 +1,84 @@
 {
- "2026-12-25": [
+ "2026-12-26": [
   {
-   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE9lVGkxTzJ6eHFCTmZqaU42VFZkMWNaQ0hxQnZXZE1HbTZvTDhrNzZMMXpQTzN0X09TYnlGcXM5aGNVNnlkZG16cm9BdHFHU1dhb2NZT0J1MWZ3R2dJOHNfczUxTUFjUFg1?oc=5",
-   "title": "췌장암 항암제 내성에 도전하는 신약 후보…암 성장의 두 핵심 신호경로 동시 억제",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 8,
+   "link": "https://news.google.com/rss/articles/CBMiakFVX3lxTE84RkhMc3RLckxKREFHa3lFcFg5cFpTNTl0dzdLbU4teU5UcEo3ZlRwWE9zTGNkZFNCYXhaQlZsRkZ4ZjFHaFNyWG9MTjNZT1FiRUZTYU1NNGd2WEVYelZCQmd3dE9jRDhyalE?oc=5",
+   "title": "2027년도 실손의료보험의 전체 인상률 평균 약 9.2% 수준",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
+   "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE5paVZHbXFYaV9fSl81YVBQUXc5WUpqTlVMWVM3NW13cklmODVTcGMyTWRPOVE2LWR1RGtvOXNfQWR5bDhjLU1uTFJNbE5ReTllWS1FX2dnU2FEWGxsS3NQRTUydmZITUo5cjZF?oc=5",
-   "title": "고대 안암·구로·안산 제6기 상급종병 재지정",
+   "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFB6aVBZdGpiRGZMX1RJemc1dldWc3lBR3BNNDNCY2Zld2txNFctYTBCa0todzhoVXpzQ0pLZDVfdk1FMmZNTHE1ZXEtakF0MVpDLVHSAVNBVV95cUxQZ0RJQm9wM2xpanFPM3RhZG5rdnA3OXFWd0EyX3ZPLXJXUVZDNDgwUTZYMzd5ZjN0UDF1eEZUZV9Ib0JaOHd4VlZzd0V6cEVabFhYaw?oc=5",
+   "title": "국민 10명 중 4명 “지역·필수의료 위해 건보료 인상 동의”…72% “지역의료 보장되면 지방 거주”",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
+   "score": 3,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE5HdnZINVpqX09VNktueldmOEdSdXVuNXJscFlReXpKQzlfMUdNUlBySkdjR3ZUamdmWEtuNVRYSU81cGpJYlIxVmo4YTRUTkd5bXRpZE53aTlMVzE2bi1NSlVHY3gtUlY3U05DdTF3?oc=5",
+   "title": "HR그룹, 배송기사 수술비 지원… 배송 공백 걱정 없는 시스템 운영",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 7,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMic0FVX3lxTE5PQnRITFNyd2ZvOElQWHd0M1djV3RjV1RrVFBwQVZUOE5RajJiVW1ueG5pdURjLXFweERuV0cwVm5mam00QkRod2MzOEt5c0hLQV9ILUtDcmhHQW5oVHRuUk9IcTA2TWJmNnZRM1JnWmVwQzg?oc=5",
+   "title": "암치료 중에도 보장공백 없게…'우리원하는다시온암보험' 배타적 사용권 획득",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 7,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE1VRGhGNEFyNHQtUTNxSWtySHBxS0ZGd2ctaHhJMWtNbVdVdGhmMFdIM0E3ZTBHczRkRUZjbUw2dFRKU3pXY1RjbUwyS0JkT1Vmc3JfUkl3OTkxdw?oc=5",
+   "title": "항암치료 중인 암환자, 송년회 가도 괜찮을까?",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 7,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMinwFBVV95cUxNLVIxTTBUOHBuRnFOcDdhVXF2eUgxUGxEelFfOFBfWGNPWEZCeS0zbjRlWlVIZF9RNDhRVnlub05VazRDWnZKa0JGZVJ3X0R5bWVESGhzWGloOXhWdXZXREFQNy1xQ3NmN1htX3phR3dENzE2c2JfMXBXNk5PMW9qZXRiSDZ1SzRrRjJpbHM2Vmw5RnV1Zm9UbndUSmRPWmM?oc=5",
+   "title": "중국 NMPA, 진행성 RET 융합 양성 비소세포폐암에 룬보티닙 승인",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 6,
    "core": [
-    "상급종합병원 입원·수술"
+    "간·폐·신장 통합치료비"
    ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE1RLTc5ZGpHTjJNdkJuR2p4UmxtbFpqbVpzbDY5Tk14akI1R2tQNlFkQnhsQURwLTlvcHpxSWhMSVVBdXRWRlhJaE1XOGNiX1l6T2NBODRYVDR6NVpaTDhWQXRKdE4zcFJJVUZidkEzaw?oc=5",
-   "title": "소병훈 의원, '비급여 과다 징수액 환자 반환' 국민건강보험법 개정안 대표발의",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 2,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9DbWctMk1Cams5MUhpXzBzX2FHazQzSE1GcE9GamxGeFN6VGdFVWJwNHpsLUdFR2ptVGszMExwMkNEeHhHTllhNGpVMWhEN183RjNQcEI2SENBSjJvZUpMY2RfYUNZSFEyeFNV?oc=5",
-   "title": "심평원, 23일 LS-SCLC 임핀지주·삼중음성 유방암 AC요법 급여기준 설정",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 2,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE8xV1dNZ0lLTk4yaGRUQXp6a19XT051cTZkRXd4LTU0S21UUlFBaGswSmFWOUhvR01ESC13QTU0RDIwNVBKbzVNRkpQOEhsRkZMbVdrYTgzVE1VWWNZWUIxb2JXaGFEWVJj0gFrQVVfeXFMUGFuakJqdmJ3X1RCNnQ0UnptQW91WnpqNUxBNW1NcW5INTI0ZXZ4eDVvMTlNTG9wR1RjMDUzejRxbXNjN1NYNEE3ekpoeWVSY3ltZjhFYlVOWXNUaTIxZ0FPekFxOW94UEdnMGc?oc=5",
-   "title": "내년 실손보험 평균 9.2%↑인상에···자동차보험 인하 기류, 이유는?",
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1rbnJPdVIwSWNESDJ5UjVlRnF3ZGxHVklLM090VFM3UjdGaXNRQVlSdlJXTC1BbXJPN194a3o4WnVJNnliMUx1YnBxamRTTGZTUnB3RWlBd29aZWY4ZzJ0YVFKYkhNLWZHV2ZqYw?oc=5",
+   "title": "금감원 실손보험료 방어책 안내…5세대 전환 땐 3년간 반값",
    "cat": "product_trend",
    "label": "상품·시장 동향",
    "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiV0FVX3lxTE5xSzNodl9JS2Q4TmxpX0hFVGpDYUZfeVlJZnlDMjIxN0FPaTBSb2F5cEdQdzlrTUwydWtTaUpzOFVxUFJUMncyZmE5bFBvMHZpNWQ4VzhRQQ?oc=5",
-   "title": "“20년 뒤엔 나 돌볼 사람 없을 것”… 청년 21% ‘의료 보장’ 못 믿는다",
+   "link": "https://news.google.com/rss/articles/CBMiUEFVX3lxTE9zbnliSnp1Z19GR0tVdFAtekI4Q01Ba1BMUmltSndUa0Jfd0tVTE9sQUF1M0R1Q0F3ZWRVQ0pER1lQVTRRZ1RWUms1M2ZmYnND?oc=5",
+   "title": "강남세브란스·이대목동 탈락…6기 상급종병 판도 '지각변동'",
    "cat": "product_trend",
    "label": "상품·시장 동향",
-   "score": 3,
+   "score": 4,
+   "core": [
+    "상급종합병원 입원·수술"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTFBValhuVGdncmZGYXNMcm9Ndm5sMHFscFVIa1hEd1g0eXR0VHV3Y2N3czlFUmJMSU0zeXVrYms3RmpiWmthbklKWkR4R21nMXdoUVN6R2pkdW1iOG10T2RHbXZ2LVBDUGtZUE1RXzhR?oc=5",
+   "title": "車보험료 인하 검토 속 실손은 9.2% 인상...보상 원가는 상승",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE5lVVZyY1cwb0FZWGU2R2h6QV85V0xLS0dkTTFVME9hWW9NOUl4ZHltcXhHajYtOTk2a2dlRW1MTkhQanYtX0VTTlNjVGNSSXFKZlp1aVJJeHhIdVB2TDBfTmU1bmdmVnhaYUpodEVPX0jSAXRBVV95cUxQVUlxbVhPTHc4Mk1vTzd4LVBnWVlucDNySEJ4WVFhUk9QSlJmNGJJVDh3Y0pMdUpHZ3BIbHctVVA3T1MzeENoQS1fcnl1NjVIdDJVQnpBOTdsVDBCTVNlN0EtdTNKd21LTFE3X25QZGVNTVg0NA?oc=5",
-   "title": "“급여는 깎고 비급여는 통제”…당연지정제 폐지 카드까지 꺼낸 醫",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 2,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFBaOTRBM3A3aVJoU3U3QktqYnFWT1NUdFZvbUl5ekR4UmZ2cEM1ZWxxcHVwUThCQWpPSWhoTVpScmJhcmxEdjFTR0ZTSzhHbkxzRDR3YUxXaFpKMEV4S2tQVlo5aERIakdkN2xtaDFXSdIBckFVX3lxTE1CRHJ2bjViLS14MUxSY2stRE9iYWd2WjhtOTg3SnhLQUUzOEpUQ1dZTDY3MER3OXpCYmppejRXVmZ0c0lfZWQ5ZDBId0dCMnVxbTBxem85cVFBSVdYM2lSS2ljdXpvUEd2dE1zTWJ6bi1pUQ?oc=5",
-   "title": "리조트 경쟁력은 ‘땅에 맞춘 설계’...30년 노하우 집약한 ‘리저브용평’ 주목",
+   "link": "https://www.youtube.com/watch?v=EXz06YVfZAg",
+   "title": "(Kor, zh-cn) 주도권을 내어주면 주도권이 떼로 옵니다 | 신재식 네스트컴퍼니 대표 | #신재식 #데일리호텔 #야놀자 #창업 #도전 #성공  세바시1806회",
    "cat": "motivation",
    "label": "성공·동기부여",
    "score": 0,
@@ -75,16 +93,16 @@
    "core": []
   },
   {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5CB1AC7A370C34EFE064B49691C6967B",
-   "title": "초기 알츠하이머병 치료제 레켐비의 건강보험 적용 요청에 관한 청원",
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
+   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
    "cat": "assembly_petition",
    "label": "국회청원",
    "score": 0,
    "core": []
   },
   {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
-   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5CDB4C906D1D1565E064ECE7A7064E8B",
+   "title": "모든 출산가정에 최소한의 산후돌봄 기본지원 보장 요청에 관한 청원",
    "cat": "assembly_petition",
    "label": "국회청원",
    "score": 0,
