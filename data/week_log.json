@@ -1,76 +1,72 @@
 {
- "2026-12-26": [
+ "2026-12-27": [
   {
-   "link": "https://news.google.com/rss/articles/CBMiUkFVX3lxTFB6aVBZdGpiRGZMX1RJemc1dldWc3lBR3BNNDNCY2Zld2txNFctYTBCa0todzhoVXpzQ0pLZDVfdk1FMmZNTHE1ZXEtakF0MVpDLVHSAVNBVV95cUxQZ0RJQm9wM2xpanFPM3RhZG5rdnA3OXFWd0EyX3ZPLXJXUVZDNDgwUTZYMzd5ZjN0UDF1eEZUZV9Ib0JaOHd4VlZzd0V6cEVabFhYaw?oc=5",
-   "title": "국민 10명 중 4명 “지역·필수의료 위해 건보료 인상 동의”…72% “지역의료 보장되면 지방 거주”",
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE5fM1ZCaVJPd2lOaXFuMnpueGROX0ZkNVZzOThxWk5Pek5Lb3o0aUFOQTRlNkxkT19GZmZ2U0JhaGZudnEyRXpoYUNoOEs2TThkN09ZN3pkLS1RXzd6V1VhQ0dEcGVFeU1UWTZHQw?oc=5",
+   "title": "현대해상, 정신과 진료 실손보험금 부지급…과징금 300만 원",
    "cat": "silson",
    "label": "제도·정책 이슈",
+   "score": 1,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiakFVX3lxTE5CVExFUVQ5cmFpem1LVTI4VHU0Rld2anh6LWJlVjRJQ1VvN0U1Zm9WdHFVd1YtOE03aDRiWWlCN3ZlQ0o5MGhzTXpJalhzc0FocjQ4UU5GS01hSFFpR3RsQl84S1d6cU9WcUE?oc=5",
+   "title": "2억 원대 ‘기적의 항암제’, 어떻게 중국 기본의료보험에 들어왔나?",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 10,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE9SalJFV2tZbnZoVVFzbmZNb2k3OVEwT2ttTDdFMHZ6amdibGJKUlpUeG5tWVlobHRnamhqcGFlYXRoUTFwd3NjeUFPcGRjS3M?oc=5",
+   "title": "췌장암 의증 숨기고 가입한 사망보험, 9,000만 원 지급",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 4,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMimwFBVV95cUxNaExTQ3c0aWhQVFlObVpwOTI0eWhkMFpsRE4wNm55UFRla3I3NjB5Mm53UzNNMWtVQTJySjhOTWlsWE5FakJlS3llMlRNZDhsM3FFZWNmUk1QN2JkRkpjX28zY1V2ODNXLWd2Z0cxbDJQVGZZY1BSYWZMZDh1bjlld1NuNXBqWXA5dzdHWHBEOGJ1R196Q3JzbTdvaw?oc=5",
+   "title": "\"의료비의 20.5%가 약값\"…약가제도 개편 필요성 제기",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 4,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE16eEtoT0NOOWk4Yklfd3lSZm9WOUdlNU9FVlZFNHdpVnduenBBN1dvNTZadDdDc2JETno1aHVBUUFReHJDNEJTUnFCbEtpU3BVSWxHSXhB?oc=5",
+   "title": "심평원 약제 부서 대대적 개편...신약등재부 2개로 확대",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 2,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTE82dTNmcWFzY0pnVG1SOTdXUUtzeVVVY0tsYUhFV3dyeWNub1hkYU9DZG50UEo1RFlHVFJsSHlWSzFnZ1J6eE9tLTV4ZmpSN3laX2hIcFVvNExZY09XUzEyYnBTZFFzMEsyeUR4eVduZ0JHdw?oc=5",
+   "title": "9.2% 오르는 실손보험료, 병원에 가지 않은 사람이 낸 청구서",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 4,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiTEFVX3lxTFBmaHk0dTlzSG5fMkpLN093b01UeW84S05vbTl6UC1odGpZeGt6SXVsMEVMMzFTU0JHVWQzY08xSjVyUjJPX2Nvd0JsS1Y?oc=5",
+   "title": "장기요양보험료 5.78% 인상 - 세대당 월평균 1,100원 더 낸다",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
    "score": 3,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE5HdnZINVpqX09VNktueldmOEdSdXVuNXJscFlReXpKQzlfMUdNUlBySkdjR3ZUamdmWEtuNVRYSU81cGpJYlIxVmo4YTRUTkd5bXRpZE53aTlMVzE2bi1NSlVHY3gtUlY3U05DdTF3?oc=5",
-   "title": "HR그룹, 배송기사 수술비 지원… 배송 공백 걱정 없는 시스템 운영",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 7,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMic0FVX3lxTE5PQnRITFNyd2ZvOElQWHd0M1djV3RjV1RrVFBwQVZUOE5RajJiVW1ueG5pdURjLXFweERuV0cwVm5mam00QkRod2MzOEt5c0hLQV9ILUtDcmhHQW5oVHRuUk9IcTA2TWJmNnZRM1JnWmVwQzg?oc=5",
-   "title": "암치료 중에도 보장공백 없게…'우리원하는다시온암보험' 배타적 사용권 획득",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 7,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE1VRGhGNEFyNHQtUTNxSWtySHBxS0ZGd2ctaHhJMWtNbVdVdGhmMFdIM0E3ZTBHczRkRUZjbUw2dFRKU3pXY1RjbUwyS0JkT1Vmc3JfUkl3OTkxdw?oc=5",
-   "title": "항암치료 중인 암환자, 송년회 가도 괜찮을까?",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 7,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMinwFBVV95cUxNLVIxTTBUOHBuRnFOcDdhVXF2eUgxUGxEelFfOFBfWGNPWEZCeS0zbjRlWlVIZF9RNDhRVnlub05VazRDWnZKa0JGZVJ3X0R5bWVESGhzWGloOXhWdXZXREFQNy1xQ3NmN1htX3phR3dENzE2c2JfMXBXNk5PMW9qZXRiSDZ1SzRrRjJpbHM2Vmw5RnV1Zm9UbndUSmRPWmM?oc=5",
-   "title": "중국 NMPA, 진행성 RET 융합 양성 비소세포폐암에 룬보티닙 승인",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 6,
-   "core": [
-    "간·폐·신장 통합치료비"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1rbnJPdVIwSWNESDJ5UjVlRnF3ZGxHVklLM090VFM3UjdGaXNRQVlSdlJXTC1BbXJPN194a3o4WnVJNnliMUx1YnBxamRTTGZTUnB3RWlBd29aZWY4ZzJ0YVFKYkhNLWZHV2ZqYw?oc=5",
-   "title": "금감원 실손보험료 방어책 안내…5세대 전환 땐 3년간 반값",
+   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTFBPRE00MC04aHZDUU4zd3hsSjI2eTBpakUteUEtbGRiaHBfdjR1RElQd2MyQnBsQ1d5bFBETkhXNE1sdUdUd1FQamdQNUtfa3dIaF9BdGhMMFA0TS1HcXJSNlVxVnB0dVNIN2ZF?oc=5",
+   "title": "[보푸라기]병원 한번 안갔는데 실손보험료 왜 오르죠?",
    "cat": "product_trend",
    "label": "상품·시장 동향",
-   "score": 4,
+   "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiUEFVX3lxTE9zbnliSnp1Z19GR0tVdFAtekI4Q01Ba1BMUmltSndUa0Jfd0tVTE9sQUF1M0R1Q0F3ZWRVQ0pER1lQVTRRZ1RWUms1M2ZmYnND?oc=5",
-   "title": "강남세브란스·이대목동 탈락…6기 상급종병 판도 '지각변동'",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 4,
-   "core": [
-    "상급종합병원 입원·수술"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTFBValhuVGdncmZGYXNMcm9Ndm5sMHFscFVIa1hEd1g0eXR0VHV3Y2N3czlFUmJMSU0zeXVrYms3RmpiWmthbklKWkR4R21nMXdoUVN6R2pkdW1iOG10T2RHbXZ2LVBDUGtZUE1RXzhR?oc=5",
-   "title": "車보험료 인하 검토 속 실손은 9.2% 인상...보상 원가는 상승",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 4,
-   "core": []
-  },
-  {
-   "link": "https://www.youtube.com/watch?v=EXz06YVfZAg",
-   "title": "(Kor, zh-cn) 주도권을 내어주면 주도권이 떼로 옵니다 | 신재식 네스트컴퍼니 대표 | #신재식 #데일리호텔 #야놀자 #창업 #도전 #성공  세바시1806회",
+   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTE1acDNtRVF2amt3dHhhejkzY1AyTmtWX3RwYU8zaEEwOEZ1VUppeXYwaXlYZjVGanVkY2xFbVJOd0t1MHNTbTlQWWR3cUQyOF9NQ0NjQnlJdzc0Y2VBRE0zT2FRYlNSTUhGWmQ2bkU5b1ZMUQ?oc=5",
+   "title": "‘두산 마무리 출신’ 키움서 다시 만났다…재기 노리는 함덕주·정철원",
    "cat": "motivation",
    "label": "성공·동기부여",
    "score": 0,
