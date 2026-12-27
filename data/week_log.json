@@ -1,74 +1,90 @@
 {
- "2026-12-27": [
+ "2026-12-28": [
   {
-   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE5fM1ZCaVJPd2lOaXFuMnpueGROX0ZkNVZzOThxWk5Pek5Lb3o0aUFOQTRlNkxkT19GZmZ2U0JhaGZudnEyRXpoYUNoOEs2TThkN09ZN3pkLS1RXzd6V1VhQ0dEcGVFeU1UWTZHQw?oc=5",
-   "title": "현대해상, 정신과 진료 실손보험금 부지급…과징금 300만 원",
+   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250649&menuNo=200218",
+   "title": "최근 민원사례로 알아보는 생명보험 가입유지시 유의사항",
+   "cat": "fss_official",
+   "label": "금감원 공식",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9ZWlA2NEttTktzLUZEV2dQa0NsaWk2VGRyYUJZQ1JXTG5TRmJmLUtyTG1TY2ZnaHpPYk85aEVkZ3FXblVkSjlzTEJ2eFFTLWM5OUlqM1pPdHBDRzhpMkJGZmJseE9pUkl0RG5R0gFvQVVfeXFMUGhCc2I3UVFpTDhzTFVKV2pYbV9fWTk4WGhSWl9KMWRHY09yMnFmTHNlTEhZaTNENVBhY05NR2J3ZXhNZjBYUUpId1dkQWlWV2JERFljak54by1kYWg0YkNRbVFETTJTVnJxYVp2ejB3?oc=5",
+   "title": "[올해의 금융권 주요 뉴스 ⑤] 5세대 실손보험 출범으로 소비자 선택권 변화",
    "cat": "silson",
    "label": "제도·정책 이슈",
-   "score": 1,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiakFVX3lxTE5CVExFUVQ5cmFpem1LVTI4VHU0Rld2anh6LWJlVjRJQ1VvN0U1Zm9WdHFVd1YtOE03aDRiWWlCN3ZlQ0o5MGhzTXpJalhzc0FocjQ4UU5GS01hSFFpR3RsQl84S1d6cU9WcUE?oc=5",
-   "title": "2억 원대 ‘기적의 항암제’, 어떻게 중국 기본의료보험에 들어왔나?",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 10,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5PTE9lZVpMZUFENVR4M29vWEUzckJwaWhxVFJNLXdBdHRseGNJbzl0MGoxdmQxdlV2QTNTekJHN21GTDBrZWRQOUlod3dEeDRkNXh1dWxB?oc=5",
-   "title": "“신약 뺨치는 암 치료제 있다”…말기암 이겨낸 생존자 특징",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 7,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE9SalJFV2tZbnZoVVFzbmZNb2k3OVEwT2ttTDdFMHZ6amdibGJKUlpUeG5tWVlobHRnamhqcGFlYXRoUTFwd3NjeUFPcGRjS3M?oc=5",
-   "title": "췌장암 의증 숨기고 가입한 사망보험, 9,000만 원 지급",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
    "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMimwFBVV95cUxNaExTQ3c0aWhQVFlObVpwOTI0eWhkMFpsRE4wNm55UFRla3I3NjB5Mm53UzNNMWtVQTJySjhOTWlsWE5FakJlS3llMlRNZDhsM3FFZWNmUk1QN2JkRkpjX28zY1V2ODNXLWd2Z0cxbDJQVGZZY1BSYWZMZDh1bjlld1NuNXBqWXA5dzdHWHBEOGJ1R196Q3JzbTdvaw?oc=5",
-   "title": "\"의료비의 20.5%가 약값\"…약가제도 개편 필요성 제기",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 4,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTE82dTNmcWFzY0pnVG1SOTdXUUtzeVVVY0tsYUhFV3dyeWNub1hkYU9DZG50UEo1RFlHVFJsSHlWSzFnZ1J6eE9tLTV4ZmpSN3laX2hIcFVvNExZY09XUzEyYnBTZFFzMEsyeUR4eVduZ0JHdw?oc=5",
-   "title": "9.2% 오르는 실손보험료, 병원에 가지 않은 사람이 낸 청구서",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 4,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiTEFVX3lxTFBmaHk0dTlzSG5fMkpLN093b01UeW84S05vbTl6UC1odGpZeGt6SXVsMEVMMzFTU0JHVWQzY08xSjVyUjJPX2Nvd0JsS1Y?oc=5",
-   "title": "장기요양보험료 5.78% 인상 - 세대당 월평균 1,100원 더 낸다",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 3,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTFBPRE00MC04aHZDUU4zd3hsSjI2eTBpakUteUEtbGRiaHBfdjR1RElQd2MyQnBsQ1d5bFBETkhXNE1sdUdUd1FQamdQNUtfa3dIaF9BdGhMMFA0TS1HcXJSNlVxVnB0dVNIN2ZF?oc=5",
-   "title": "[보푸라기]병원 한번 안갔는데 실손보험료 왜 오르죠?",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
+   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE5IeFpqQVpUdGEyLTJIc2RmalJ5ajlvWmJMNzlBNHFmM0p3WEtzSDRfSmhqTDBpSHpyejRyYWRDcm1hZ3hFNWY5NmRmSHUwSVh1UXNTbUlNcUJWUUlJenZUdnBiNkVCWnlQ?oc=5",
+   "title": "비대면진료 본격 시행…실손보험금 지급 새 변수",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
    "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTE1acDNtRVF2amt3dHhhejkzY1AyTmtWX3RwYU8zaEEwOEZ1VUppeXYwaXlYZjVGanVkY2xFbVJOd0t1MHNTbTlQWWR3cUQyOF9NQ0NjQnlJdzc0Y2VBRE0zT2FRYlNSTUhGWmQ2bkU5b1ZMUQ?oc=5",
-   "title": "‘두산 마무리 출신’ 키움서 다시 만났다…재기 노리는 함덕주·정철원",
+   "link": "https://news.google.com/rss/articles/CBMidEFVX3lxTE0yX056YXp1ay1qVjRSRHUwa0lKSHJDUkNqdHpPemNMNDJacDUxUTk1OWxuNVZlUE1PSzB2Uk12U3lpVnhIeGpVVHpHR0RFZG40TTNjMVJRNFQwOVNrcnBjMWdrMU80bzlqa0dBVllnMlJsNXRS?oc=5",
+   "title": "한국인 평생 암 걸릴 확률, 男 43% 女 37%",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 5,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE5CRFFIblJHWDlxU1F6TE1hMHMzODVCYy1IY2hSelRwaWpvdDRKU0RjNGMwd2ZIcE9Cc3hnNnVaVl96X1Y2dzFNeGxpTm1UZElSUWZoRg?oc=5",
+   "title": "“귀찮다고 건강검진 미뤘다간”…암 조기 발견 땐 생존률 93%, 전이 땐 29%로 ‘뚝’",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 5,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiY0FVX3lxTE56bzQ1Q0MzX2toOThIcEZJUWk4STBFNm1jSUkwcFVpcHZhYzhvZGNtS3ZodmVNY0NURkR6QkpVWlpHYTJaUDZXY0NuSnhkeFl3eGM0LUw2ZjhhRk5tUTlUNHZxbw?oc=5",
+   "title": "국내 암 발생자 28만명…암 생존율 74.4%, 국민 18명 중 1명 암 유병",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 4,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiW0FVX3lxTFBPbl9kZmo5WWRRbjZPZkRfVkNaZ1Z6bHFXLVZ0ZkFYUFVUMGdZOEJJbUNyVHZqQ3dFelozT1NuaXp6ZHdhSnI0MU4xcXBUOTlDUUFXTzFxaENlZzQ?oc=5",
+   "title": "선진국 중 암 사망률 최저… 10명 중 7명 '5년 고비' 넘겨",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 4,
+   "core": []
+  },
+  {
+   "link": "https://www.youtube.com/watch?v=xXTB6GZPRtw",
+   "title": "로봇천재가 1000억 원 인수 제안을 거절한 이유 | 오상훈 럭스로보 창업자 |  #로봇 #세바시 #창업 #강사섭외  #성공  | 세바시 1803회",
    "cat": "motivation",
    "label": "성공·동기부여",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/cmtReferred/5CB1AA4A56E76E53E064ECE7A7064E8B",
+   "title": "[5만달성] 전국 보험설계사 권익보호에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/62D3D05761B432F1E064ECE7A7064E8B",
+   "title": "마운자로 일본 원정 처방 부르는 극심한 가격 격차, 국내 약가 합리화 촉구에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
+   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
    "score": 0,
    "core": []
   }
