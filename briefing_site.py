@@ -4,6 +4,7 @@
 """
 import os
 from datetime import datetime, timedelta, timezone
+from datetime import date
 from html import escape as _html_escape
 
 import briefing_focus as bf
@@ -20,7 +21,7 @@ def build_trend_html(trend_top):
 
 # 설치형 앱(PWA) 연결: 앱 파일(manifest·sw.js·app.js·app.css·icons/)은 리포 루트에 따로 있고 매일 바뀌지 않는다.
 # 앱 파일을 고치면 APP_ASSET_VERSION과 sw.js의 VERSION을 같이 올린다.
-APP_ASSET_VERSION = "20"
+APP_ASSET_VERSION = "21"
 
 
 SITE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "site.html")
@@ -186,22 +187,39 @@ def build_top3_html(picks):
             f'<div class="top3-row">{"".join(cards)}</div></section>')
 
 
-def build_boost_html(items):
-    """'오늘의 힘이 되는 이야기': 동기부여 기사·영상(briefing_motivation.py가 고름)을 3건 아래에 짧게 보여 준다."""
-    items = [it for it in (items or []) if it.get("boost_field")][:3]
-    if not items:
-        return ""
-    esc = lambda x: _html_escape(str(x or ""), quote=True)
-    rows = []
-    for it in items:
-        icon = "▶" if it.get("is_video") else "📰"
-        rows.append(f'<a class="boost-item" href="{esc(it["link"])}" target="_blank" rel="noopener noreferrer" data-href="{esc(it["link"])}">'
-                    f'<span class="boost-ico" aria-hidden="true">{icon}</span>'
-                    f'<span class="boost-body"><span class="boost-title">{esc(it["title"])}</span>'
-                    f'<span class="boost-meta">{esc(it["boost_field"])} · {esc(it.get("source", ""))}</span></span></a>')
-    return ('<section class="boost" aria-label="오늘의 힘이 되는 이야기">'
-            '<div class="boost-h"><h2>💪 오늘의 힘이 되는 이야기</h2></div>'
-            f'<div class="boost-list">{"".join(rows)}</div></section>')
+# '오늘의 한마디': 출처가 분명한 말만 넣는다. 하루에 하나씩 차례로 돈다(AI 호출 없음).
+DAILY_QUOTES = [
+    ("기회는 준비된 마음에게만 찾아온다.", "루이 파스퇴르"),
+    ("천 리 길도 한 걸음부터 시작된다.", "노자 『도덕경』"),
+    ("아는 것은 좋아하는 것만 못하고, 좋아하는 것은 즐기는 것만 못하다.", "공자 『논어』"),
+    ("미리 준비하면 근심이 없다.", "『서경』"),
+    ("편안할 때 위태로움을 생각하라.", "『춘추좌씨전』"),
+    ("상대를 알고 나를 알면 백 번 싸워도 위태롭지 않다.", "『손자병법』"),
+    ("남이 열 번에 해내면 나는 천 번이라도 한다.", "『중용』"),
+    ("백 번 듣는 것이 한 번 보는 것만 못하다.", "『한서』"),
+    ("오래 엎드린 새가 반드시 높이 난다.", "『채근담』"),
+    ("어리석어 보여도 꾸준히 하면 산도 옮긴다.", "『열자』 우공이산"),
+    ("신에게는 아직 열두 척의 배가 있습니다.", "이순신"),
+    ("오늘 할 수 있는 일을 내일로 미루지 말라.", "벤저민 프랭클린"),
+    ("천재는 1퍼센트의 영감과 99퍼센트의 땀으로 이루어진다.", "토머스 에디슨"),
+    ("나를 죽이지 못하는 것은 나를 더 강하게 만든다.", "프리드리히 니체"),
+    ("겨울이 오면 봄이 멀 수 있으랴.", "퍼시 셸리"),
+    ("하늘은 스스로 돕는 자를 돕는다.", "서양 속담"),
+    ("시작이 반이다.", "속담"),
+    ("낙숫물이 댓돌을 뚫는다.", "속담"),
+    ("티끌 모아 태산.", "속담"),
+    ("뜻이 있는 곳에 길이 있다.", "속담"),
+    ("고생 끝에 낙이 온다.", "속담"),
+    ("실패는 성공의 어머니다.", "속담"),
+]
+
+
+def build_quote_html(today=None):
+    """3건 아래 '오늘의 한마디' 상자."""
+    text, who = DAILY_QUOTES[(today or date.today()).toordinal() % len(DAILY_QUOTES)]
+    return ('<section class="quote" aria-label="오늘의 한마디">'
+            '<h2>오늘의 한마디</h2>'
+            f'<blockquote>“{_html_escape(text)}” <cite>— {_html_escape(who)}</cite></blockquote></section>')
 
 
 def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
@@ -210,8 +228,6 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
     trend_html = build_trend_html(trend_top)
     picks = pick_top3(data)
     top_links = {it["link"] for _, it in picks}
-    boost_items = [it for it in data.get("motivation", []) if it.get("boost_field")]
-    top_links |= {it["link"] for it in boost_items[:3]}   # 위 칸에 이미 보인 것은 '전체' 목록에서 숨김(동기부여 탭에서는 보임)
     card_elements = []
 
     focus_first, core_first = [], []
@@ -237,7 +253,7 @@ def build_html_card_news(data, today_str, trend_top=None, today_pick_html=""):
         "$PWA_HEAD": PWA_HEAD, "$ASSET_VERSION": APP_ASSET_VERSION, "$BRIEFING_TITLE": APP_TITLE,
         "$TODAY_STR": today_str, "$ARTICLE_COUNT": str(len(tab_cards)),
         "$TODAY_PICK": today_pick_html, "$TREND_RADAR": trend_html,
-        "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$TOP3": build_top3_html(picks) + build_boost_html(boost_items), "$CARDS_GRID": cards_grid_html,
+        "$TAB_BUTTONS": bf.build_tab_buttons(tab_cards), "$TOP3": build_top3_html(picks) + build_quote_html(), "$CARDS_GRID": cards_grid_html,
     }
     for key, val in fill.items():   # 순서대로 채운다 (기사 카드는 맨 끝이라 카드 글자가 틀을 건드리지 않음)
         html_template = html_template.replace(key, val)

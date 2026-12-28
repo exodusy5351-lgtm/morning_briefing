@@ -82,3 +82,8 @@ if __name__ == "__main__":
     test_pick_order_and_limits(); test_page_has_top3_and_rows(); test_escapes_titles()
     test_recent_focus_and_dated_core(); test_write_focus_keeps_recent()
     print("화면 개선 테스트 통과")
+
+# 오늘의 한마디: 날마다 바뀌고 말한 이가 붙는다
+from datetime import date as _d
+_a, _b = bs.build_quote_html(_d(2026, 12, 28)), bs.build_quote_html(_d(2026, 12, 29))
+assert _a != _b and "오늘의 한마디" in _a and "<cite>" in _a
