@@ -1,74 +1,128 @@
 {
- "2026-12-28": [
+ "2026-12-29": [
   {
-   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250649&menuNo=200218",
-   "title": "최근 민원사례로 알아보는 생명보험 가입유지시 유의사항",
+   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250657&menuNo=200218",
+   "title": "IFRS17의 내실화를 통해보험산업의 지속가능한 성장을 뒷받침해 나가겠습니다.",
    "cat": "fss_official",
    "label": "금감원 공식",
    "score": 0,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9ZWlA2NEttTktzLUZEV2dQa0NsaWk2VGRyYUJZQ1JXTG5TRmJmLUtyTG1TY2ZnaHpPYk85aEVkZ3FXblVkSjlzTEJ2eFFTLWM5OUlqM1pPdHBDRzhpMkJGZmJseE9pUkl0RG5R0gFvQVVfeXFMUGhCc2I3UVFpTDhzTFVKV2pYbV9fWTk4WGhSWl9KMWRHY09yMnFmTHNlTEhZaTNENVBhY05NR2J3ZXhNZjBYUUpId1dkQWlWV2JERFljak54by1kYWg0YkNRbVFETTJTVnJxYVp2ejB3?oc=5",
-   "title": "[올해의 금융권 주요 뉴스 ⑤] 5세대 실손보험 출범으로 소비자 선택권 변화",
+   "link": "https://news.google.com/rss/articles/CBMiakFVX3lxTE5VU3Jiem5HZlB1QXRwZ1VucDdsMGxuQXhENFFOeVNuVHhCa290cmxzaE1RV0lQa0h6MWtSQ2xqaG54cVNUX3FBbjN0ZDZWdFlwOFNTM1hoSVRORzNzNW5ucjI1aHV5M3N5dVE?oc=5",
+   "title": "건보공단, 요양병원 간병지원 시범사업 종료…환자 1,788명 혜택",
    "cat": "silson",
    "label": "제도·정책 이슈",
-   "score": 4,
+   "score": 8,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBGNE5pdzYxVENpbFJDUG0xMWtMZ1lMQXRONngyZ1Z1eDB5UUZPMEktc2l6dDByWV82eU5ia2g1N3FrNUFwelBMd1Q1MC1JVTJzaTFEQVktZTFCZ9IBVEFVX3lxTE53cHh4bnRyMWtpNUkyV3NwY3oyLUFjbTF2R1RPN0VreG9TT3F5ZHdMV2xuLUhiYUp5bkdwWmJEdlJjLU5mUUJtNUNzU3pRalRHUHBJbQ?oc=5",
+   "title": "금감원, 보험대리점 내부통제 '고삐'…대형사 74%가 '취약·위험'",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
+   "score": 3,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiU0FVX3lxTE9ueXRWZms2QXJRYUNoV00yejVRUFhnNnRRejFVc3BDSlg5TUF3dTBCOVpfR2hhdEJyT0ZHYV9VZzBtWFVZYWVLaGlVeHF2RXVFWG5R?oc=5",
-   "title": "보험금 심사기준 변경, 소비자에게 미리 알려야",
+   "link": "https://news.google.com/rss/articles/CBMiT0FVX3lxTE55R0NKdDZZLXJPQkd6SWVUODBTVFJQdlFZYmxKQ2VPNUgySmJQTmo4NE8xY2ZfWTh3YWlqeUlIVG82VnFOZ1BjSFBpZmNfTHM?oc=5",
+   "title": "대형마트 '5년 납입 2억' 종신보험, 금감원이 경고한 이유",
    "cat": "silson",
    "label": "제도·정책 이슈",
-   "score": 2,
+   "score": 3,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE5IeFpqQVpUdGEyLTJIc2RmalJ5ajlvWmJMNzlBNHFmM0p3WEtzSDRfSmhqTDBpSHpyejRyYWRDcm1hZ3hFNWY5NmRmSHUwSVh1UXNTbUlNcUJWUUlJenZUdnBiNkVCWnlQ?oc=5",
-   "title": "비대면진료 본격 시행…실손보험금 지급 새 변수",
-   "cat": "silson",
-   "label": "제도·정책 이슈",
-   "score": 2,
+   "link": "https://news.google.com/rss/articles/CBMiZ0FVX3lxTE5pRGpZcFVoME1fSXFkelFjS1dIbkdMSXJrejdNUnQ4dVVxQlhOekZISVFodUJjcXM4M3k3aE5EUjZXWXhNM0tHV25kZzdwUndRZVVoZUhjMjR0NXNTSkNBWjliN0pZUnfSAWdBVV95cUxOaURqWXBVaDBNX0lxZHpRY0tXSG5HTElya3o3TVJ0OHVVcUJYTnpGSElRaHVCY3FzODN5N2hORFI2V1l4TTNLR1duZGc3cFJ3UWVVaGVIYzI0dDVzU0pDQVo5YjdKWVJ3?oc=5",
+   "title": "대장암 속 ‘시겔라’ 세균, 면역항암제 길 열까",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 11,
+   "core": [
+    "비급여 암 통합치료비"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiZ0FVX3lxTFBEejZ2SUNvdWRIdUZLR1M3SmM4MkgzZGEzNnZQU1VBS0JsM2dLaUtKVFVSbVRvTXdFZUxaSDdCZ0t6bVRZMTRfVGRjSllIUmNNSUVST1UwNEtDUXVrazBQeUV5U2VPSlE?oc=5",
+   "title": "빨라지는 항암치료 시계 더욱 복잡해지는 암질심의 셈법",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 7,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiakFVX3lxTFBuMEtUU0pxSGNPcXM2WExzMzgtNjZqbUVGUmlHUU1scHMwSmRYMWxxNEFfY0FEb09QVkZWQmMwSEo0TEtpSkhDcDZKR1ZwanJPOUp0LW5SNjVEZWRpZHh0NkRlZ1NyUlNxUXc?oc=5",
-   "title": "9천억 규모 일반약 급여 재정비 연구 공개...본인부담 최대 90% 제안",
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE41MDdibGswSDFldVgxZHNUaElzbWlyZzdUQkxSTXcwYXFCWnF2aHNaUzJfWmJTNUprdkg5ZHNJcWZlcHBuREJvazFBVzM3SW1fUVpFVHZRWHFwNVJNMndrZW5YR1N0cmtURi1PQQ?oc=5",
+   "title": "100일 신속등재, 항암신약 급여 확대에도 적용할지가 관건",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 7,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFA1SkR2WFhfSi1IOTFlN2syQzROLWNtTGpqQThfdWZkWWZ3emdrSTU5dXRVNXZudTB2VTM0bG9ldzk0cHdBdkVzSnFWUTFERUd5c2hmLTcwcm1ZUQ?oc=5",
+   "title": "[특징주] 마크로젠, 美 모더나 암백신 상용화 기대감에 27% 급등",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 5,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMidEFVX3lxTE0yX056YXp1ay1qVjRSRHUwa0lKSHJDUkNqdHpPemNMNDJacDUxUTk1OWxuNVZlUE1PSzB2Uk12U3lpVnhIeGpVVHpHR0RFZG40TTNjMVJRNFQwOVNrcnBjMWdrMU80bzlqa0dBVllnMlJsNXRS?oc=5",
-   "title": "한국인 평생 암 걸릴 확률, 男 43% 女 37%",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 5,
+   "link": "https://news.google.com/rss/articles/CBMiX0FVX3lxTE5PTzVoc0JrWU5SVFRzN0hDM05yS2Etdl9aRHNBSG9heVlJNnQyUGFHbmJJV1I5b3ZpN2J4anJEV3Bsemk5eEpFOFY5VGRDbjFHLUxUTEFtQThMbEEyam1B?oc=5",
+   "title": "[돈슐랭 가이드] 부모님 간병비부터 은퇴 후 생활비까지…'돈슐랭', 노후 자산관리 전략 집중 조명",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 6,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiV0FVX3lxTE1mWFM0TkpJWVlzZld6YklvYnJLOWxhdVRuNmRxX2piUnhza0xlanRCZGJOS2NzOXhmeXp3ZDdrODRacE1ld1d4NnVyN3R5S2N2TVZ4OF9qOA?oc=5",
+   "title": "‘암보험료 회사가 다 낸다’…한미반도체, 임직원 최대 1억5000만원 보장",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 6,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMidkFVX3lxTE9IRUZoY0Y1R2V2cjVQcW84dHNpMjlHV0NFOGxaUm04a0E2cnJDYXYtRFJNQWNxSXJJQWJRZDNvMHNUSnY2TEpQdGZwa1BsWGQxZzhLZFhnbHVieDNRdnBQOHZCcjRobHdWZXUyaHNvcEJVaGxpcXfSAWZBVV95cUxNdzVIT0NuYjNOYmdRWFA2S0NHNG1JS2lTaDNGRzMwY0RHSjdxSF8yb29obkMtVnhuclNiYmwxUEc4NUgzR0ZpS3prTlV2V05SbC1zZWhTQV9KVmpkSnN3MVRjdlVUYkE?oc=5",
-   "title": "암환자 4명중 3명은 5년이상 산다",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 4,
+   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE0wWWlLUkJfY2FVUmRhcGNkYlVGSFBOS053T3BobGV3X205NEQyRC1BZmg5R3ZSbXhXb0VSc09rbTFkZmh0NHNLUTRxRmxpaUFST3N5eDBSVEppUm5kaDVUVG5KekZrVlIwTlpBTWJsY24?oc=5",
+   "title": "가정의학과의사회 “비급여까지 옥죄면 동네의원은 설 자리 없다”",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiY0FVX3lxTE56bzQ1Q0MzX2toOThIcEZJUWk4STBFNm1jSUkwcFVpcHZhYzhvZGNtS3ZodmVNY0NURkR6QkpVWlpHYTJaUDZXY0NuSnhkeFl3eGM0LUw2ZjhhRk5tUTlUNHZxbw?oc=5",
-   "title": "국내 암 발생자 28만명…암 생존율 74.4%, 국민 18명 중 1명 암 유병",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 4,
+   "link": "https://news.google.com/rss/articles/CBMiR0FVX3lxTE8yQ2FlTER1RDd0LW5vQ1Vya0dqY040Y1lEZEQwcVhscGh2b0FkQ2kwY1c4MmJNSVJRZUc3Y0txbWNNMm5iTG9z?oc=5",
+   "title": "내 실손보험료 나만 더 오를까",
+   "cat": "product_trend",
+   "label": "상품·시장 동향",
+   "score": 2,
    "core": []
   },
   {
-   "link": "https://www.youtube.com/watch?v=xXTB6GZPRtw",
-   "title": "로봇천재가 1000억 원 인수 제안을 거절한 이유 | 오상훈 럭스로보 창업자 |  #로봇 #세바시 #창업 #강사섭외  #성공  | 세바시 1803회",
-   "cat": "motivation",
-   "label": "성공·동기부여",
+   "link": "https://petitions.assembly.go.kr/proceed/cmtReferred/5CB1AA4A56E76E53E064ECE7A7064E8B",
+   "title": "[5만달성] 전국 보험설계사 권익보호에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
+   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
+   "score": 0,
+   "core": []
+  },
+  {
+   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D491B55CB4F3138E064B49691C6967B",
+   "title": "산후조리원 신생아 안전 및 산모·가족의 권익 보호를 위한 「모자보건법」 등 개정에 관한 청원",
+   "cat": "assembly_petition",
+   "label": "국회청원",
    "score": 0,
    "core": []
   }
