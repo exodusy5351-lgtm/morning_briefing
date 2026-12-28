@@ -42,7 +42,8 @@
     for (var i = 0; i < cards.length; i++) {
       var card = cards[i];
       if (card.querySelector('.share-btn')) continue;
-      var footer = card.querySelector('.card-footer');
+      // 한 줄 요약형 목록(news-row, 12월~)에는 아래 칸(card-footer)이 없어 버튼을 윗줄(row-meta) 오른쪽 끝에 둔다
+      var footer = card.querySelector('.card-footer') || card.querySelector('.card-header.row-meta');
       var linkEl = card.querySelector('a.card-link') || card.querySelector('.card-title a');
       var titleEl = card.querySelector('.card-title');
       if (!footer || !linkEl || !titleEl) continue;

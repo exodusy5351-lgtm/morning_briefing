@@ -29,6 +29,8 @@
 
 .card-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .card-actions .share-btn { margin-right: 0; }
+.card.news-row .row-meta .card-actions { margin-left: auto; }
+.card.news-row .row-meta .share-btn { padding: 3px 8px; font-size: 0.7rem; }
 
 /* 홈 화면 앱으로 열었을 때: 위쪽 노치·아래쪽 제스처 영역 피하기 */
 html.standalone body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
