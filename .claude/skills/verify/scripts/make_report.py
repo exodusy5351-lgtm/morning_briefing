@@ -16,6 +16,11 @@ for f in sorted(glob.glob(os.path.join(out, "r", "*.json"))):
             items.append(dict(r, step=r.get("step", step), file=os.path.basename(f)))
     except Exception as e:
         items.append({"item": f"{os.path.basename(f)} 결과 읽기", "status": "FAIL", "detail": str(e), "step": step})
+exp = os.path.join(out, "expected.txt")
+for name in (open(exp, encoding="utf-8").read().split() if os.path.exists(exp) else []):
+    if not os.path.exists(os.path.join(out, "r", name + ".json")):
+        items.append({"item": f"{name} 단계 결과 파일 없음(검사가 도중에 멈추거나 시간 초과)", "status": "FAIL",
+                      "detail": "로그 폴더의 해당 .log를 볼 것", "step": name[0]})
 logs = ""
 for lg in glob.glob(os.path.join(out, "*.log")):
     logs += open(lg, encoding="utf-8", errors="replace").read()

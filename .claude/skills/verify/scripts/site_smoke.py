@@ -83,6 +83,9 @@ def main():
         rec("브라우저 준비(playwright)", True, browser.version)
         try:
             run_checks(browser, origin, wp, vsw)
+        except Exception as e:   # 기다리던 화면이 안 뜨는 등 도중에 멈춤 → 그 자리에서 실패로 기록(뒤 항목은 못 봄)
+            last = results[-1]["item"] if results else "-"
+            rec("화면 확인 도중 멈춤(이 뒤 항목은 확인 못 함)", False, f"마지막 통과 '{last}' 다음에서 {type(e).__name__}: {str(e)[:200]}")
         finally:
             browser.close()
             wproc.terminate()
@@ -227,7 +230,7 @@ def run_checks(browser, origin, wp, vsw):
     rec("새로고침 뒤에도 코드 기억(잠금 없이 카드)", page.locator("#cards-view .cv-lock").count() == 0)
 
     # 서비스워커: 앱 파일이 모두 저장되는지(파일 하나라도 없으면 설치 실패 → 오프라인 안 됨)
-    ok_sw = page.evaluate("() => navigator.serviceWorker && navigator.serviceWorker.ready.then(r => !!r.active)")
+    ok_sw = page.evaluate("() => navigator.serviceWorker ? Promise.race([navigator.serviceWorker.ready.then(r => !!r.active), new Promise(ok => setTimeout(() => ok(false), 10000))]) : false")
     cached = page.evaluate(f"() => caches.open('achim-{vsw}').then(c => c.keys()).then(k => k.length)")
     core = len(re.findall(r"'\./[^']*'", open(os.path.join(site, "sw.js"), encoding="utf-8").read().split("];")[0]))
     rec(f"서비스워커 설치·앱 파일 저장(achim-{vsw})", bool(ok_sw) and cached >= core, f"저장 {cached}개 / 목록 {core}개")
