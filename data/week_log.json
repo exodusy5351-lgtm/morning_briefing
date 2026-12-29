@@ -33,7 +33,7 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE16bVNXYWlQT2w5WTZwbWZRalI4dzZld05VVXRmVkxLbUZOamJBRldXMm5iZThwaVUybkpUWGF1VDRnb1VjRzY4ZDFMM29FZzNKbWMyZUxBNU1wa3R2dVBWMzJNLTBQM2E5LW83UndR?oc=5",
+   "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOSVpSRlgwQWFDTGZXbXBUaUxoaGdVWFU1MFJuaFpqLWlSck9rU3o1ZzVTU3FKNWY2aUNkVTNJRXVFdW5hOVhweE5lUjRzS1RhMlU0Rkc4Sm5FeUJUYmMwb3h5VmVjX2RvNUhXOXhuZzljYzd2ZWFKWWRiZ3ZUdFZ3eFB5Z2Q?oc=5",
    "title": "앱클론, 혈액암 치료제 ‘네스페셀’ 2상서 환자 67% 암 사라져",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
@@ -49,19 +49,21 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiYkFVX3lxTE5DUG55ejRfQlB6ODJnb0kwQjZaOW1nQ25oeXVDMW9mLXJWalNWTEYtUlVzQTE4eHYxalBDNGxZSmpHRG11WHhFRzBVTUZPM05NdTZsRUozcEVHdUktTGE4aXdn?oc=5",
-   "title": "\"완치율 90% 넘어도 안심 못 해\"…유방암 2기 재발률 8.2%",
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE1PNER4dnZoWXN1LXFiMERfU2ZYNFNWdS1YYkZYWVZfNmVNRFdBUV9Da3g4b2NBS1V1d2NOa2ZrVTJINVRuRFNDc1FOV2VQYWdXM2JMd2oyS0cyRURGUUg2QlJxeUpndVlCWUNWV2NR?oc=5",
+   "title": "'여보이·옵디보' 간암 1차 치료 급여 진입…약가 유지",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 6,
+   "core": [
+    "간·폐·신장 통합치료비"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE5naDVMMFR0RlVFay0tSVBqVE9HYUJOQjhYUTJZRUg1aXVoOVU1LUk4UG05NFhLLXlGTjRRb0tmek4zbU00VG5rYU45OWN2XzFXVFB6UHUyQ3ZXMjlaOTExaDFvYXVjemtaYXpqaFZ2UQ?oc=5",
+   "title": "신약 약평위 통과율 98% '반쪽 청신호'…가격 조건부 9건→18건",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 5,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTFBaY2JwT3dKQUNDQVdVd3dwc25SUU5CVnBDdUdpM0Q0ZEl2S1RpZ3BvdXI3NHdubW4xcHFEVjNZdTFnQkNxV1l2OVcxTWF3N0lRX0loY2prRHNiNlNDYnkwT0d1Zm1saEpm?oc=5",
-   "title": "[보건기획②] 암 유병자 287만 명 돌파… 18명당 1명 '암 경험'",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 4,
    "core": []
   },
   {
