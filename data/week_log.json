@@ -1,92 +1,100 @@
 {
- "2026-12-30": [
+ "2026-12-31": [
   {
-   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250695&menuNo=200218",
-   "title": "보험회사 의료자문의 공정성, 투명성을 높여 소비자 권익을 보호하겠습니다.",
+   "link": "https://www.fss.or.kr/fss/bbs/B0000188/view.do?nttId=250723&menuNo=200218",
+   "title": "보험계약을 장기간 유지할 유인이 강화되도록 ’27.1.1일부터 판매수수료 분급제가 시행됩니다",
    "cat": "fss_official",
    "label": "금감원 공식",
    "score": 0,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTE1GZ2tOQjZQZHJfLXRHT0I0T0NuWWtkdlRTRk9yX2JaZjNqUFRETWRUQW5oM3kwNkJ3U3JmOUlSSnFhUkxRU1JwX3FrY1YwMUV2SFVTNTBHeFJGRkw3S2d5YUltUWpTRl84dS1oRjlrVXlxQQ?oc=5",
-   "title": "건보공단, 인건비 5192억 초과 집행…4292억은 보험재정서 부담",
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1pSWdUOVAzRHlsNk8wRXhIdGRBN1dQWVQxQjB1NDRoNDBCVk8yOXJFcXQ5aFJDZmlhWXMxR0xkMkFCY0l4QXZnSmE2dU5pbjVqd3pEN0xSc0ZDTURlX1JfNDBmajlIaDJzbjFNZw?oc=5",
+   "title": "새 수술·골절·6세 미만 사경 환자, 도수치료 연 48회까지 관리급여 인정",
    "cat": "silson",
    "label": "제도·정책 이슈",
-   "score": 3,
+   "score": 4,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE0wR3VSQ3NrX2hSVHphN0REekM3RDdmNFE0NVh0SFlhQ1ZWTGV6ODViMHJ3MVNrS2xiTmdiSVhsc3gyRmJ1X1hrRlRFSkZ2d0NtVm1DdmF1Y0ljUdIBVEFVX3lxTE4xVXRwUzhvcVZBUVRSc3RqenJTcWtNdjhWQlBNZVpxZnU5dzdyT0dVZF8wcHF0TFJDU2pEcUNhQXRxX19HTmVVZVBFTm8xZEE3RTFWNw?oc=5",
-   "title": "금감원, 보험사 의료자문 깜깜이 관행 손본다",
-   "cat": "silson",
-   "label": "제도·정책 이슈",
-   "score": 2,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMigAFBVV95cUxPMGE0MVpocmtfSXNkYm5NQnJvUmV6SWxvWTR6SzZyNnVOUU9zZmp5XzRLWVNnTUFRN240Vy1HV2kzNXI2aXVkd0NxTE5YWDhwRkNFUXhKSVFDR3AtWGRPdjZ2bWRqX2tNbFh2YzNic003VV9VSWFFbWpDbnZ0emhNUw?oc=5",
-   "title": "보험금 안 주면 높은 성과 평가?…금감원, 평가체계 손질",
-   "cat": "silson",
-   "label": "제도·정책 이슈",
-   "score": 2,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMihAFBVV95cUxOSVpSRlgwQWFDTGZXbXBUaUxoaGdVWFU1MFJuaFpqLWlSck9rU3o1ZzVTU3FKNWY2aUNkVTNJRXVFdW5hOVhweE5lUjRzS1RhMlU0Rkc4Sm5FeUJUYmMwb3h5VmVjX2RvNUhXOXhuZzljYzd2ZWFKWWRiZ3ZUdFZ3eFB5Z2Q?oc=5",
-   "title": "앱클론, 혈액암 치료제 ‘네스페셀’ 2상서 환자 67% 암 사라져",
+   "link": "https://news.google.com/rss/articles/CBMickFVX3lxTFBoMHh6ZUFnTkRsZEJwT2ZkM1hvRWJScUxxWm8ySWcwYWh3WmVMU09xemFNZTZNNi1pVXVwUUtsdWNlellpZzJLYmVKU3NROURXWEdqTUl0V0dnMzdUaUEyR2xlNk00MUlpTzU2SmRKai1YQQ?oc=5",
+   "title": "상급종병 구조전환 지원 사업 내년도 약 9000억원 성과지원 추진",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
-   "score": 10,
-   "core": []
+   "score": 12,
+   "core": [
+    "상급종합병원 입원·수술"
+   ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiekFVX3lxTE9QTG1tMW1GQWhtNV9oSm12ZktjcUJzWUlldnhLLWpSaEVTckRkMTVZWmp1Tlh6aHZfaWVLR242SmVxNWZYRGFJVzU2RGo4RWU0eEZfTW02WmNfc09IN3dSVjdOTDJCWFdRc2oteWo4Q2NKaEdWYTVpWlRR?oc=5",
-   "title": "췌장암 4기 진단 후 항암제도 끊었는데…6년째 생존? 췌장암 치료 변화 조명 (생로병사의 비밀)",
+   "link": "https://news.google.com/rss/articles/CBMiRkFVX3lxTE8wUUJJeVpOOFV0cHZxWXZoSGlfWENNek9ON1hweXpHZW5GRjJBYmNkRWI4UTRiRWtBdnp1eXBYUmxHNkxGT0E?oc=5",
+   "title": "푸본현대생명, 양성종양부터 항암치료까지 보장 ‘100세까지 암케어보험’ 선봬",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 7,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE1PNER4dnZoWXN1LXFiMERfU2ZYNFNWdS1YYkZYWVZfNmVNRFdBUV9Da3g4b2NBS1V1d2NOa2ZrVTJINVRuRFNDc1FOV2VQYWdXM2JMd2oyS0cyRURGUUg2QlJxeUpndVlCWUNWV2NR?oc=5",
-   "title": "'여보이·옵디보' 간암 1차 치료 급여 진입…약가 유지",
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE0tZVo5b3hrZlRUYWZpazc5TlZSTmUxbERXc2JCZTE3S05FaFZuSjdVWkJZbWRRdGlWRGRaREZiOXUwRlF0MVh5TWQ3T2NucTQzaGU1VW5YTzdlMGU0WF93R3dmX3E3UUNWcnZmbUJB?oc=5",
+   "title": "초등학생 아이돌봄 본인부담, 내년부터 줄어든다",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
-   "score": 6,
-   "core": [
-    "간·폐·신장 통합치료비"
-   ]
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE5naDVMMFR0RlVFay0tSVBqVE9HYUJOQjhYUTJZRUg1aXVoOVU1LUk4UG05NFhLLXlGTjRRb0tmek4zbU00VG5rYU45OWN2XzFXVFB6UHUyQ3ZXMjlaOTExaDFvYXVjemtaYXpqaFZ2UQ?oc=5",
-   "title": "신약 약평위 통과율 98% '반쪽 청신호'…가격 조건부 9건→18건",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 5,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE9qaFZlWHU3MEhnMndxMUtnTm1sTkYxRk5TU01oSkpjMWdkZXJiTXhTR0VHZWtmMGV0U01MS1JOOXMta2x1TVZxbzN4WjBUTWZMZGgtWjhFcDVqb1ItRldtVHdRYlZrVV9oN2pyekxB?oc=5",
-   "title": "\"보험료 1% 내린다더니\"… 정비공임 3.4%·도장비 17% 인상에 손보사 2400억원 부담",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
    "score": 4,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTFBmOEcxNldjT25uby1FazJ2OV9jMUlUclhRWmJXNWczdXVFOE1XQ0ZKanRTOUhFT3B5cFB0QXZsTHg0RzVTSy1iUFpqTXhKOHpNam43UlFTU0hoV2JpT0lLRXZ2MVNDY2pncW5nbV9FMA?oc=5",
-   "title": "“간병인 부를까, 직접 돌볼까”…현대해상, 1개 담보로 파견·일당 고르는 ‘하이브리드 간병’",
-   "cat": "product_trend",
-   "label": "상품·시장 동향",
-   "score": 3,
    "core": [
     "간병인지원일당·간병"
    ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiTEFVX3lxTE4tMUxJNll2S0JLbHZKTTJvcXBWemdDWXJRT0MxQ1pzZGZrWktZVVhsRkVpd0FYY3ljbnh4ZkVwd1YyNzhUZ1lnenNfT2M?oc=5",
-   "title": "보험 계약 사은품 한도는 첫해 보험료 10%와 3만",
+   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE9QcUlDZ2JlMW9EMkVFOFdaX3MxcGtLUzNOX3NuS2Q4UllweFB5RTZHYTRaT2ZOdnVsV0p2bmhBMFRKVFRoZlhYRFRPUXBaRzJkMUx4UXBB?oc=5",
+   "title": "의협 \"공단, 보험재정 4292억 월급 인상 전용\" 강력 규탄",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 3,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTFAtTXhPUjJMUHY1Ri1ldFNTWVlFT2twZUFTbXM2cnBUWkZ4NkVHUkVnUzF3azdsYmtKSTFOdUtLMXhidVNqVHVialNELWRfZzFVSnNYdnFJU0FoWXNsV0RKN0tReU5jR3ZUZ2NwYWhYVU3SAXRBVV95cUxPZmszZldSamI4VXBnNGpZc200aDBpeGdwZmQyRnRGaTNFM3cwcHNKdkhTVzJ0aDZpdGwzdGtRWEdJek9SU1lnaEdwa1dXYXQ2Z080TWFlRk5qU1pWQTBvRjcyTTZTNmJHWHNPSDBhbFZuRVdCaA?oc=5",
+   "title": "간호·간병통합병동 수가 9% 인상…집중간호병실 문턱 낮춘다",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 8,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE5PTkQ3ZHpWQzhXOUlUTDRvV0dZVGNXZDJwbk1kcy1KeEhuVkFFR01wcW9adUVJamZrLXR0aWhGMDB4X2k1eWtnckg2b3hNUGpQckVSMQ?oc=5",
+   "title": "국민 간병비 낮추고 동네의원 진료 강화한다[달라지는 건강보험]",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 6,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE9CNG9PUGwzMlY4d1VTRWhvYkFhUGNWN3RCbXJFWTR5YUdGZ3pncFMtZ0U1d1Rjb0ZoZGhPOV9VYUI1TEhheml4ZzBMZG1zQldxUHFwZ2dFRFVHUm5I?oc=5",
+   "title": "동네의원서도 10분 이상 진료…간병 부담 줄이고 재활 지원 확대",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 6,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTFBtUmNBR0R1U2tXdlY1dy1YNGxHSXAya2h5NmlpaHVqSVdkN1dmaklBblJJdWt3M2xVZ2RJMGVzQU9MRElydGhmRl9SaDlXdkdPb0RKakR0WjlWU0JUdm1iQ1JROHd3R2hZ?oc=5",
+   "title": "정부, 재가돌봄 확대…간병보험 보장구조 변화 예고",
+   "cat": "caregiving",
+   "label": "간병·돌봄 대란",
+   "score": 6,
+   "core": [
+    "간병인지원일당·간병"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMifEFVX3lxTE9lc1h0ZEhyRDd4X0ltVXp6S25DUmhPcC1hWXJvV3Q3MjZpY0stUGhxQUVmX1dvWnlVelFDUEJldjQyVWdLSkUyMVJRWU5XTlZNN1ZCdEhGZjN6eXQ1MFNvYUhjYVkxU3NrS0NXRTQ1dzEwQ25LcWFVR3h1OVY?oc=5",
+   "title": "정비업계·보험업계 극적 타결…시간당 공임 3.4%·도장재료비 17% 인상…내년 연구용역 변수될까 [2026년 자동차보험정비협의회]",
    "cat": "product_trend",
    "label": "상품·시장 동향",
    "score": 3,
