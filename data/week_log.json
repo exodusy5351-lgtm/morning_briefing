@@ -9,11 +9,11 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTE1pSWdUOVAzRHlsNk8wRXhIdGRBN1dQWVQxQjB1NDRoNDBCVk8yOXJFcXQ5aFJDZmlhWXMxR0xkMkFCY0l4QXZnSmE2dU5pbjVqd3pEN0xSc0ZDTURlX1JfNDBmajlIaDJzbjFNZw?oc=5",
-   "title": "새 수술·골절·6세 미만 사경 환자, 도수치료 연 48회까지 관리급여 인정",
+   "link": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE8yVmZUa2Zfc3dfUkpYd0dDYU8xV0NmaVBGLVh6RElXUmRCaVJQc0VFeWdHOG5lR2Q1c3BBWEQxc0lIVWFZblNYaTJBbUpqVjg1Y0NaOGstTy05WHZtblM0WkJ1RVItOHhX?oc=5",
+   "title": "[금융 포커스] 놓친 실손보험금 앱 조회…새해 보험 개편",
    "cat": "silson",
    "label": "제도·정책 이슈",
-   "score": 4,
+   "score": 2,
    "core": []
   },
   {
@@ -27,34 +27,36 @@
    ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiRkFVX3lxTE8wUUJJeVpOOFV0cHZxWXZoSGlfWENNek9ON1hweXpHZW5GRjJBYmNkRWI4UTRiRWtBdnp1eXBYUmxHNkxGT0E?oc=5",
-   "title": "푸본현대생명, 양성종양부터 항암치료까지 보장 ‘100세까지 암케어보험’ 선봬",
+   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1lZGJCRFhHZk9nZU9GYV9FVE5jdnJIcEhQUHNieVdxR1U2eHRGN3ZXeFpuOVZfcUxkVTcwWjRoYk5KM0RTb3pPMjVvM01TUUNncEFQbjJfWTYzb2tqQlB1bFVWdF94RHp4ZDFPYlRpSljSAXRBVV95cUxOc25xZHNVRFowMm9CWENYQ3ROZXhnUVpCZE9fVEtnZzdRRFZjVWp6Smkwb2tTNlNyTGRXb2xlY0xrMmNiZjFLRWRXSnkyUzh3WFVMVkI3TklWNGdVbjJKS2s0UUtfOWF0SGhJM0JjbDZvMHQwbw?oc=5",
+   "title": "[의료산업 10대 뉴스⑨] '근거 부족' 비급여 항암 보조치료 전면 검증",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
-   "score": 7,
-   "core": []
-  },
-  {
-   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE0tZVo5b3hrZlRUYWZpazc5TlZSTmUxbERXc2JCZTE3S05FaFZuSjdVWkJZbWRRdGlWRGRaREZiOXUwRlF0MVh5TWQ3T2NucTQzaGU1VW5YTzdlMGU0WF93R3dmX3E3UUNWcnZmbUJB?oc=5",
-   "title": "초등학생 아이돌봄 본인부담, 내년부터 줄어든다",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 4,
+   "score": 11,
    "core": [
-    "간병인지원일당·간병"
+    "비급여 암 통합치료비"
    ]
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE9QcUlDZ2JlMW9EMkVFOFdaX3MxcGtLUzNOX3NuS2Q4UllweFB5RTZHYTRaT2ZOdnVsV0p2bmhBMFRKVFRoZlhYRFRPUXBaRzJkMUx4UXBB?oc=5",
-   "title": "의협 \"공단, 보험재정 4292억 월급 인상 전용\" 강력 규탄",
+   "link": "https://news.google.com/rss/articles/CBMib0FVX3lxTE1xcWtnOE94cDh3b0pTQjA4aGdLc3FPS0lrZ0t2S3htVGwzU1hwOFE5NUxLTWtPT21hUXRCNUlfeWhpN3lEMEpfVVJ0N0JfLXQ0aWV2Qmc1MmxCNUNjNHprRjVIRmZZakNQMWNEeTU3aw?oc=5",
+   "title": "만성폐쇄성폐질환 진료비 1620억 돌파…10년 새 43.7%↑",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
-   "score": 3,
+   "score": 9,
+   "core": [
+    "간·폐·신장 통합치료비"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMibEFVX3lxTFA3dURKVHNraVd0SVBHZ0E5Z2dPSTBGQ2UzaEdCQTVPcW5sSkVZa19Wa2FKZXRpd2g4OGJ0MWNQOEVOd1JCVTFEU1BDdEExUGJDd2UyUm1iQkNQNW5HR29QQXVSUzhJNDZYZzJ6bg?oc=5",
+   "title": "내년부터 도수치료 급여기준 완화…수술·골절 환자 연 최대 48회",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 5,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTFAtTXhPUjJMUHY1Ri1ldFNTWVlFT2twZUFTbXM2cnBUWkZ4NkVHUkVnUzF3azdsYmtKSTFOdUtLMXhidVNqVHVialNELWRfZzFVSnNYdnFJU0FoWXNsV0RKN0tReU5jR3ZUZ2NwYWhYVU3SAXRBVV95cUxPZmszZldSamI4VXBnNGpZc200aDBpeGdwZmQyRnRGaTNFM3cwcHNKdkhTVzJ0aDZpdGwzdGtRWEdJek9SU1lnaEdwa1dXYXQ2Z080TWFlRk5qU1pWQTBvRjcyTTZTNmJHWHNPSDBhbFZuRVdCaA?oc=5",
-   "title": "간호·간병통합병동 수가 9% 인상…집중간호병실 문턱 낮춘다",
+   "link": "https://news.google.com/rss/articles/CBMia0FVX3lxTE41R2s1bmEzX3RXdXhpanM1R1lEcjNxVWNvZW9uT3ctd0tsTmQ0ZGdqZHNEZXUxcmFRYlZuUU9YZWV5MGJTNm1Va2RCNTA1MFVfVGJpZzVFVGVnZ3BELTFIU0Y2VmRWT1JCd2dN?oc=5",
+   "title": "통합병동 간호·간병료 9% 인상",
    "cat": "caregiving",
    "label": "간병·돌봄 대란",
    "score": 8,
