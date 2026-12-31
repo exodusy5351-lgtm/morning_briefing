@@ -219,3 +219,30 @@ if fails:
         print(" -", m)
     raise SystemExit(1)
 print("test_morning_cards: 모두 통과")
+
+
+def test_redo_mail_forward_uses_original_date():
+    import morning_cards as mc
+    from datetime import date
+    text = ("---------* Original Message* ---------\n*Sender* : 보낸이 <a@example.com>\n"
+            "*Date* : 2026-12-31 08:41 (GMT+9)\n*Title* : [필독] 아침열기 (12/31, 목) ※ 예시\n\n본문")
+    got = mc.redo_mail("FW: [필독] 아침열기 (12/31, 목) ※ 예시", text, date(2026, 12, 31), uid="abc")
+    info = got["전속"]
+    assert info["subject"] == "[필독] 아침열기 (12/31, 목) ※ 예시"
+    assert (info["when"].month, info["when"].day, info["when"].hour, info["when"].minute) == (12, 31, 8, 41)
+    assert info["text"] == text
+
+
+def test_redo_mail_without_original_header_falls_back_to_day():
+    import morning_cards as mc
+    from datetime import date
+    got = mc.redo_mail("[필독] 아침열기 (GA) 예시", "본문만", date(2026, 12, 31))
+    assert list(got) == ["GA"]
+    assert got["GA"]["when"].date() == date(2026, 12, 31) and got["GA"]["when"].hour == 9
+
+
+def test_redo_needs_both_date_and_id(monkeypatch):
+    import morning_cards as mc
+    monkeypatch.setenv("MORNING_CARDS_DATE", "2026-12-31")
+    monkeypatch.delenv("MORNING_CARDS_MSGID", raising=False)
+    assert mc.main([]) == 1

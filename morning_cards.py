@@ -268,12 +268,63 @@ def fetch_morning_mails(user, password, target, own_address=None, max_scan=1500)
         M.select(f'"{box}"', readonly=True)
         start = target - timedelta(days=LOOKBACK_DAYS)
         since = f"{start.day:02d}-{MONTHS[start.month - 1]}-{start.year}"
-        typ, data = M.uid("SEARCH", None, "SINCE", since)
+        # 임시보관함(초안)은 빼고 본다 — 2026-12-31: 1/1용 '[영업방향] 아침열기' 초안이 12/31 카드로 잘못 쓰였음
+        typ, data = M.uid("SEARCH", None, "SINCE", since, "UNDRAFT")
         uids = (data[0] or b"").split()[-max_scan:]
         found = pick_mails(_scan_headers(M, uids), target, own_address)
         for channel, info in found.items():
             info["text"] = _fetch_text(M, info["uid"])
         return found
+    finally:
+        try:
+            M.logout()
+        except Exception:
+            pass
+
+
+# 지난 하루 다시 만들기(2027-01-01 승현님: 12/31 아침열기를 개인메일로 안 보내 카드가 엉뚱하게 만들어짐 → 회사메일에서 전달한 원본으로 다시)
+_ORIG_DATE = re.compile(r"Date\W{0,4}[:：]\s*(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})")
+_FW_PREFIX = re.compile(r"^\s*((FW|FWD|전달)\s*[:：]\s*)+", re.I)
+
+
+def original_sent(text):
+    """전달 메일 본문의 'Original Message … Date : 2026-12-31 08:41' → 원래 보낸 시각(KST). 없으면 None"""
+    head = text or ""
+    i = head.find("Original Message")
+    if i < 0:
+        return None
+    m = _ORIG_DATE.search(head[i:i + 1500])
+    if not m:
+        return None
+    y, mo, d, hh, mm = (int(x) for x in m.groups())
+    try:
+        return datetime(y, mo, d, hh, mm, tzinfo=KST)
+    except ValueError:
+        return None
+
+
+def redo_mail(subject, text, day, uid=""):
+    """메일 하나 → {채널: info}. 전달 메일이면 앞의 FW:를 떼고 원래 보낸 시각을 쓴다(없으면 그날 9:00)."""
+    subject = _FW_PREFIX.sub("", subject or "").strip()
+    when = original_sent(text) or datetime.combine(day, time(9, 0), tzinfo=KST)
+    channel = "GA" if GA_MARK.search(subject) else "전속"
+    return {channel: {"uid": uid, "subject": subject, "when": when, "from_self": False, "text": text}}
+
+
+def fetch_mail_by_id(user, password, hexid, day):
+    """Gmail 메일 ID(16진수) 하나로 그날 카드용 메일을 읽는다(내용은 로그에 안 찍음)."""
+    M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
+    try:
+        M.login(user, password)
+        M.select(f'"{_all_mail_box(M)}"', readonly=True)
+        typ, data = M.uid("SEARCH", None, "X-GM-MSGID", str(int(hexid, 16)))
+        uids = (data[0] or b"").split() if data else []
+        if not uids:
+            return {}
+        uid = uids[-1]
+        hdr = dict(_scan_headers(M, [uid])).get(uid)
+        subject = _dec(hdr.get("Subject", "")).strip() if hdr is not None else ""
+        return redo_mail(subject, _fetch_text(M, uid), day, uid=hexid)
     finally:
         try:
             M.logout()
@@ -1010,14 +1061,26 @@ def main(argv=None, now=None):
     force = "--force" in argv or os.environ.get("MORNING_CARDS_FORCE") == "1"
     now = now or datetime.now(KST)
     target = show_day_for(now)
-    log(f"[아침열기 카드] 지금 {now.astimezone(KST):%m/%d %H:%M} → {day_label(target)} 보낸 아침열기로 카드 준비")
+    redo_day = os.environ.get("MORNING_CARDS_DATE", "").strip()
+    redo_id = os.environ.get("MORNING_CARDS_MSGID", "").strip().lower()
+    if redo_day or redo_id:
+        if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", redo_day) and re.fullmatch(r"[0-9a-f]{10,20}", redo_id)):
+            log("[아침열기 카드] 다시 만들기: 날짜(YYYY-MM-DD)와 Gmail 메일 ID를 둘 다 넣어 주세요 → 생략")
+            return 1
+        target, force = date.fromisoformat(redo_day), True
+        log(f"[아침열기 카드] 다시 만들기: {day_label(target)} 카드를 지정한 메일로 새로 만듦")
+    else:
+        log(f"[아침열기 카드] 지금 {now.astimezone(KST):%m/%d %H:%M} → {day_label(target)} 보낸 아침열기로 카드 준비")
     user = os.environ.get("MAIL_USERNAME", "").strip()
     pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
     if not (user and pw):
         log("[아침열기 카드] MAIL_USERNAME/MAIL_APP_PASSWORD 없음 → 생략")
         return 0
     try:
-        mails = fetch_morning_mails(user, pw, target, own_address=user)
+        if redo_id:
+            mails = fetch_mail_by_id(user, pw, redo_id, target)
+        else:
+            mails = fetch_morning_mails(user, pw, target, own_address=user)
     except Exception as e:
         log(f"[아침열기 카드] Gmail 읽기 실패: {type(e).__name__} (앱 비밀번호·IMAP 사용 확인)")
         return 1
