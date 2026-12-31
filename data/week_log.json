@@ -17,16 +17,6 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMigAFBVV95cUxPZ2l0bUtzbEJBdGwyM2ZYVS16VXVVUUtyTVVVLVJXQlZhemxHWi1oNGVTbzJXOXRZeHJUN2xSZjBLaHNEc2hIYzVTOVBPT0YwaHdVTDdsSk9CWVg4ZU94LUpNX0pxMTJfMVFaU1VOQ211NHN6aDYwYjdkVkYxcC1PUA?oc=5",
-   "title": "한미약품 면역항암제, 원개발사 손 떠나 AI 신약개발사로…美 계약서 뜯어보니",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 11,
-   "core": [
-    "비급여 암 통합치료비"
-   ]
-  },
-  {
    "link": "https://news.google.com/rss/articles/CBMic0FVX3lxTE5ObHpIcnE4V294N1doNW1qNTdxSEJjNnBnWm1zVlowdnhNS3hXQXFwNFFIWC01UFRpeW5uUHRmMXVqR3AyV1c5RUZNNG1tTGhhdVhUZGN6VEpsM1Fqa0xxYXA3R1k4b0prN0Fvamg2Mjc2d2fSAXZBVV95cUxQc2RQU05NdTctVUEwem9NVE9VVXRKN2txNmNFWE0xczBwVldjMnZGdHF0NllkN0dSZzlrMHowVERSRE9vMVQ5ZXBKMFdhMXpVMVpjcVdpR28yMUdTQW1mR1dhbTVvY2VpUmV2R20yeVFtbDVIMmNB?oc=5",
    "title": "항암제 ICER 중앙값 4661만원…일반약제보다 74% 높아",
    "cat": "hospital_cost",
@@ -35,21 +25,29 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE9wb0IzSWltemRDcmpEYlpOZXk3ZW9zaDR1TVk2VF9EYVhhN3Q2UUpldlFsbmhUTjdfSHg2VWF3RGc3XzVDTjVDU2R3NTlkay1hN3ZaVjJuMTh6am1BQTVvV3pOMDI?oc=5",
-   "title": "천안 두 상급종합병원, 중증·응급환자 이송 협력 강화",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
-   "score": 9,
-   "core": [
-    "상급종합병원 입원·수술"
-   ]
-  },
-  {
    "link": "https://news.google.com/rss/articles/CBMigAFBVV95cUxOemZXZktGVnFQVF9DZmVlUmZOa3RwQ2xnV2ZpbmFSY2ZHMklUR1RVZmIwUkhwNUVxUFEyNmhEZWh3RnlUNWQ2XzNONTFoMDFuN0J6Q0dSWDc4Q1g3emI0SjZMZzVGTDBQYW9Ua2ZiZEo5VVI5TnRRRDdZVjVIdndrOQ?oc=5",
    "title": "매일 물리치료 받았다간 진료비 폭탄…301번째부터 90% 부담",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 5,
+   "core": []
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE9wb0IzSWltemRDcmpEYlpOZXk3ZW9zaDR1TVk2VF9EYVhhN3Q2UUpldlFsbmhUTjdfSHg2VWF3RGc3XzVDTjVDU2R3NTlkay1hN3ZaVjJuMTh6am1BQTVvV3pOMDI?oc=5",
+   "title": "천안 두 상급종합병원, 중증·응급환자 이송 협력 강화",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 4,
+   "core": [
+    "상급종합병원 입원·수술"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiYkFVX3lxTE5IU1V4U0RoS2VtYnphM1hraXA2UVpFcFdDNG9heUF2blQyRlFxYUt5cHMtbk4tczhMdGNKZ3Nzd1NUalZzWVNWRGFPWkdJR2tlQ2dmUEg4RGJ1QnllMlczVERR?oc=5",
+   "title": "“남편 병원비 급해서”…연 4600% 불법사채까지 손 대는 서민들",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 3,
    "core": []
   },
   {
