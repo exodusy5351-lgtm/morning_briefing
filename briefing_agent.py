@@ -1698,7 +1698,7 @@ CARD_GEMINI_RESERVE = 2  # 카드뉴스용 Gemini 최대 2회(전체 1회 + 기�
 
 CARD_GEMINI_TIMEOUT_MS = 120000  # 카드 문구는 기사 여러 건을 한 번에 넣어 길다 → 화법(30초)보다 넉넉히
 CARD_GEMINI_MAX_CALLS = 2        # 카드용 요청 최대 횟수(전체 기사 1회 + 실패 시 기사 줄여 1회)
-CARD_STATUS_FILE = os.path.join("data", "card_status.json")  # 날짜·카드 장수만 기록(기사 내용 없음)
+CARD_STATUS_FILE = os.path.join("data", "card_status.json")  # 날짜·카드 장수·최근 카드 기사 링크 해시(기사 내용 없음)
 
 
 def _gemini_error_label(e):
@@ -1769,11 +1769,18 @@ def _read_card_status():
         return {}
 
 
-def _write_card_status(today, cards):
+def _write_card_status(today, cards, links=()):
     try:
         os.makedirs(os.path.dirname(CARD_STATUS_FILE), exist_ok=True)
+        status = {"date": today.strftime("%Y-%m-%d"), "cards": int(cards)}
+        try:
+            import card_news
+            # 최근 카드 기사(링크 해시만)를 남겨 다음 날 같은 기사를 또 쓰지 않게 (2026-12-31)
+            status["recent"] = card_news.remember_card_links(_read_card_status(), today, links)
+        except Exception:
+            pass
         with open(CARD_STATUS_FILE, "w", encoding="utf-8") as f:
-            json.dump({"date": today.strftime("%Y-%m-%d"), "cards": int(cards)}, f, ensure_ascii=False)
+            json.dump(status, f, ensure_ascii=False)
     except Exception as e:
         print(f"[카드뉴스] 상태 기록 실패: {type(e).__name__}")
 
@@ -1805,7 +1812,8 @@ def make_card_news(data, today, first_run_today=True):
                     else "오늘 두 번째 시도였습니다. 내일 새벽 실행에서 다시 만듭니다."),
     )
     if result is not None and not DRY_RUN:
-        _write_card_status(today, len(result.get("spec", {}).get("cards", [])))
+        _cards = result.get("spec", {}).get("cards", [])
+        _write_card_status(today, len(_cards), [c.get("link", "") for c in _cards])
     return result
 
 

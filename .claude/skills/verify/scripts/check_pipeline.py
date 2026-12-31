@@ -141,6 +141,18 @@ else:
         puts = json.loads(puts.group(1)) if puts else []
         rec("첫 실행: 뉴스 카드 PNG·day.json·index.json이 보관함(가짜 KV)에 올라감",
             any(k.endswith("00_cover.png") for k in puts) and f"cards/{today}/day.json" in puts and "cards/index.json" in puts, puts[-3:])
+        # 카드 기사 고르는 기준(2026-12-31): 홍보·회사 소식 걸러내기가 돌고, 최근 카드 기록은 링크 해시만 남김
+        rec("첫 실행: 카드 후보에서 상품 홍보·회사 소식 걸러내기가 돎", "[카드뉴스] 후보에서 뺌:" in log,
+            (re.findall(r"\[카드뉴스\] 후보에서 뺌: [^\n]*", log) or ["로그 없음"])[0])
+        try:
+            st = json.load(open(os.path.join(w, "data", "card_status.json"), encoding="utf-8"))
+            rows = st.get("recent") or []
+            keys = [k for r in rows for k in r.get("k", [])]
+            ok = st.get("date") == today and rows and all(re.fullmatch(r"[0-9a-f]{12}", k) for k in keys) \
+                and "http" not in json.dumps(st)
+            rec("첫 실행: 카드 상태에 오늘 카드 기사 해시만 기록(기사 주소는 안 남김)", ok, f"{len(rows)}일·{len(keys)}건")
+        except Exception as e:
+            rec("첫 실행: 카드 상태에 오늘 카드 기사 해시만 기록(기사 주소는 안 남김)", False, e)
     if mode == "second":
         rec("두 번째 실행: 초안 메일 다시 안 보냄", "초안 메일은 새벽 실행에서 이미 보냄" in log or "초안 메일 발송 생략" in log)
         rec("두 번째 실행: 카드뉴스 다시 안 만듦(첫 실행에서 만듦)", "카드는 첫 실행에서 만듦" in log)

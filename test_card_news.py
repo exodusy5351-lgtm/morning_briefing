@@ -130,8 +130,45 @@ check(cn.sales_score({"title": "피지컬 AI 확산 일본 손보 전용보험"}
 cs = cn.collect_candidates({}, [{"title": t, "summary": "", "source": "보험저널"} for t in
      ["청년 고용보험 가입자 51개월째 감소세", "피지컬 AI 확산 일본 손보 전용보험", "독감 의심환자 유행기준 6배",
       "암 환자 5년 생존율 73%", "실손보험 비급여 본인부담 상향", "4년 분급 수수료 상품별 윤곽"]])
-check(cs[0]["title"].startswith(("독감", "실손")), f"영업 기사가 맨 앞이 아님: {cs[0]['title']}")
+check(cs[0]["title"].startswith(("4년 분급", "실손")), f"영업 기사가 맨 앞이 아님: {cs[0]['title']}")
 check(all("고용보험" not in c["title"] and "일본" not in c["title"] for c in cs), "영업 무관 기사가 후보에 남음")
+
+# 2026-12-31 승현님: "엄한 뉴스가 많고 상품광고를 많이 끌고 온다"
+promo_titles = ["진단비 낮췄다…한화손보, 간병 특화로 시장 공략 (영상+)",
+                "라이나생명, 새해 상품 라인업 강화…달러종신 첫선",
+                "흥국화재, 유병자 가입 문턱 낮추고 암 보장 넓혀",
+                "DB손보, 온라인 전용 펫보험 선보여",
+                "푸본현대생명, 항암치료 보장 새 암보험 선봬"]
+for _t in promo_titles:
+    check(cn.is_promo({"title": _t}), f"상품 홍보 기사를 못 걸러냄: {_t}")
+for _t in ["금감원, 보험사 소집…새해 수수료·시책 점검",
+           "해 바뀌어도 그대로인 보험금 한도…계약일 기준",
+           "금감원, 흥국화재 판매수수료 과다 지급 과태료",
+           "보험사 의료자문 남용 막는다…소비자 알 권리 확대"]:
+    check(not cn.is_promo({"title": _t}), f"제도·보상 기사를 홍보로 봄: {_t}")
+for _t in ["[인사] KB손해보험", "[보험주 마감시황] 대부분 하락", "삼성생명, 어린이 체육대회 개최",
+           "한화손보, 이웃에 라면 쾌척", "NH농협손보 차기 대표 내정"]:
+    check(cn.is_noise({"title": _t}), f"회사 소식을 못 걸러냄: {_t}")
+check(cn.sales_score({"title": "수면 습관, 심혈관 위험 상승 연구", "source_kind": "medical"}) < 0, "연구성 의학 기사가 감점되지 않음")
+pool = [{"title": t, "summary": "", "source": "보험저널", "link": f"l{i}"} for i, t in enumerate(promo_titles + [
+    "새해부터 국민연금 보험료율 오른다",
+    "보험금 한도는 계약일 기준…도수치료 한도 확인",
+    "4년 분급 수수료테이블 공개…지급방식 여러 가지",
+    "[인사] ABL생명"])]
+cs = cn.collect_candidates({}, pool)
+check(len(cs) == 3 and all(not cn.is_promo(c) for c in cs), f"홍보·인사 기사가 후보에 남음: {[c['title'] for c in cs]}")
+# 최근 카드에 쓴 기사는 다시 안 씀
+rk = {cn._link_key("l6")}
+cs2 = cn.collect_candidates({}, pool, recent_keys=rk)
+check(all(c["link"] != "l6" for c in cs2), "어제 카드 기사가 또 후보로 옴")
+st = {"recent": cn.remember_card_links({}, datetime(2026, 12, 30), ["l6", "l7"])}
+check(cn._link_key("l6") in cn.load_recent_keys(datetime(2026, 12, 31), status=st), "최근 카드 기록을 못 읽음")
+check(not cn.load_recent_keys(datetime(2027, 1, 20), status=st), "오래된 카드 기록이 남음")
+check("l6" not in json.dumps(st), "공개 리포에 기사 주소가 그대로 남음")
+# 우리 회사 상품 기사는 남기되 하루 1건까지만 앞에
+own = cn.collect_candidates({}, [{"title": "삼성화재, 반복 치료비 보장 새해 상품", "summary": "", "source": "보험저널"},
+                                 {"title": "삼성화재, 새해 간병 특약 출시", "summary": "", "source": "보험저널"}])
+check(len(own) == 2 and own[0]["title"].startswith("삼성화재"), "우리 회사 상품 기사가 빠짐")
 
 check(cn._short_tag("질병·치료비 리얼리티") == "질병", "사이트 분류명을 짧은 태그로 못 바꿈")
 
@@ -142,11 +179,15 @@ mix = cn.collect_candidates(
     [{"title": "독감 유행 6배", "summary": "", "source": "보험저널", "datetime": _dt(2026, 12, 14, 10)}])
 check(len(mix) == 2 and mix[0].get("from_site"), f"시간대 섞인 후보 정렬 실패: {[c['title'] for c in mix]}")
 
-# 의료 전문지(kind=medical) 질병 기사가 업계지 제도 기사보다 앞에
+# 2026-12-31 기준 변경: 의료 전문지 질병 기사는 치료비·보장과 이어질 때만 점수(통계·연구만이면 뒤로)
 med = cn.collect_candidates({}, [
     {"title": "4년 분급 수수료 상품별 윤곽", "summary": "", "source": "보험저널", "source_kind": "press"},
     {"title": "뇌졸중 환자 10명 중 3명 재발", "summary": "", "source": "청년의사", "source_kind": "medical"}])
-check(med and med[0]["source"] == "청년의사", f"의료 전문지 질병 기사가 앞에 오지 않음: {[c['title'] for c in med]}")
+check(med and med[0]["source"] == "보험저널", f"치료비와 무관한 질병 기사가 제도 기사보다 앞: {[c['title'] for c in med]}")
+med2 = cn.collect_candidates({}, [
+    {"title": "임플란트 수명 늘리는 관리법", "summary": "", "source": "메디컬투데이", "source_kind": "medical"},
+    {"title": "희귀·중증질환 본인부담률 7% 인하", "summary": "", "source": "청년의사", "source_kind": "medical"}])
+check(med2 and med2[0]["title"].startswith("희귀"), f"본인부담 제도 기사가 앞에 오지 않음: {[c['title'] for c in med2]}")
 import json as _j
 _src = _j.load(open("data/card_sources.json", encoding="utf-8"))
 check(all(s.get("keep_words") for s in _src["sources"] if s.get("kind") == "medical"), "의료 전문지에 keep_words 없음")

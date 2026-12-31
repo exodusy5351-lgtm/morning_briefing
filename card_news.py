@@ -188,48 +188,156 @@ def _short_tag(label):
     return _TAG_MAP.get(label or "", (label or "뉴스")[:2])
 
 
-# RC가 고객 상담·문자에 바로 쓸 수 있는 기사를 앞으로 (2026-12-15 승현님: "영업에 도움될 기사인지 모르겠다")
-SALES_KEYWORDS = {
-    3: ["신의료기술", "혁신의료기술", "선진입", "혁신의료기기", "암", "항암", "중입자", "뇌졸중", "뇌혈관", "뇌출혈", "뇌경색", "심근경색", "심장", "심혈관", "협심증",
-        "간병", "요양", "치매", "간질환", "간암", "폐질환", "폐암", "신장", "투석", "독감", "인플루엔자", "호흡기",
-        "폐렴", "감염병", "유행", "실손", "의료비", "진료비", "치료비", "수술비", "입원", "비급여", "본인부담",
-        "유병", "환자", "발병", "사망원인", "진단", "질환", "질병", "희귀"],
-    2: ["건강보험", "국민연금", "노후", "연금", "보장", "보험금", "표준체", "간편", "고지", "약관", "개정",
-        "시행", "제도", "보험료 인상", "보험료 인하", "갱신", "비과세", "세제", "분급", "수수료", "판매",
-        "소비자", "민원", "분쟁"],
-}
-SALES_PENALTY = {
-    3: ["고용보험", "일본", "미국", "중국", "해외", "글로벌", "영국", "유럽", "베트남", "인도네시아"],
-    2: ["주가", "증시", "주주", "배당", "M/S", "점유율", "순이익", "실적", "인사", "CEO", "대표이사", "임원",
-        "AI", "디지털", "플랫폼", "투자", "펀드", "ESG", "상생", "봉사", "기부", "성금", "수상", "인증", "CCM", "소비자중심경영", "릴레이"],
-}
-
-
+# 카드 후보 고르는 기준 — data/card_rules.json (2026-12-31 승현님: "엄한 뉴스가 많고 상품광고를 많이 끌고 온다")
+#   1) 보험사·GA 상품 출시 홍보, 인사·주가·행사 소식은 후보에서 뺀다
+#   2) 제도·감독, 수수료·판매, 연금, 보상·약관, 실손·의료비 제도 기사를 앞으로
+#   3) 질병 기사는 치료비·보장과 이어질 때만 점수, 연구 결과·통계만 있는 기사는 감점
+#   4) 최근 카드에 쓴 기사(같은 링크)는 다시 쓰지 않는다
+CARD_RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "card_rules.json")
 CORE_CARD_BONUS = 5   # 주력 담보 기사 카드 후보 가산
 NEWTECH_WORDS = ("신의료기술", "혁신의료기술", "선진입", "혁신의료기기")
+_RULES_CACHE = {}
 
 
-def sales_score(item):
-    """제목(가중 2배)·요약에서 영업 활용 키워드 점수. 클수록 RC가 고객에게 바로 쓸 만한 기사."""
+def load_card_rules(path=None):
+    path = path or CARD_RULES_FILE
+    if path not in _RULES_CACHE:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                _RULES_CACHE[path] = json.load(f)
+        except Exception:
+            _RULES_CACHE[path] = {}
+    return _RULES_CACHE[path]
+
+
+def _has(text, words):
+    return any(w and w in text for w in (words or []))
+
+
+def is_own_company(item, rules=None):
+    rules = rules or load_card_rules()
+    return _has(item.get("title") or "", (rules.get("promo") or {}).get("own_company"))
+
+
+def is_promo(item, rules=None):
+    """보험사·GA 이름 + 출시·선봬·라인업 같은 홍보 표현이 제목에 같이 있으면 상품 광고성 기사."""
+    rules = rules or load_card_rules()
+    pr = rules.get("promo") or {}
+    title = item.get("title") or ""
+    if _has(title, pr.get("unless")):
+        return False
+    if _has(title, pr.get("own_company")):   # 우리 회사 상품 기사는 빼지 않고 collect_candidates에서 하루 own_max건까지만
+        return False
+    return bool(_has(title, pr.get("companies")) and _has(title, pr.get("words")))
+
+
+def is_noise(item, rules=None):
+    """인사·주가·행사·사회공헌·회사 경영 소식."""
+    rules = rules or load_card_rules()
+    nz = rules.get("noise") or {}
+    title = item.get("title") or ""
+    return _has(title, nz.get("words")) and not _has(title, nz.get("unless"))
+
+
+def topic_hits(item, rules=None):
+    rules = rules or load_card_rules()
     title = item.get("title") or ""
     text = title + " " + (item.get("summary") or "")
-    score = 0
-    for w, words in SALES_KEYWORDS.items():
-        for k in words:
-            if k in title:
-                score += w * 2
-            elif k in text:
-                score += w
-    for w, words in SALES_PENALTY.items():
-        for k in words:
-            if k in title:
-                score -= w * 2
-            elif k in text:
-                score -= w
+    out = {}
+    for name, t in (rules.get("topics") or {}).items():
+        if name.startswith("_"):
+            continue
+        w = int(t.get("weight", 0))
+        if _has(title, t.get("words")):
+            out[name] = w * 2
+        elif _has(text, t.get("words")):
+            out[name] = w
+    return out
+
+
+def main_topic(item, rules=None):
+    """기사의 대표 주제: 가장 점수 큰 주제(제도·감독은 다른 주제가 없을 때만)."""
+    hits = topic_hits(item, rules)
+    if len(hits) > 1:
+        hits.pop("제도·감독", None)
+    return max(hits, key=hits.get) if hits else ""
+
+
+def is_medical_only(item, rules=None):
+    """질병 이야기는 있는데 치료비·보장·제도와 이어지지 않는 기사."""
+    rules = rules or load_card_rules()
+    d = rules.get("disease") or {}
+    text = (item.get("title") or "") + " " + (item.get("summary") or "")
+    return _has(text, d.get("words")) and not _has(text, d.get("link")) and not topic_hits(item, rules)
+
+
+def sales_score(item, rules=None):
+    """RC가 오늘 고객 상담·문자에 바로 쓸 만한 정도. 클수록 앞으로."""
+    rules = rules or load_card_rules()
+    d = rules.get("disease") or {}
+    title = item.get("title") or ""
+    text = title + " " + (item.get("summary") or "")
+    topics = topic_hits(item, rules)
+    score = sum(topics.values())
+    linked = _has(text, d.get("link"))
+    if _has(text, d.get("words")):
+        if linked:
+            score += int(d.get("weight", 2)) * (2 if _has(title, d.get("words")) else 1)
+        elif item.get("source_kind") == "medical":
+            score -= int(d.get("medical_nolink_penalty", 6))
+        else:
+            score += int(d.get("plain_weight", 1))
+    if _has(title, d.get("research")) and not linked and not topics:
+        score -= int(d.get("research_penalty", 6))
     # 신의료기술이 비급여 비용·실손/특약 보장과 이어지면 앞으로 (2026-12-15 승현님 요청)
-    if any(w in text for w in NEWTECH_WORDS) and any(w in text for w in ("비급여", "실손", "특약", "보장", "본인부담", "치료비")):
+    if _has(text, NEWTECH_WORDS) and _has(text, ("비급여", "실손", "특약", "보장", "본인부담", "치료비")):
         score += 6
     return score
+
+
+def _link_key(link):
+    """최근 카드 기사 비교용 짧은 열쇠(공개 리포엔 기사 주소 대신 이 값만 남긴다)."""
+    import hashlib
+    link = (link or "").strip()
+    return hashlib.sha1(link.encode("utf-8")).hexdigest()[:12] if link else ""
+
+
+CARD_STATUS_FILE = os.path.join("data", "card_status.json")
+
+
+def load_recent_keys(today, status=None, days=None):
+    """data/card_status.json 의 recent(최근 카드 기사 열쇠)에서 days일 안의 것만."""
+    if status is None:
+        try:
+            with open(CARD_STATUS_FILE, "r", encoding="utf-8") as f:
+                status = json.load(f)
+        except Exception:
+            status = {}
+    days = int(days if days is not None else load_card_rules().get("repeat_days", 7))
+    keys = set()
+    for row in (status or {}).get("recent", []):
+        try:
+            d = datetime.strptime(row.get("d", ""), "%Y-%m-%d")
+        except ValueError:
+            continue
+        if 0 <= (today.replace(tzinfo=None) - d).days <= days and d.date() != today.date():
+            keys.update(row.get("k", []))
+    return keys
+
+
+def remember_card_links(status, today, links, days=14):
+    """오늘 카드에 쓴 기사 열쇠를 status["recent"]에 더하고 오래된 날은 지운다."""
+    rows = [r for r in (status or {}).get("recent", []) if r.get("d") != today.strftime("%Y-%m-%d")]
+    keys = [k for k in (_link_key(l) for l in links) if k]
+    if keys:
+        rows.append({"d": today.strftime("%Y-%m-%d"), "k": keys})
+    cut = today.replace(tzinfo=None)
+    def _ok(r):
+        try:
+            return (cut - datetime.strptime(r.get("d", ""), "%Y-%m-%d")).days <= days
+        except ValueError:
+            return False
+    return [r for r in rows if _ok(r)][-days:]
 
 
 def _naive(dt):
@@ -239,18 +347,42 @@ def _naive(dt):
     return dt.astimezone().replace(tzinfo=None) if dt.tzinfo else dt
 
 
-def collect_candidates(data, extra_items=None, limit=12):
+def filter_pool(pool, rules=None, recent_keys=None, log=None):
+    """광고·홍보성, 회사 소식, 최근 카드에 쓴 기사를 뺀다. (남은 기사, 뺀 기사[(이유, 기사)])"""
+    rules = rules or load_card_rules()
+    recent = set(recent_keys or ())
+    keep, dropped = [], []
+    for it in pool:
+        if not it.get("title"):
+            continue
+        if is_promo(it, rules):
+            dropped.append(("상품 홍보", it))
+        elif is_noise(it, rules):
+            dropped.append(("회사 소식", it))
+        elif recent and _link_key(it.get("link")) in recent:
+            dropped.append(("최근 카드에 씀", it))
+        else:
+            keep.append(it)
+    if log:
+        from collections import Counter
+        cnt = Counter(r for r, _ in dropped)
+        log("[카드뉴스] 후보에서 뺌: " + (", ".join(f"{k} {v}건" for k, v in cnt.items()) or "없음"))
+    return keep, dropped
+
+
+def collect_candidates(data, extra_items=None, limit=12, rules=None, recent_keys=None, log=None):
     """브리핑 결과(data: {category_id: [items]}) + 추가 출처에서 카드 후보를 모은다.
-    같은 사안은 여러 매체를 한 후보로 묶고(출처 함께 표기), 영업 활용 점수(질병·의료비·제도·주력 담보) 높은 순, 같으면 최신 순으로 고른다."""
+    광고·홍보성·회사 소식·최근 카드 기사를 빼고, 같은 사안은 여러 매체를 한 후보로 묶고(출처 함께 표기),
+    영업 활용 점수(제도·수수료·연금·보상·실손·주력 담보) 높은 순, 같으면 최신 순으로 고른다."""
+    rules = rules or load_card_rules()
     pool = list(extra_items or [])
     for cat_id, items in (data or {}).items():
         if cat_id in SKIP_CATEGORIES:
             continue
         pool.extend(dict(x, from_site=True) for x in items)   # 사이트가 이미 영업관련성으로 거른 기사
+    pool, _ = filter_pool(pool, rules, recent_keys, log=log)
     groups = []
     for it in pool:
-        if not it.get("title"):
-            continue
         for g in groups:
             if same_story(g[0]["title"], it["title"]):
                 if it.get("source") not in {x.get("source") for x in g}:
@@ -264,15 +396,33 @@ def collect_candidates(data, extra_items=None, limit=12):
         gov = any(x.get("source_kind") == "gov" for x in g)
         latest = max(_naive(x.get("datetime")) or oldest for x in g)
         site = any(x.get("from_site") for x in g)
-        medical = any(x.get("source_kind") == "medical" for x in g)   # 의료 전문지 = 질병 카드용 (12-15 승현님 '질병 기사 먼저')
         core = any(x.get("core_hits") for x in g)   # 주력 담보 기사(data/core_coverages.json)는 카드에도 먼저
-        score = (max(sales_score(x) for x in g) + (2 if gov else 0) + (3 if site or medical else 0) + (len(g) - 1)
+        score = (max(sales_score(x, rules) for x in g) + (4 if gov else 0) + (2 if site else 0) + min(len(g) - 1, 3)
                  + (CORE_CARD_BONUS if core else 0))
         return (score, latest)
 
     groups.sort(key=rank, reverse=True)
     good = [g for g in groups if rank(g)[0] > 0]
     groups = good if len(good) >= 4 else groups      # 영업과 무관한 기사(점수 0 이하)는 쓸 기사가 충분하면 뺀다
+    # 질병만 다룬 기사·우리 회사 상품 기사는 하루 몇 건까지만(나머지는 뒤로)
+    d = rules.get("disease") or {}
+    max_med = int(d.get("max_medical_cards", 1))
+    own_max = int((rules.get("promo") or {}).get("own_max", 1))
+    max_same = int(rules.get("max_same_topic", 2))
+    front, back, n_med, n_own, n_topic = [], [], 0, 0, {}
+    for g in groups:
+        med = all(is_medical_only(x, rules) for x in g)
+        own = any(is_own_company(x, rules) for x in g)
+        main = main_topic(g[0], rules)
+        if (med and n_med >= max_med) or (own and n_own >= own_max) or (main and n_topic.get(main, 0) >= max_same):
+            back.append(g)
+            continue
+        n_med += med
+        n_own += own
+        if main:
+            n_topic[main] = n_topic.get(main, 0) + 1
+        front.append(g)
+    groups = front + back
     cands = []
     for g in groups[:limit]:
         g = sorted(g, key=lambda x: (x.get("source_kind") != "gov", -len(x.get("summary") or "")))
@@ -280,6 +430,7 @@ def collect_candidates(data, extra_items=None, limit=12):
         lead["also"] = g[1:]
         lead["source"] = "·".join(dict.fromkeys(x.get("source", "") for x in g if x.get("source")))
         lead["sales_score"] = rank(g)[0]
+        lead["topics"] = sorted({k for x in g for k in topic_hits(x, rules)})
         cands.append(lead)
     return cands
 
@@ -306,9 +457,9 @@ def build_prompt(articles, today, body_chars=BODY_CHARS_FOR_PROMPT):
 6. 한 카드 안의 숫자끼리 서로 맞아야 한다. 부제·제목·핵심에 "A~B%" 같은 범위를 쓰면 숫자 칸의 같은 단위 숫자도 그 범위 안이어야 한다. 기사 제목과 본문 숫자가 다르면 본문의 상품별·항목별 숫자를 쓰고, 범위는 쓰지 않는다.
 
 [고르는 기준] 읽는 사람은 설계사(RC)다. RC가 오늘 고객 상담이나 고객 문자에 바로 꺼내 쓸 수 있는 기사를 카드로 고른다.
-- 1순위: 질병 통계·유행(암, 심뇌혈관, 독감·호흡기, 간·폐·신장 등), 의료비·치료비·간병비 부담, 제도 변화가 고객 보장에 주는 영향(실손, 건강보험, 국민연금, 세제 등)
-- 2순위: 보험 상품·약관·판매 제도 변화(설계사·GA가 알아야 할 것)
-- 뒤로 미루거나 빼기: 고용보험 같은 사회보험 통계, 해외 업계 동향, 회사 실적·점유율·주가, 인사·수상·인증·사회공헌·행사
+- 1순위: 제도·감독 변화(금감원·금융위·복지부 발표, 새해 달라지는 제도), 수수료·판매 제도(분급·시책·GA), 연금·사회보험(국민연금 보험료율 등), 보상·약관 해석(보험금 한도·지급 기준·분쟁 사례), 실손·의료비 제도(급여·본인부담·도수치료 등)
+- 2순위: 질병·치료비 기사 중 치료비·간병비 부담이나 보장과 바로 이어지는 것
+- 빼기: 보험사·GA의 상품 출시·라인업 홍보 기사, 연구 결과·질병 통계만 있고 보험·치료비와 무관한 기사, 해외 업계 동향, 회사 실적·주가, 인사·수상·인증·사회공헌·행사
 - 기사 번호가 작을수록 영업 활용도가 높게 미리 골라 둔 기사다. 비슷하면 번호 작은 기사를 고른다.
 - 시사점은 "고객에게 이렇게 말할 수 있다" 수준으로 쓰되, 기사에 없는 보장 금액·상품명은 쓰지 않는다.
 
@@ -957,12 +1108,14 @@ upload_cards_r2 = upload_cards_kv   # 예전 이름
 # 한 번에 돌리기 (briefing_agent.main 에서 호출)
 # -------------------------------------------------------------------------
 def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dry_run=False, send=True,
-                     extra_items=None, log=print, retry_note=""):
+                     extra_items=None, log=print, retry_note="", recent_keys=None):
     """llm_call(prompt) -> str|None. None이면 표지(기사 제목)만 만든다."""
     try:
         if extra_items is None:
             extra_items = fetch_extra_sources(now=today)
-        cands = collect_candidates(data, extra_items)
+        if recent_keys is None:
+            recent_keys = load_recent_keys(today)
+        cands = collect_candidates(data, extra_items, recent_keys=recent_keys, log=log)
         if not cands:
             log("[카드뉴스] 후보 기사 없음 → 생략")
             return None
@@ -980,7 +1133,7 @@ def make_daily_cards(data, today, llm_call=None, resolver=None, out_dir=None, dr
                              "body": body, "link": it.get("link", ""), "tag": _short_tag(it.get("category_label", "뉴스"))})
         for a, it in zip(articles, cands):
             log(f"[카드뉴스] 후보 {a['id']:>2} 점수 {it.get('sales_score', 0):>3} · {'사이트' if it.get('from_site') else '업계지'} · "
-                f"본문 {len(a['body']):>4}자 · {a['source']} · {_shorten(a['title'], 36)}")
+                f"본문 {len(a['body']):>4}자 · {'/'.join(it.get('topics') or []) or '-'} · {a['source']} · {_shorten(a['title'], 36)}")
         log(f"[카드뉴스] 후보 {len(articles)}건, 본문 200자 이상 {sum(len(a['body']) >= 200 for a in articles)}건")
         has_body = [a for a in articles if len(a["body"]) >= 200]
         reason = ""
