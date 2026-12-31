@@ -865,6 +865,14 @@ def upload_owner(record, pngs):
         for p in pngs:
             with open(p, "rb") as f:
                 put(f"{OWNER_PREFIX}{record['date']}/{os.path.basename(p)}", f.read())
+        # 그날 먼저 붙은 '담보 공부' 카드(dambo_card.py)는 새로 쓸 때도 남긴다
+        try:
+            r0 = requests.get(f"{base}/{urllib.parse.quote(OWNER_PREFIX + record['date'] + '/day.json', safe='')}", headers=auth, timeout=30)
+            if r0.status_code == 200:
+                import dambo_card
+                record = dambo_card.carry_over(json.loads(r0.content.decode("utf-8")), record)
+        except Exception as e:
+            log(f"[아침열기 카드] 담보 공부 줄 옮기기 실패(그냥 진행): {type(e).__name__}")
         put(f"{OWNER_PREFIX}{record['date']}/day.json", json.dumps(record, ensure_ascii=False).encode("utf-8"))
         index = {}
         r = requests.get(f"{base}/{urllib.parse.quote(OWNER_PREFIX + 'index.json', safe='')}", headers=auth, timeout=30)
