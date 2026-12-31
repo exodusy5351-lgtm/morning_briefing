@@ -6,6 +6,7 @@
     owner/dambo/art/<삽화 이름>.png     펜 삽화(드라이브 06_삽화/01_펜_담보공부)
 - 평일 아침 카드 작업(morning_cards.yml)이 끝난 뒤 `python dambo_card.py run`이 그날 spec을 찾아
   2장을 찍고, 앱 '신단장의 아침열기'(승현님 코드 전용)의 그날 카드 뒤에 '담보공부'로 붙인다. spec이 없으면 아무것도 안 한다.
+- 자료실(승현님만) 칸: 다 찍은 PNG를 승현님 Gmail→승현님 Gmail 'DAMBO-CARD 날짜' 메일로 보내면 library_inbox 작업이 owner/library/에 넣음(아래 설명)
 - PC에서 올리기: `python dambo_card.py upload spec.json --art-dir 삽화폴더 [--date YYYY-MM-DD]`
   (CF_ACCOUNT_ID·CF_API_TOKEN이 있으면 API로, 없으면 로그인된 npx wrangler로 올린다)
 - 미리 보기: `python dambo_card.py render spec.json --art-dir 삽화폴더 --out 폴더`
@@ -13,7 +14,7 @@
 숫자 규칙: 금액은 약관 지급표에서 옮긴 것만. 확인 못 한 값은 ""로 두면 카드에 빨간 '확인 필요' 빈칸으로 찍히고,
 spec["todo"] 항목은 하단 근거 줄 위에 '확인 필요 · …'로 따로 찍힌다(추측한 숫자를 넣지 않기 위한 장치).
 """
-import argparse, base64, hashlib, html, io, json, os, re, subprocess, sys, tempfile, urllib.parse
+import argparse, base64, hashlib, html, io, json, os, re, shutil, subprocess, sys, tempfile, urllib.parse
 from datetime import datetime, timedelta, timezone
 
 CARD_W, CARD_H = 1080, 1528      # A4 세로 비율(1:1.414), 2배로 찍어 2160x3056
@@ -277,7 +278,7 @@ def screenshot(pages, out_dir):
             weasyprint.HTML(string=doc).write_pdf(pdf)
             subprocess.run(["pdftoppm", "-png", "-r", "192", "-singlefile", pdf, stem], check=True)
             path = os.path.join(out_dir, f"{name}.png")
-            os.replace(stem + ".png", path)
+            shutil.move(stem + ".png", path)
             paths.append(path)
     return paths
 
@@ -438,6 +439,168 @@ def run(day=None, force=False, kv=None, shot=screenshot, out_dir=None):
     return "done"
 
 
+# ---------- 자료실(승현님만) 칸: Gmail로 받기 ----------
+# 2027-01-01 승현님: "배경자료를 자료실로 바꾸고 거기에 하나씩 올리자" → 담보 공부 카드는 '승현님만 먼저'(준법 확인 전).
+# Duet이 다 찍은 카드 PNG를 승현님 Gmail에서 승현님 Gmail로 보낸다: 제목 'DAMBO-CARD 날짜', 첨부 dambo_bundle.json
+#   {"date": "YYYY-MM-DD", "title": "...", "cards": [{"file": "dambo_1.png", "title": "...", "tag": "..."}], "png": {"dambo_1.png": base64}}
+# 'library_inbox' 작업이 '보낸편지함'에서만 꺼내(남이 보낸 메일은 안 씀) 비공개 보관함 owner/library/ 에 넣는다.
+# 앱 '자료실' 탭 맨 위 '승현님만' 칸이 승현님 코드로만 읽는다. 공개 리포·로그에는 내용이 남지 않는다.
+INBOX_SUBJECT = "DAMBO-CARD"
+BUNDLE_NAME = "dambo_bundle.json"
+LIB_PREFIX = "owner/library/"
+LIB_FILE_RE = re.compile(r"^[0-9A-Za-z_-]{1,40}\.png$")      # 보관함 서버 FILE_RE와 같게
+BUNDLE_MAX = 20_000_000
+
+
+def _sent_box(M):
+    typ, boxes = M.list()
+    for b in boxes or []:
+        line = b.decode("utf-8", "replace") if isinstance(b, bytes) else str(b)
+        if "\\Sent" in line:
+            m = re.search(r'"([^"]+)"\s*$', line) or re.search(r"(\S+)\s*$", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def parse_bundle(raw):
+    """첨부 묶음 검사 → (record, {파일: png bytes}). 틀리면 ValueError."""
+    if len(raw) > BUNDLE_MAX:
+        raise ValueError("too big")
+    b = json.loads(raw.decode("utf-8"))
+    date = b.get("date")
+    if not (isinstance(date, str) and DATE_RE.match(date)):
+        raise ValueError("date")
+    pngs = {}
+    for name, data in (b.get("png") or {}).items():
+        if not LIB_FILE_RE.match(name):
+            raise ValueError("file name")
+        png = base64.b64decode(data)
+        if not png.startswith(b"\x89PNG"):
+            raise ValueError("png")
+        pngs[name] = png
+    cards = []
+    for c in b.get("cards") or []:
+        f = str(c.get("file", ""))
+        if f in pngs:
+            cards.append({"file": f, "tag": str(c.get("tag") or "담보 공부")[:40], "title": str(c.get("title") or "")[:120],
+                          "sub": "", "channel": CHANNEL, "source": "", "link": ""})
+    if not cards:
+        raise ValueError("cards")
+    y, m, d = (int(x) for x in date.split("-"))
+    from datetime import date as _d
+    rec = {"date": date, "label": day_label(_d(y, m, d)),
+           "cover": {"file": cards[0]["file"], "title": str(b.get("title") or cards[0]["title"])[:120], "headlines": ["담보 공부"]},
+           "cards": cards[1:], "digest": hashlib.sha256(raw).hexdigest()[:12]}
+    return rec, pngs
+
+
+def fetch_bundles(user, password, since_days=14):
+    """보낸편지함의 'DAMBO-CARD' 메일 첨부 → [raw bytes] (같은 날짜는 나중 메일이 이김, 날짜순)."""
+    import email
+    import email.utils
+    import imaplib
+    M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
+    out = []
+    try:
+        M.login(user, password)
+        box = _sent_box(M)
+        if not box:
+            log("[담보 공부] 보낸편지함을 못 찾음")
+            return []
+        M.select(f'"{box}"', readonly=True)
+        d = datetime.now(KST).date() - timedelta(days=since_days)
+        since = f"{d.day:02d}-{'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[d.month - 1]}-{d.year}"
+        typ, data = M.uid("SEARCH", None, "SINCE", since, "SUBJECT", INBOX_SUBJECT)
+        for uid in (data[0] or b"").split():
+            typ, msg = M.uid("FETCH", uid, "(RFC822)")
+            raw = next((x[1] for x in msg or [] if isinstance(x, tuple)), None)
+            if not raw:
+                continue
+            m = email.message_from_bytes(raw)
+            if email.utils.parseaddr(m.get("From", ""))[1].lower() != user.lower():
+                continue
+            for part in m.walk():
+                if (part.get_filename() or "") == BUNDLE_NAME:
+                    out.append(part.get_payload(decode=True) or b"")
+    finally:
+        try:
+            M.logout()
+        except Exception:
+            pass
+    return out
+
+
+def library_store(kv, rec, pngs):
+    """같은 묶음이면 건너뛴다. 넣었으면 True."""
+    import card_news as cn
+    key = f"{LIB_PREFIX}{rec['date']}/day.json"
+    old = kv.get(key)
+    if old:
+        try:
+            if json.loads(old.decode("utf-8")).get("digest") == rec["digest"]:
+                return False
+        except ValueError:
+            pass
+    for name, png in pngs.items():
+        kv.put(f"{LIB_PREFIX}{rec['date']}/{name}", png, ttl=CARD_TTL_SECONDS)
+    kv.put(key, json.dumps(rec, ensure_ascii=False).encode("utf-8"), ttl=CARD_TTL_SECONDS)
+    idx_raw = kv.get(LIB_PREFIX + "index.json")
+    try:
+        index = json.loads(idx_raw.decode("utf-8")) if idx_raw else {}
+    except ValueError:
+        index = {}
+    merged = cn.merge_index(index, rec)
+    for d in merged["days"]:
+        if d["date"] == rec["date"]:
+            d["tags"] = ["담보 공부"]
+    kv.put(LIB_PREFIX + "index.json", json.dumps(merged, ensure_ascii=False).encode("utf-8"))
+    return True
+
+
+def library_inbox(kv=None, bundles=None):
+    if bundles is None:
+        user = os.environ.get("MAIL_USERNAME", "").strip()
+        pw = re.sub(r"\s+", "", os.environ.get("MAIL_APP_PASSWORD", ""))
+        if not (user and pw):
+            log("[담보 공부] 메일 설정 없음 → 생략")
+            return 0
+        bundles = fetch_bundles(user, pw)
+    parsed = {}
+    for raw in bundles:
+        try:
+            rec, pngs = parse_bundle(raw)
+            parsed[rec["date"]] = (rec, pngs)
+        except Exception as e:
+            log(f"[담보 공부] 묶음 형식이 틀려 건너뜀: {type(e).__name__}")
+    if not parsed:
+        log("[담보 공부] 새로 온 담보 공부 카드 없음")
+        return 0
+    if kv is None:
+        kv = KV(os.environ["CF_ACCOUNT_ID"], os.environ["CF_API_TOKEN"])
+    n = 0
+    for date in sorted(parsed):
+        rec, pngs = parsed[date]
+        if library_store(kv, rec, pngs):
+            n += 1
+            log(f"[담보 공부] {date} 카드 {len(pngs)}장을 자료실(승현님만)에 넣음")
+    if not n:
+        log("[담보 공부] 이미 넣은 카드뿐 → 그대로")
+    return n
+
+
+def bundle_from_pngs(date, title, cards, out_path):
+    """Duet 쪽: 찍은 PNG로 메일 첨부 묶음 만들기. cards=[(png 경로, 제목, 꼬리표)]"""
+    b = {"date": date, "title": title, "cards": [], "png": {}}
+    for i, (path, t, tag) in enumerate(cards, 1):
+        name = f"dambo_{i}.png"
+        b["cards"].append({"file": name, "title": t, "tag": tag})
+        b["png"][name] = base64.b64encode(open(path, "rb").read()).decode()
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(b, f, ensure_ascii=False)
+    return out_path
+
+
 # ---------- PC에서 올리기 ----------
 def _wrangler_ns_id(worker_dir):
     out = subprocess.run(["npx", "wrangler", "kv", "namespace", "list"], cwd=worker_dir, capture_output=True, text=True, shell=os.name == "nt")
@@ -484,6 +647,7 @@ def main(argv=None):
     r = sub.add_parser("run", help="보관함의 그날 내용으로 찍어서 그날 카드에 붙이기")
     r.add_argument("--date")
     r.add_argument("--force", action="store_true")
+    sub.add_parser("library-inbox", help="Gmail 보낸편지함의 DAMBO-CARD 카드를 자료실(승현님만)에 넣기")
     u = sub.add_parser("upload", help="PC에서 내용·삽화를 보관함에 올리기")
     u.add_argument("spec")
     u.add_argument("--art-dir", required=True)
@@ -500,6 +664,13 @@ def main(argv=None):
             run(day, force=force)
         except Exception as e:      # 아침 카드 작업 전체를 막지 않는다
             log(f"[담보 공부] 실패(다른 카드는 그대로): {type(e).__name__}")
+        return 0
+    if a.cmd == "library-inbox":
+        try:
+            library_inbox()
+        except Exception as e:
+            log(f"[담보 공부] 자료실 넣기 실패: {type(e).__name__}")
+            return 1
         return 0
     if a.cmd == "upload":
         upload(a.spec, a.art_dir, a.date)

@@ -279,7 +279,12 @@ body:not(.view-bg) #bg-view { display: none; }
 .col-past summary { font-weight: 700; color: var(--text-sub); cursor: pointer; min-height: 32px; line-height: 32px; }
 .col-past p { font-size: 0.9rem; color: var(--text-sub); margin: 6px 0; line-height: 1.7; word-break: keep-all; }
 
-/* ---------------- 배경자료(background.js) ---------------- */
+/* ---------------- 자료실(예전 배경자료, background.js) ---------------- */
+.bg-own { margin: 0 0 18px; padding: 14px 14px 6px; border: 2px dashed #c0392b; border-radius: 14px; background: rgba(192, 57, 43, 0.04); }
+.bg-own-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.bg-own-h b { font-size: 1rem; }
+.bg-own-h span { font-size: 0.75rem; font-weight: 700; color: #c0392b; border: 1px solid #c0392b; border-radius: 999px; padding: 2px 8px; }
+.bg-own-img { display: block; width: 100%; height: auto; margin: 0 0 10px; border-radius: 10px; background: #e2e8f0; }
 .bg-banner { display: flex; align-items: center; gap: 12px; width: 100%; margin: 4px 0 16px; padding: 14px 16px; text-align: left;
   border: 1px solid #c7d2fe; border-radius: 16px; background: linear-gradient(135deg, #eef2ff, #e0f2fe); color: #0f172a; font: inherit; cursor: pointer; }
 [data-theme="dark"] .bg-banner { background: linear-gradient(135deg, rgba(30,58,138,.35), rgba(8,145,178,.25)); border-color: rgba(147,197,253,.35); color: var(--text-main); }

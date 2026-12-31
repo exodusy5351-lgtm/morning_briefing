@@ -1,10 +1,10 @@
-/* ===================== 자료실: 약관 찾기 (승현님 코드로만) =====================
+/* ===================== 약관 찾기 (승현님 코드로만, 2027-01-01 '자료실'에서 이름 바꿈) =====================
  * 약관 하나(지금은 삼성화재 건강보험 THE FIT 파트너 2610.1)를 표로 정리한 것을 찾아본다. AI 없이 표로만 찾는다.
  * - 수술로 찾기: 1~8종(코드·수술명)·1~5종 수술분류표 → 몇 종인지 + 그 종의 수술비 담보 지급표
  * - 담보로 찾기: 특약마다 지급사유·지급금액·한도·감액·보장개시·지급제한 원문과 약관 쪽
  * 약관 표는 공개 사이트·리포에 없다. 비공개 보관함(Worker) owner/yakgwan/ 에서 승현님 코드로만 받아 온다.
  * 처음 한 번 '약관 표 파일'(약관자료_*.json)을 넣으면 그다음부터 바로 열린다.
- * app.js가 아래쪽 탭('자료실')을 누르면 window.AchimYakgwan.open(자리) 를 부른다.
+ * app.js가 아래쪽 탭('약관 찾기')을 누르면 window.AchimYakgwan.open(자리) 를 부른다.
  */
 (function () {
   'use strict';
@@ -38,7 +38,7 @@
   function msg(t) { st.root.innerHTML = '<div class="cv-box"><p class="cv-empty">' + esc(t) + '</p></div>'; }
 
   function load() {
-    if (!MOCK && (ls(KEY_ROLE) !== 'owner' || !ls(KEY_CODE))) return msg('자료실은 승현님 코드로만 열려요. 카드뉴스 탭에서 코드를 넣어 주세요.');
+    if (!MOCK && (ls(KEY_ROLE) !== 'owner' || !ls(KEY_CODE))) return msg('약관 찾기는 승현님 코드로만 열려요. 카드뉴스 탭에서 코드를 넣어 주세요.');
     msg('약관 표를 불러오는 중…');
     call('/api/owner/yakgwan').then(function (d) {
       st.data = d || { riders: [] };

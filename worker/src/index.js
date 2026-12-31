@@ -275,6 +275,11 @@ export default {
         const y = await yakRoute(sub, req, env, cors);
         return y || json({ error: "path" }, 404, cors);
       }
+      // 자료실 '승현님만' 칸(담보 공부 카드, 준법 확인 전) — 2027-01-01 승현님 '승현님만 먼저'
+      if (sub.startsWith("/library/")) {
+        const l = await cardRoute(sub.slice("/library".length), "owner/library/", env, cors);
+        return l || json({ error: "path" }, 404, cors);
+      }
       const r = await cardRoute(sub, "owner/cards/", env, cors);
       return r || json({ error: "path" }, 404, cors);
     }

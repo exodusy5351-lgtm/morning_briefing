@@ -1,0 +1,37 @@
+name: Library inbox (담보 공부)
+
+# 자료실 '승현님만' 칸(2027-01-01 승현님 '승현님만 먼저'): Duet이 다 찍은 담보 공부 카드를
+# 승현님 Gmail → 승현님 Gmail 'DAMBO-CARD 날짜' 메일로 보내면, 이 작업이 '보낸편지함'에서만 꺼내
+# 비공개 보관함(KV) owner/library/ 에 넣는다. 카드 내용·그림은 리포와 이 로그에 남지 않는다(장 수·날짜만).
+on:
+  schedule:
+    - cron: '30 22 * * *'   # KST 07:30
+    - cron: '30 3 * * *'    # KST 12:30
+    - cron: '30 9 * * *'    # KST 18:30
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-inbox
+  cancel-in-progress: false
+
+jobs:
+  inbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests
+      - name: Put dambo cards into library
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          TZ: Asia/Seoul
+        run: python dambo_card.py library-inbox

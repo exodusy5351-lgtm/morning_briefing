@@ -21,6 +21,8 @@ const env = {
 kvStore.set("cards/index.json", new TextEncoder().encode('{"days":[1]}').buffer);
 kvStore.set("owner/cards/index.json", new TextEncoder().encode('{"days":[2]}').buffer);
 kvStore.set("owner/cards/2026-12-19/00_cover.png", new Uint8Array([1,2,3]).buffer);
+kvStore.set("owner/library/index.json", new TextEncoder().encode('{"days":[3]}').buffer);
+kvStore.set("owner/library/2027-01-01/dambo_1.png", new Uint8Array([4,5]).buffer);
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.log("FAIL", m); } };
 const O = "https://exodusy5351-lgtm.github.io";
@@ -33,6 +35,10 @@ ok((await call("/api/owner/index", { code: "rc-654321" })).status === 403, "rc b
 ok((await call("/api/owner/img/2026-12-19/00_cover.png", { code: "owner-123456" })).status === 200, "owner img");
 ok((await call("/api/owner/img/2026-12-19/../x.png", { code: "owner-123456" })).status !== 200, "bad path");
 ok((await call("/api/stats", { code: "rc-654321" })).status === 403, "rc no stats");
+ok((await (await call("/api/owner/library/index", { code: "owner-123456" })).json()).days[0] === 3, "owner library index");
+ok((await call("/api/owner/library/img/2027-01-01/dambo_1.png", { code: "owner-123456" })).status === 200, "owner library img");
+ok((await call("/api/owner/library/index", { code: "rc-654321" })).status === 403, "rc blocked from library");
+ok((await call("/api/owner/library/img/2027-01-01/../x.png", { code: "owner-123456" })).status !== 200, "library bad path");
 
 // 영업방향 칼럼(승현님 코드로만)
 ok((await (await call("/api/owner/columns", { code: "owner-123456" })).json()).columns.length === 0, "columns empty");

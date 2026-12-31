@@ -245,7 +245,7 @@
       news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v16H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v10a2 2 0 0 1-2 2"/><path d="M8 8h4M8 12h4M8 16h4"/></svg>'
     };
     var nav = h('nav', { class: 'app-tabs', 'aria-label': '화면 고르기' });
-    [['cards', '카드뉴스'], ['news', '오늘 기사'], ['bg', '배경자료'], ['hist', '지난 기사']].forEach(function (t) {
+    [['cards', '카드뉴스'], ['news', '오늘 기사'], ['bg', '자료실'], ['hist', '지난 기사']].forEach(function (t) {
       var b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });
       b.innerHTML = ico[t[0]] + '<span>' + t[1] + '</span>';
       nav.appendChild(b);
@@ -255,7 +255,8 @@
     document.body.classList.add('has-app-tabs');
     colTab();
   }
-  // 보관함·자료실 탭: 승현님 코드(owner)로 연 폰에만 보인다. RC 폰에는 탭 자체가 없다.
+  // 아침열기 칼럼(예전 '보관함')·약관 찾기(예전 '자료실') 탭: 승현님 코드(owner)로 연 폰에만 보인다. RC 폰에는 탭 자체가 없다.
+  // 2027-01-01 승현님: 배경자료 → '자료실', 보관함 → '아침열기 칼럼'. 이름이 겹치지 않게 약관 쪽은 '약관 찾기'.
   // 칼럼 탭은 2026-12-24 승현님 결정으로 숨김(칼럼 글은 보관함에 그대로 둠, columns.js도 남겨 둠).
   var tabIco = null;
   function colTab() {
@@ -265,7 +266,7 @@
     // 아침열기 보관함·자료실(약관 찾기) 둘 다 승현님 코드 전용. 예전 칼럼 탭이 남아 있으면 치운다.
     var oldCol = nav.querySelector('[data-v="col"]');
     if (oldCol) { oldCol.remove(); if (document.body.classList.contains('view-col')) setView('cards'); }
-    [['arch', '보관함'], ['lib', '자료실']].forEach(function (t) {
+    [['arch', '아침열기 칼럼'], ['lib', '약관 찾기']].forEach(function (t) {
       var b = nav.querySelector('[data-v="' + t[0] + '"]');
       if (owner && !b) {
         b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });
@@ -600,7 +601,7 @@
     archRoot = h('section', { id: 'arch-view', 'aria-label': '아침열기 보관함' });
     colRoot.insertAdjacentElement('afterend', archRoot);
     archRoot.insertAdjacentElement('afterend', libRoot);
-    bgRoot = h('section', { id: 'bg-view', 'aria-label': '오늘의 배경자료' });
+    bgRoot = h('section', { id: 'bg-view', 'aria-label': '자료실' });
     libRoot.insertAdjacentElement('afterend', bgRoot);
     window.AchimApp = { setView: setView };
     buildTabs();

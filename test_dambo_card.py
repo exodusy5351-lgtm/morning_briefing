@@ -97,6 +97,28 @@ check(dc.carry_over({"cards": []}, new) is new, "담보 공부 없는 날 그대
 kv3 = FakeKV({"owner/dambo/spec/2027-01-04.json": raw})
 check(dc.run(date(2027, 1, 4), kv=kv3, shot=lambda p, o: []) == "fail" and "owner/cards/2027-01-04/day.json" not in kv3.d, "찍기 실패인데 붙임")
 
+# 6) 자료실(승현님만) 칸: 메일 묶음 → owner/library/
+import base64 as _b64, os as _os
+_png = b"\x89PNG\r\n\x1a\nfake"
+_d = tempfile.mkdtemp()
+for i in (1, 2):
+    open(_os.path.join(_d, f"c{i}.png"), "wb").write(_png)
+bp = dc.bundle_from_pngs("2027-01-01", "비통치 담보 공부", [(_os.path.join(_d, "c1.png"), "기준", "담보 공부 · 기준"), (_os.path.join(_d, "c2.png"), "사례", "담보 공부 · 사례")], _os.path.join(_d, "b.json"))
+raw_b = open(bp, "rb").read()
+kv5 = FakeKV()
+check(dc.library_inbox(kv=kv5, bundles=[raw_b]) == 1, "자료실 넣기 실패")
+lrec = json.loads(kv5.d["owner/library/2027-01-01/day.json"])
+check(lrec["cover"]["file"] == "dambo_1.png" and [c["file"] for c in lrec["cards"]] == ["dambo_2.png"], "자료실 그날 구성이 다름")
+check(kv5.d["owner/library/2027-01-01/dambo_2.png"] == _png, "자료실 그림이 안 들어감")
+check(json.loads(kv5.d["owner/library/index.json"])["days"][0]["tags"] == ["담보 공부"], "자료실 목록 태그")
+check(not any(k.startswith("owner/cards/") for k in kv5.d), "자료실 카드가 아침열기 칸에 섞임")
+n_puts = len(kv5.puts)
+check(dc.library_inbox(kv=kv5, bundles=[raw_b]) == 0 and len(kv5.puts) == n_puts, "같은 묶음을 다시 씀")
+bad = json.loads(raw_b); bad["png"] = {"../x.png": bad["png"]["dambo_1.png"]}
+check(dc.library_inbox(kv=FakeKV(), bundles=[json.dumps(bad).encode()]) == 0, "이상한 파일 이름을 받음")
+bad2 = json.loads(raw_b); bad2["png"]["dambo_1.png"] = _b64.b64encode(b"<html>").decode()
+check(dc.library_inbox(kv=FakeKV(), bundles=[json.dumps(bad2).encode()]) == 0, "PNG 아닌 첨부를 받음")
+
 if fails:
     print("실패:")
     for f in fails:

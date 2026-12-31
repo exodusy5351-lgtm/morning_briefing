@@ -1,10 +1,11 @@
-/* ===================== 배경자료 탭 =====================
+/* ===================== 자료실 탭 (예전 '배경자료', 2027-01-01 승현님이 이름 바꿈) =====================
  * 아침열기 소재의 '배경자료'(신약·급여처럼 풀어서 봐야 하는 내용)를 날짜별로 쌓아 보여 준다.
  * 목록: data/background/index.json (items 맨 위가 최신). 자세한 페이지: background/*.html (같은 사이트 안).
  * 회사 망에선 바깥 링크가 안 열리므로, 핵심 요약·쉬운 풀이는 이 칸 안에서 바로 읽히게 한다.
  * 누구나 보는 공개 자료(공개 기사 요약)만 넣는다.
- * app.js가 아래쪽 탭('배경자료')을 누르면 window.AchimBackground.open(자리) 를 부른다.
- * 오늘 기사 화면 맨 위에는 최근 3일 안 자료가 있으면 '오늘의 배경자료' 띠를 띄운다.
+ * app.js가 아래쪽 탭('자료실')을 누르면 window.AchimBackground.open(자리) 를 부른다.
+ * 오늘 기사 화면 맨 위에는 최근 3일 안 자료가 있으면 '오늘의 자료' 띠를 띄운다.
+ * 맨 위 '승현님만' 칸: 승현님 코드로 연 폰에만 담보 공부 카드(준법 확인 전)를 보여 준다. 그림은 비공개 보관함 owner/library/ 에서 받는다.
  */
 (function () {
   'use strict';
@@ -56,7 +57,7 @@
     var frame = h('iframe', { src: page, title: item.title, loading: 'eager' });
     viewer = h('div', { class: 'bg-viewer', role: 'dialog', 'aria-label': item.title }, [
       h('div', { class: 'bg-viewer-bar' }, [
-        h('button', { type: 'button', class: 'bg-back', text: '‹ 배경자료', onclick: function () { history.back(); } }),
+        h('button', { type: 'button', class: 'bg-back', text: '‹ 자료실', onclick: function () { history.back(); } }),
         h('span', { class: 'bg-viewer-t', text: item.title })
       ]),
       frame
@@ -106,14 +107,76 @@
     return d;
   }
 
+  // ---------- 승현님만 칸(담보 공부 카드, 준법 확인 전) ----------
+  var API = 'https://achim-cards.exodusy5351.workers.dev', apiReady = null, ownBox = null;
+  function ls(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function isOwner() { return ls('achim_role') === 'owner' && !!ls('achim_card_code'); }
+  function whenApi() {
+    if (!apiReady) apiReady = fetch('card_api.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && /^https:\/\/achim-cards\.[a-z0-9-]+\.workers\.dev$/.test(j.url || '')) API = j.url; })
+      .catch(function () {});
+    return apiReady;
+  }
+  function ownGet(path) {
+    return whenApi().then(function () { return fetch(API + '/api/owner/library' + path, { headers: { 'X-Card-Code': ls('achim_card_code') } }); })
+      .then(function (r) { if (!r.ok) throw r.status; return r; });
+  }
+  function safeDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : ''; }
+  function safeFile(f) { return /^[0-9A-Za-z_-]{1,40}\.png$/.test(f || '') ? f : ''; }
+  function ownDay(x, body) {
+    if (body.getAttribute('data-done')) return;
+    body.setAttribute('data-done', '1');
+    body.appendChild(h('p', { class: 'bg-empty', text: '카드를 불러오는 중…' }));
+    ownGet('/day/' + x.date).then(function (r) { return r.json(); }).then(function (d) {
+      body.innerHTML = '';
+      var files = [(d.cover || {}).file].concat((d.cards || []).map(function (c) { return c.file; })).filter(safeFile);
+      files.forEach(function (f) {
+        var img = h('img', { class: 'bg-own-img', alt: '담보 공부 카드', loading: 'lazy' });
+        body.appendChild(img);
+        ownGet('/img/' + x.date + '/' + f).then(function (r) { return r.blob(); })
+          .then(function (b) { img.src = URL.createObjectURL(b); })
+          .catch(function () { img.replaceWith(h('p', { class: 'bg-note', text: '그림을 못 불러왔어요.' })); });
+      });
+      body.appendChild(h('p', { class: 'bg-note', text: '판매자 교육용 · 준법 확인 전 초안이에요. 고객에게 보내거나 밖으로 공유하지 마세요.' }));
+    }).catch(function () { body.innerHTML = ''; body.appendChild(h('p', { class: 'bg-note', text: '카드를 못 불러왔어요.' })); });
+  }
+  function ownerSection() {
+    if (!isOwner()) return null;
+    if (ownBox) return ownBox;
+    ownBox = h('div', { class: 'bg-own' }, [
+      h('div', { class: 'bg-own-h' }, [h('b', { text: '🔒 승현님만 · 담보 공부' }), h('span', { text: '준법 확인 전' })])
+    ]);
+    var list = h('div', {}, [h('p', { class: 'bg-empty', text: '불러오는 중…' })]);
+    ownBox.appendChild(list);
+    ownGet('/index').then(function (r) { return r.json(); }).then(function (j) {
+      list.innerHTML = '';
+      var days = ((j && j.days) || []).filter(function (x) { return safeDate(x.date); });
+      if (!days.length) { list.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 담보 공부 카드가 없어요.' })); return; }
+      days.forEach(function (x, i) {
+        var body = h('div', { class: 'bg-body' });
+        var d = h('details', { class: 'bg-item' }, [
+          h('summary', {}, [h('span', { class: 'bg-date', text: dayLabel(x.date) + (x.date === today() ? ' · 오늘' : '') }), h('span', { class: 'bg-title', text: x.title || '담보 공부' })]),
+          body
+        ]);
+        d.addEventListener('toggle', function () { if (d.open) ownDay(x, body); });
+        if (i === 0) { d.setAttribute('open', ''); ownDay(x, body); }
+        list.appendChild(d);
+      });
+    }).catch(function () { ownBox = null; list.innerHTML = ''; list.appendChild(h('p', { class: 'bg-note', text: '승현님만 칸을 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
+    return ownBox;
+  }
+
   function render() {
     var root = st.root;
     root.innerHTML = '';
+    var own = ownerSection();
+    if (own) root.appendChild(own);
     root.appendChild(h('div', { class: 'bg-head' }, [
-      h('h2', { text: '📚 오늘의 배경자료' }),
+      h('h2', { text: '📚 자료실' }),
       h('p', { text: '아침열기에 나온 내용을 풀어 본 자료예요. 날짜별로 쌓입니다.' })
     ]));
-    if (!st.items.length) { root.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 배경자료가 없어요.' })); return; }
+    if (!st.items.length) { root.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 자료가 없어요.' })); return; }
     st.items.forEach(function (it, i) { root.appendChild(itemCard(it, i === 0)); });
   }
 
@@ -124,7 +187,7 @@
     root.appendChild(h('p', { class: 'bg-empty', text: '불러오는 중…' }));
     load().then(render).catch(function () {
       root.innerHTML = '';
-      root.appendChild(h('p', { class: 'bg-empty', text: '배경자료를 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' }));
+      root.appendChild(h('p', { class: 'bg-empty', text: '자료를 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' }));
     });
   }
 
@@ -135,7 +198,7 @@
     load().then(function (items) {
       var it = items[0];
       if (!it || daysAgo(it.date) > 2 || document.querySelector('.bg-banner')) return;
-      var label = it.date === today() ? '오늘의 배경자료' : '최근 배경자료 · ' + dayLabel(it.date);
+      var label = it.date === today() ? '오늘의 자료' : '최근 자료 · ' + dayLabel(it.date);
       var b = h('button', { type: 'button', class: 'bg-banner', onclick: function () {
         if (window.AchimApp && window.AchimApp.setView) window.AchimApp.setView('bg'); else location.hash = '#bg';
       } }, [

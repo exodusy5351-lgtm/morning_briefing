@@ -25,7 +25,7 @@ def test_index_shape():
 
 def test_app_wiring():
     js = open(os.path.join(HERE, "app.js"), encoding="utf-8").read()
-    assert "['bg', '배경자료']" in js and "AchimBackground.open(bgRoot)" in js and "'#bg': 'bg'" in js
+    assert "['bg', '자료실']" in js and "AchimBackground.open(bgRoot)" in js and "'#bg': 'bg'" in js
     sw = open(os.path.join(HERE, "sw.js"), encoding="utf-8").read()
     assert "'./background.js'" in sw and "/data/background/" in sw
     import briefing_site
