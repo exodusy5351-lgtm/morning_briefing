@@ -194,7 +194,9 @@
   }
   function imgBlob(date, file) {
     var k = date + '/' + file, pre = base();
-    var ck = pre + '/' + k;
+    // 같은 날 카드를 다시 만들면 파일 이름은 같고 그림만 바뀐다 → 만든 판(src)을 붙여 폰에 남은 옛 그림을 안 쓰게(2027-01-01)
+    var v = (state.day && state.day.date === date && state.day.src) ? '?v=' + encodeURIComponent(state.day.src) : '';
+    var ck = pre + '/' + k + v;
     if (blobCache[ck]) return blobCache[ck];
     var p;
     if (MOCK) p = new Promise(function (ok) {
@@ -202,7 +204,7 @@
       for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       ok(new Blob([arr], { type: 'image/png' }));
     });
-    else p = whenApi().then(function () { return fetch(CARD_API + pre + '/img/' + k, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
+    else p = whenApi().then(function () { return fetch(CARD_API + pre + '/img/' + k + v, { headers: { 'X-Card-Code': state.code } }); }).then(function (r) {
       if (!r.ok) throw { status: r.status };
       return r.blob();
     });
