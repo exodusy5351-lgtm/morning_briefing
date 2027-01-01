@@ -151,7 +151,7 @@ def test_daily_flow_and_column_weekly_off():
     wk = open(".github/workflows/weekly_columns.yml", encoding="utf-8").read()
     assert "schedule:" not in wk and "workflow_dispatch" in wk
     js = open("app.js", encoding="utf-8").read()
-    assert "['arch', '아침열기 칼럼']" in js and "['lib', '약관 찾기']" in js and "['col', '칼럼']" not in js
+    assert "['arch', '아침열기']" in js and "['lib', '약관 찾기']" in js and "['col', '칼럼']" not in js
 
 
 if __name__ == "__main__":

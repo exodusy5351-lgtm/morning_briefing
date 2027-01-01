@@ -255,8 +255,8 @@
     document.body.classList.add('has-app-tabs');
     colTab();
   }
-  // 아침열기 칼럼(예전 '보관함')·약관 찾기(예전 '자료실') 탭: 승현님 코드(owner)로 연 폰에만 보인다. RC 폰에는 탭 자체가 없다.
-  // 2027-01-01 승현님: 배경자료 → '자료실', 보관함 → '아침열기 칼럼'. 이름이 겹치지 않게 약관 쪽은 '약관 찾기'.
+  // 아침열기(예전 '보관함'·'아침열기 칼럼')·약관 찾기(예전 '자료실') 탭: 승현님 코드(owner)로 연 폰에만 보인다. RC 폰에는 탭 자체가 없다.
+  // 2027-01-01 승현님: 배경자료 → '자료실', 보관함 → '아침열기 칼럼' → 같은 날 '아침열기'로. 이름이 겹치지 않게 약관 쪽은 '약관 찾기'.
   // 칼럼 탭은 2026-12-24 승현님 결정으로 숨김(칼럼 글은 보관함에 그대로 둠, columns.js도 남겨 둠).
   var tabIco = null;
   function colTab() {
@@ -266,7 +266,7 @@
     // 아침열기 보관함·자료실(약관 찾기) 둘 다 승현님 코드 전용. 예전 칼럼 탭이 남아 있으면 치운다.
     var oldCol = nav.querySelector('[data-v="col"]');
     if (oldCol) { oldCol.remove(); if (document.body.classList.contains('view-col')) setView('cards'); }
-    [['arch', '아침열기 칼럼'], ['lib', '약관 찾기']].forEach(function (t) {
+    [['arch', '아침열기'], ['lib', '약관 찾기']].forEach(function (t) {
       var b = nav.querySelector('[data-v="' + t[0] + '"]');
       if (owner && !b) {
         b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });

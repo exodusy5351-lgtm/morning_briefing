@@ -1,10 +1,10 @@
-/* ===================== 아침열기 칼럼 탭 (승현님 코드로만, 2027-01-01 '보관함'에서 이름 바꿈) =====================
+/* ===================== 아침열기 탭 (승현님 코드로만, 2027-01-01 '보관함'→'아침열기 칼럼'→'아침열기') =====================
  * 2026-12-24 승현님: "칼럼 대신 내 아침열기 내용을 카드뉴스로 쌓아두는 형태로, 과거 썼던 것도 카드뉴스로 바꿔서".
  * 아침열기 '영업방향'을 날짜별 카드(표지 + ①②③… 한 장씩, 번호가 없으면 한 장)로 보여 준다.
  * 카드 글은 공개 사이트·리포에 없다. 비공개 보관함(Worker)의 owner/archive/all.json에서 승현님 코드로만 받아 온다.
  * 매일 아침열기 카드를 만들 때(morning_cards.py → achim_archive.py) 그날 글이 맨 앞에 더해진다.
  * 그림 파일 없이 글을 카드 모양으로 그린다(가볍고, 글자 검색이 된다).
- * app.js가 아래쪽 탭('아침열기 칼럼')을 누르면 window.AchimArchive.open(자리) 를 부른다.
+ * app.js가 아래쪽 탭('아침열기')을 누르면 window.AchimArchive.open(자리) 를 부른다.
  */
 (function () {
   'use strict';
@@ -141,15 +141,15 @@
     st.root.appendChild(h('div', { class: 'cv-box cv-empty' }, [h('p', { text: text })]));
   }
   function load() {
-    if (!MOCK && (ls(KEY_ROLE) !== 'owner' || !ls(KEY_CODE))) return msg('아침열기 칼럼은 승현님 코드로만 열려요. 카드뉴스 탭에서 코드를 넣어 주세요.');
-    msg('아침열기 칼럼을 불러오는 중…');
+    if (!MOCK && (ls(KEY_ROLE) !== 'owner' || !ls(KEY_CODE))) return msg('아침열기는 승현님 코드로만 열려요. 카드뉴스 탭에서 코드를 넣어 주세요.');
+    msg('아침열기를 불러오는 중…');
     call('/api/owner/archive').then(function (d) {
       st.data = d || { days: [] };
-      if (!(st.data.days || []).length) return msg('아침열기 칼럼이 아직 비어 있어요. 지난 아침열기를 넣고 나면 여기에 날짜순으로 쌓여요.');
+      if (!(st.data.days || []).length) return msg('아침열기가 아직 비어 있어요. 지난 아침열기를 넣고 나면 여기에 날짜순으로 쌓여요.');
       st.cur ? detail(st.cur) : list();
     }).catch(function (e) {
       if (e && (e.status === 401 || e.status === 403)) return msg('코드가 바뀌었어요. 카드뉴스 탭에서 새 코드를 넣어 주세요.');
-      msg('아침열기 칼럼을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+      msg('아침열기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
     });
   }
 
@@ -160,9 +160,9 @@
     st.root.innerHTML = '';
     var box = h('div', { class: 'arc-box' });
     var first = days[days.length - 1], last = days[0];
-    box.appendChild(h('div', { class: 'col-head' }, [h('h2', { text: '신단장의 아침열기 칼럼' }),
+    box.appendChild(h('div', { class: 'col-head' }, [h('h2', { text: '신단장의 아침열기' }),
       h('span', { text: days.length + '일 · ' + ymd(first && first.date) + ' ~ ' + ymd(last && last.date) })]));
-    var q = h('input', { class: 'col-q', type: 'search', placeholder: '담보·말로 찾기 (예: 비통치, 유사암, 레켐비)', 'aria-label': '아침열기 칼럼 찾기', value: st.q });
+    var q = h('input', { class: 'col-q', type: 'search', placeholder: '담보·말로 찾기 (예: 비통치, 유사암, 레켐비)', 'aria-label': '아침열기 찾기', value: st.q });
     var timer;
     q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { st.q = q.value.trim(); st.shown = PAGE; list(); var nq = st.root.querySelector('.col-q'); if (nq) { nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); } }, 250); });
     box.appendChild(q);
@@ -228,7 +228,7 @@
     var days = (st.data.days || []).filter(matches), idx = days.indexOf(e);
     st.root.innerHTML = '';
     var box = h('div', { class: 'arc-art' });
-    box.appendChild(h('button', { type: 'button', class: 'cv-link arc-back', text: '‹ 아침열기 칼럼 목록', onclick: function () { list(); window.scrollTo(0, st.scrollY || 0); } }));
+    box.appendChild(h('button', { type: 'button', class: 'cv-link arc-back', text: '‹ 아침열기 목록', onclick: function () { list(); window.scrollTo(0, st.scrollY || 0); } }));
     var steps = e.steps || [], many = steps.length > 1;
     var tags = themesOf(e);
     // 표지
