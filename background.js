@@ -152,14 +152,51 @@
       var g = groupOf(tag);
       out.push({ file: f, group: g, kind: kindOf(tag, title), cap: caption(title, g), title: title || g });
     });
+    var seenN = {};
+    out.forEach(function (c) { c.no = seenN[c.group] = (seenN[c.group] || 0) + 1; });
     return out;
+  }
+  var blobCache = {};
+  function blobOf(date, file) {
+    var k = date + '/' + file;
+    if (!blobCache[k]) blobCache[k] = ownGet('/img/' + k).then(function (r) { return r.blob(); })
+      .catch(function (e) { delete blobCache[k]; throw e; });
+    return blobCache[k];
   }
   function imgUrl(date, file) {
     var k = date + '/' + file;
-    if (!own.imgCache[k]) own.imgCache[k] = ownGet('/img/' + k).then(function (r) { return r.blob(); })
-      .then(function (b) { return URL.createObjectURL(b); })
+    if (!own.imgCache[k]) own.imgCache[k] = blobOf(date, file).then(function (b) { return URL.createObjectURL(b); })
       .catch(function (e) { delete own.imgCache[k]; throw e; });
     return own.imgCache[k];
+  }
+
+  // ---------- 저장·공유(카드뉴스 탭과 같은 방식) ----------
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._bg); t._bg = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+  function fname(date, c) {
+    var n = ('0' + (c.no || 1)).slice(-2);
+    return '담보공부_' + date + '_' + String(c.group).replace(/[^\w가-힣]/g, '') + '_' + n + '.png';
+  }
+  function saveOne(date, c) {
+    blobOf(date, c.file).then(function (b) {
+      var a = h('a', { href: URL.createObjectURL(b), download: fname(date, c) });
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('사진을 저장했어요');
+    }).catch(function () { toast('저장하지 못했어요'); });
+  }
+  function shareCards(date, items) {
+    Promise.all(items.map(function (c) {
+      return blobOf(date, c.file).then(function (b) { return new File([b], fname(date, c), { type: b.type || 'image/png' }); });
+    })).then(function (files) {
+      var data = { files: files, title: '담보 공부 ' + dayLabel(date) };
+      if (navigator.canShare && navigator.canShare(data)) return navigator.share(data).catch(function () {});
+      if (files.length === 1) return saveOne(date, items[0]);
+      toast('이 휴대폰은 한 번에 여러 장 공유가 안 돼요. 한 장씩 공유해 주세요.');
+    }).catch(function () { toast('그림을 준비하지 못했어요'); });
   }
   var seen = ('IntersectionObserver' in window) ? new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { seen.unobserve(e.target); fill(e.target); } });
@@ -188,7 +225,10 @@
         h('button', { type: 'button', class: 'dl-x', text: '✕ 닫기', onclick: function () { history.back(); } }), ttl, cnt
       ]),
       stage,
-      h('div', { class: 'dl-foot' }, [prev, next])
+      h('div', { class: 'dl-foot' }, [prev,
+        h('button', { type: 'button', class: 'dl-nav dl-act', text: '저장', onclick: function () { saveOne(date, list[i]); } }),
+        h('button', { type: 'button', class: 'dl-nav dl-act', text: '공유', onclick: function () { shareCards(date, [list[i]]); } }),
+        next])
     ]);
     function show() {
       var c = list[i];
@@ -266,8 +306,9 @@
       dots, cap,
       h('div', { class: 'cv-acts' }, [
         h('button', { class: 'cv-btn', type: 'button', text: '크게 보기', onclick: function () { lightbox(date, list, pos); } }),
-        h('button', { class: 'cv-btn ghost', type: 'button', text: '‹ 이전', onclick: function () { go(pos - 1); } }),
-        h('button', { class: 'cv-btn ghost', type: 'button', text: '다음 ›', onclick: function () { go(pos + 1); } })
+        h('button', { class: 'cv-btn ghost', type: 'button', text: '이 장 저장', onclick: function () { saveOne(date, list[pos]); } }),
+        h('button', { class: 'cv-btn ghost', type: 'button', text: '이 장 공유', onclick: function () { shareCards(date, [list[pos]]); } }),
+        h('button', { class: 'cv-btn orange', type: 'button', text: '전체 ' + list.length + '장 공유', onclick: function () { shareCards(date, list); } })
       ])
     ]);
     want(0); want(1);
@@ -338,7 +379,7 @@
         h('span', { class: 'bg-own-badge', text: '준법 확인 전' })
       ]),
       dates, chips, area,
-      h('p', { class: 'bg-note', text: '카드를 누르면 크게 보고 좌우로 넘길 수 있어요. 판매자 교육용 초안이라 고객에게 보내거나 밖으로 공유하지 마세요.' })
+      h('p', { class: 'bg-note', text: '카드를 누르면 크게 보고 좌우로 넘길 수 있어요. 준법 확인 전 판매자 교육용 초안이에요. 저장·공유할 때 받는 사람을 꼭 확인해 주세요.' })
     ]);
     area.appendChild(h('p', { class: 'bg-empty', text: '불러오는 중…' }));
     ownGet('/index').then(function (r) { return r.json(); }).then(function (j) {

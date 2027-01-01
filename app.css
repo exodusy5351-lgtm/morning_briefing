@@ -334,6 +334,7 @@ body:not(.view-bg) #bg-view { display: none; }
 .dl-foot { display: flex; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
 .dl-nav { flex: 1; min-height: 46px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer; }
 .dl-nav:disabled { opacity: .3; }
+.dl-act { flex: 0 0 auto; padding: 0 16px; background: rgba(251, 146, 60, .9); }
 [data-theme="dark"] .dg-thumb, [data-theme="dark"] .dg-thumb.ok { background: #1e293b; }
 .dk { margin: 2px 0 6px; }
 .dk .cv-slide { position: relative; }
