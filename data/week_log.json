@@ -1,6 +1,14 @@
 {
  "2027-01-02": [
   {
+   "link": "https://news.google.com/rss/articles/CBMiU0FVX3lxTFBLVmpEYXNYOUNjamdfQk1WbUo4OEsxbFp2Q1VmT0d1bXVwYkZCM2h6VzkyN2szQVdSS1RvQ2pvMjhKQjhMNTd5OTEwRVVVS1ppZVQw?oc=5",
+   "title": "[라이프 파이데이아] 창구 안 가고 서류 없이…실손24",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
+   "score": 2,
+   "core": []
+  },
+  {
    "link": "https://news.google.com/rss/articles/CBMiU0FVX3lxTFBPUHpIRDRGSHJBbUljSjNVTTdaTzhVT3RPUFdQRXJPQUJVVzRkRFhnaHQtTC1WRk5tQ0wwTUhYVmdOSURweFVvOGFBSmxINE0ySTVR0gFTQVVfeXFMUE9QekhENEZIckFtSWNKM1VNN1pPOFVPdE9QV1BFck9BQlVXNGREWGdodC1MLVZGTm1DTDBNSFhWZ05JRHB4VW84YUFKbEg0TTJJNVE?oc=5",
    "title": "깜빡한 실손보험금 1조 찾아준다…키즈풀 사고도 보험으로",
    "cat": "silson",
@@ -9,16 +17,26 @@
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFAzWFZVVWlSTmFjU25sWlZNdFQwVzBMdW5UT2V3Q0FYZVNEeWJZZ2dFdTBQdy1iMF9hSE9qaTNubVRndw?oc=5",
-   "title": "담관암서 나타난 ‘비만의 역설’⋯지방 분포 따라 생존기간 6.5개월 차이",
-   "cat": "hospital_cost",
-   "label": "질병·치료비 리얼리티",
+   "link": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE1BV2stdEJ2YWZlb3BYWXRlQzVkOU1VM1JIMFBHOHNKSDRSbEtzSDhxWDBCTkdyWWhfdDV0TEJuZmVxd1FqUW1nVVZORjRiZTJpTWF1MDhZN09KUV9MYkdrVg?oc=5",
+   "title": "권오을 “보훈 중심축, 제대군인으로 이동”…7월 청년 실손보험 도입",
+   "cat": "silson",
+   "label": "제도·정책 이슈",
    "score": 2,
    "core": []
   },
   {
-   "link": "https://news.google.com/rss/articles/CBMimwFBVV95cUxQcGxkUThTSUp5OUFydEpjNHY1UlhBSDM2TzFDc0FEby1VLWNxU3NzZXEzcFlWa3g5VkNCSGhMVG81M2syeHFRZ1VPdDdtUlg1UGlZUG5QYWh2OURweng0VVNKMHZWR3VsRzBjc0g4TkVXYnlPaHZoQnF1UUkzTm9WSUloMjJlaV9LOVdkTjdjVGZ1ZGNVNndTck5tTQ?oc=5",
-   "title": "젠큐릭스, 자궁내막암 POLE 유전자 검사 신의료기술평가 통과",
+   "link": "https://news.google.com/rss/articles/CBMibkFVX3lxTE0yNDNfNFRiUXRDay1GckJtbkt0ZVI4M1gwdnh5NVNES29JS0xPWWhDOXhEMDBNWDZseFYwSUVucTNGcmttczRvV3N6bU1PQ1ZUUUN6MFYwSmQ5LWZXS0cwRFQ2ZGVJNUF1N3lUVWZR?oc=5",
+   "title": "박서진, 母 암 치료비 대준 장윤정…9세 신동에게 돌려준 은혜 (살림남)",
+   "cat": "hospital_cost",
+   "label": "질병·치료비 리얼리티",
+   "score": 11,
+   "core": [
+    "비급여 암 통합치료비"
+   ]
+  },
+  {
+   "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFAzWFZVVWlSTmFjU25sWlZNdFQwVzBMdW5UT2V3Q0FYZVNEeWJZZ2dFdTBQdy1iMF9hSE9qaTNubVRndw?oc=5",
+   "title": "담관암서 나타난 ‘비만의 역설’⋯지방 분포 따라 생존기간 6.5개월 차이",
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 2,
@@ -38,30 +56,6 @@
    "cat": "hospital_cost",
    "label": "질병·치료비 리얼리티",
    "score": 2,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/62D7A3F6FC0948F9E064B49691C6967B",
-   "title": "다락손라십을 시작으로 신약의 국내 신속 도입 및 정부의 직접 협상 촉구에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/62D3D05761B432F1E064ECE7A7064E8B",
-   "title": "마운자로 일본 원정 처방 부르는 극심한 가격 격차, 국내 약가 합리화 촉구에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
-   "core": []
-  },
-  {
-   "link": "https://petitions.assembly.go.kr/proceed/onGoingAll/5D0081273FB228BDE064ECE7A7064E8B",
-   "title": "방문요양 종사자의 불가피한 기관 이직 시 장기근속 장려금 인정 근무기간 연계에 관한 청원",
-   "cat": "assembly_petition",
-   "label": "국회청원",
-   "score": 0,
    "core": []
   }
  ]
