@@ -245,7 +245,7 @@
       news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v16H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v10a2 2 0 0 1-2 2"/><path d="M8 8h4M8 12h4M8 16h4"/></svg>'
     };
     var nav = h('nav', { class: 'app-tabs', 'aria-label': '화면 고르기' });
-    [['cards', '카드뉴스'], ['news', '오늘 기사'], ['bg', '자료실'], ['hist', '지난 기사']].forEach(function (t) {
+    [['cards', '카드뉴스'], ['news', '오늘 기사'], ['hist', '지난 기사'], ['bg', '자료실']].forEach(function (t) {
       var b = h('button', { type: 'button', 'data-v': t[0], onclick: function () { setView(t[0]); } });
       b.innerHTML = ico[t[0]] + '<span>' + t[1] + '</span>';
       nav.appendChild(b);
