@@ -319,8 +319,44 @@
 
   // ---------- 승현님만 칸 그리기 (1/1 재개선: 접기·날짜 고르기·카드 찾기) ----------
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function norm(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
-  function matchCard(c, q) { return norm([c.title, c.group, c.kind, c.cap].join(' ')).indexOf(q) >= 0; }
+  function norm(t) { return String(t || '').toLowerCase().replace(/[\s#·,]+/g, ''); }
+  // 줄임말·다른 이름으로 쳐도 찾히게(해시태그를 따로 안 쳐도 됨)
+  var ALIAS = {
+    '비통치': '비급여 통합 항암치료비 비통 비급여통합항암치료비',
+    '간폐신': '간폐신장 간·폐·신장 통합치료비 간폐신장통합치료비',
+    '근골격계': '근골격 근골격계치료비',
+    '기준': '설명', '사례': '예시'
+  };
+  function cardText(c) { return norm([c.title, c.group, c.kind, c.cap, ALIAS[c.group] || '', ALIAS[c.kind] || ''].join(' ')); }
+  function matchCard(c, q) { return cardText(c).indexOf(q) >= 0; }
+  // 해시태그 칩: 담보 이름 + 카드 제목 속 병명(예: 유방암, 투석, 간이식)
+  function tagWords() {
+    var words = [], seenW = {};
+    function add(w) { if (w && !seenW[w]) { seenW[w] = 1; words.push(w); } }
+    own.days.forEach(function (x) {
+      var d = own.dayCache[x.date];
+      if (!d) return;
+      dayCards(d).forEach(function (c) { add(c.group); });
+    });
+    add('사례');
+    own.days.forEach(function (x) {
+      var d = own.dayCache[x.date];
+      if (!d) return;
+      dayCards(d).forEach(function (c) {
+        var m = String(c.cap).split('·').pop().trim().split(/\s+/)[0] || '';
+        if (/^[가-힣]{2,8}$/.test(m) && !/^(기준|실제로는|사례)$/.test(m)) add(m);
+      });
+    });
+    return words.slice(0, 14);
+  }
+  function drawTags(ui) {
+    ui.tags.innerHTML = '';
+    var q = norm(own.q);
+    tagWords().forEach(function (w) {
+      ui.tags.appendChild(h('button', { type: 'button', class: 'dc-tag' + (q && q === norm(w) ? ' on' : ''), text: '#' + w,
+        onclick: function () { own.q = q === norm(w) ? '' : w; ui.q.value = own.q; ownSearch(ui); } }));
+    });
+  }
   function cardGrid(list, onTap) {
     var grid = h('div', { class: 'dg-grid' });
     list.forEach(function (c, i) {
@@ -334,6 +370,7 @@
   function ownDraw(ui) {
     var area = ui.area, chips = ui.chips;
     area.innerHTML = ''; chips.innerHTML = '';
+    drawTags(ui);
     var date = own.date, d = own.dayCache[date];
     if (!d) return;
     var all = dayCards(d);
@@ -426,10 +463,11 @@
     loadAllDays().then(function () {
       if (norm(own.q) !== q) return;
       ui.area.innerHTML = '';
+      drawTags(ui);
       var hits = [];
       own.days.forEach(function (x) { var d = own.dayCache[x.date]; if (d) dayCards(d).forEach(function (c) { if (matchCard(c, q)) hits.push(c); }); });
-      ui.area.appendChild(h('div', { class: 'dg-hit-h' }, [h('b', { text: '‘' + own.q.trim() + '’ 카드 ' + hits.length + '장' }),
-        h('button', { type: 'button', class: 'dg-clear', text: '지우기', onclick: function () { own.q = ''; ui.q.value = ''; ownSearch(ui); } })]));
+      ui.area.appendChild(h('div', { class: 'dg-hit-h' }, [h('b', { text: '‘' + own.q.trim().replace(/^#/, '') + '’ 카드 ' + hits.length + '장' }),
+        h('button', { type: 'button', class: 'dg-clear', text: '지우기', onclick: function () { own.q = ''; ui.q.value = ''; ownSearch(ui); drawTags(ui); } })]));
       if (!hits.length) { ui.area.appendChild(h('p', { class: 'bg-empty', text: '맞는 카드가 없어요. 담보 이름이나 병명으로 찾아 보세요.' })); return; }
       var byDate = [];
       hits.forEach(function (c) { var last = byDate[byDate.length - 1]; if (!last || last.date !== c.date) byDate.push(last = { date: c.date, list: [] }); last.list.push(c); });
@@ -444,12 +482,13 @@
     if (ownBox) return ownBox;
     var ui = {
       dates: h('div', { class: 'dc-row dc-dates' }), chips: h('div', { class: 'dc-row' }), area: h('div', { class: 'dg-area' }),
-      q: h('input', { type: 'search', class: 'dc-q', placeholder: '카드 찾기 (예: 갑상선, 투석, 간이식)', enterkeyhint: 'search', 'aria-label': '담보 공부 카드 찾기' })
+      q: h('input', { type: 'search', class: 'dc-q', placeholder: '카드 찾기 (예: 비통치, 갑상선, 투석)', enterkeyhint: 'search', 'aria-label': '담보 공부 카드 찾기' }),
+      tags: h('div', { class: 'dc-row dc-tags' })
     };
     var t;
     ui.q.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { own.q = ui.q.value; ownSearch(ui); }, 250); });
     var cnt = h('span', { class: 'bg-own-n' });
-    var body = h('div', { class: 'bg-own-b' }, [ui.q, ui.dates, ui.chips, ui.area,
+    var body = h('div', { class: 'bg-own-b' }, [ui.q, ui.tags, ui.dates, ui.chips, ui.area,
       h('p', { class: 'bg-note', text: '카드를 누르면 크게 보고 좌우로 넘길 수 있어요. 준법 확인 전 판매자 교육용 초안이에요. 저장·공유할 때 받는 사람을 꼭 확인해 주세요.' })]);
     ownBox = h('details', { class: 'bg-own' }, [
       h('summary', { class: 'bg-own-h' }, [

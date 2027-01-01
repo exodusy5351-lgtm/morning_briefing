@@ -450,7 +450,12 @@ mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 1px; 
 .bg-own:not([open]) > summary { margin-bottom: 4px; }
 .dc-q { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 10px 14px; margin: 0 0 10px; border-radius: 12px;
   border: 1px solid var(--border-color, #e2e8f0); background: var(--bg-card, #fff); color: var(--text-main); }
-.bg-own.searching .dc-dates, .bg-own.searching .dc-row { display: none; }
+.bg-own.searching .dc-dates, .bg-own.searching .dc-row:not(.dc-tags) { display: none; }
+.dc-tags { padding-top: 0; }
+.dc-tag { flex: none; padding: 5px 11px; border-radius: 999px; border: 0; background: rgba(30, 58, 138, .07); color: #1e3a8a; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.dc-tag.on { background: #1e3a8a; color: #fff; }
+[data-theme="dark"] .dc-tag { background: rgba(147, 197, 253, .12); color: #93c5fd; }
+[data-theme="dark"] .dc-tag.on { background: #93c5fd; color: #0b1220; }
 .dc-more { flex: none; align-self: stretch; max-width: 170px; padding: 0 10px; font: inherit; font-size: 0.82rem; font-weight: 700; border-radius: 12px;
   border: 1px dashed var(--border-color, #cbd5e1); background: var(--bg-card, #fff); color: var(--text-sub); }
 .dg-fold { margin: 14px 0 4px; border: 1px solid var(--border-color, #e2e8f0); border-radius: 14px; background: var(--bg-card, #fff); }
