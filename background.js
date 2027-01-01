@@ -150,7 +150,7 @@
       var tag = c.tag || '', title = c.card_title || (i === 0 ? '' : c.title);
       if (i === 0 && !tag) { var nx = raw[1] || {}; tag = groupOf(nx.tag); title = tag + ' · 기준'; }
       var g = groupOf(tag);
-      out.push({ file: f, group: g, kind: kindOf(tag, title), cap: caption(title, g), title: title || g });
+      out.push({ file: f, date: d.date, group: g, kind: kindOf(tag, title), cap: caption(title, g), title: title || g });
     });
     var seenN = {};
     out.forEach(function (c) { c.no = seenN[c.group] = (seenN[c.group] || 0) + 1; });
@@ -182,6 +182,7 @@
     return '담보공부_' + date + '_' + String(c.group).replace(/[^\w가-힣]/g, '') + '_' + n + '.png';
   }
   function saveOne(date, c) {
+    date = c.date || date;
     blobOf(date, c.file).then(function (b) {
       var a = h('a', { href: URL.createObjectURL(b), download: fname(date, c) });
       document.body.appendChild(a); a.click(); a.remove();
@@ -190,7 +191,7 @@
   }
   function shareCards(date, items) {
     Promise.all(items.map(function (c) {
-      return blobOf(date, c.file).then(function (b) { return new File([b], fname(date, c), { type: b.type || 'image/png' }); });
+      return blobOf(c.date || date, c.file).then(function (b) { return new File([b], fname(c.date || date, c), { type: b.type || 'image/png' }); });
     })).then(function (files) {
       var data = { files: files, title: '담보 공부 ' + dayLabel(date) };
       if (navigator.canShare && navigator.canShare(data)) return navigator.share(data).catch(function () {});
@@ -232,12 +233,12 @@
     ]);
     function show() {
       var c = list[i];
-      ttl.textContent = c.group + ' · ' + c.cap;
+      ttl.textContent = (c.date && c.date !== date ? shortDay(c.date) + ' · ' : '') + c.group + ' · ' + c.cap;
       cnt.textContent = (i + 1) + ' / ' + list.length;
       prev.disabled = i === 0; next.disabled = i === list.length - 1;
       img.removeAttribute('src'); stage.classList.remove('ok'); stage.scrollTop = 0;
-      imgUrl(date, c.file).then(function (u) { if (list[i] === c) { img.src = u; stage.classList.add('ok'); } }).catch(function () {});
-      if (list[i + 1]) imgUrl(date, list[i + 1].file).catch(function () {});   // 다음 장 미리 받기
+      imgUrl(c.date || date, c.file).then(function (u) { if (list[i] === c) { img.src = u; stage.classList.add('ok'); } }).catch(function () {});
+      if (list[i + 1]) imgUrl(list[i + 1].date || date, list[i + 1].file).catch(function () {});   // 다음 장 미리 받기
     }
     function go(n) { var j = i + n; if (j < 0 || j >= list.length) return; i = j; show(); }
     var x0 = null, y0 = 0;
@@ -316,7 +317,22 @@
     return { el: el, go: go };
   }
 
-  function ownDraw(area, chips) {
+  // ---------- 승현님만 칸 그리기 (1/1 재개선: 접기·날짜 고르기·카드 찾기) ----------
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function norm(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
+  function matchCard(c, q) { return norm([c.title, c.group, c.kind, c.cap].join(' ')).indexOf(q) >= 0; }
+  function cardGrid(list, onTap) {
+    var grid = h('div', { class: 'dg-grid' });
+    list.forEach(function (c, i) {
+      grid.appendChild(h('button', { type: 'button', class: 'dg-card', onclick: function () { onTap(c, i); } }, [
+        h('span', { class: 'dg-thumb' }, [lazyImg(c.date, c.file, c.title), h('span', { class: 'dg-kind k-' + (c.kind === '사례' ? 's' : 'b'), text: c.kind })]),
+        h('span', { class: 'dg-cap', text: c.cap })
+      ]));
+    });
+    return grid;
+  }
+  function ownDraw(ui) {
+    var area = ui.area, chips = ui.chips;
     area.innerHTML = ''; chips.innerHTML = '';
     var date = own.date, d = own.dayCache[date];
     if (!d) return;
@@ -328,88 +344,179 @@
     if (groups.length > 1) ['전체'].concat(groups).forEach(function (g) {
       var n = g === '전체' ? all.length : all.filter(function (c) { return c.group === g; }).length;
       chips.appendChild(h('button', { type: 'button', class: 'dc-chip' + (own.group === g ? ' on' : ''), 'aria-pressed': own.group === g ? 'true' : 'false',
-        onclick: function () { own.group = g; ownDraw(area, chips); } }, [g + ' ', h('b', { text: String(n) })]));
+        onclick: function () { own.group = g; ownDraw(ui); } }, [g + ' ', h('b', { text: String(n) })]));
     });
     var show = own.group === '전체' ? all : all.filter(function (c) { return c.group === own.group; });
     var deck = cardDeck(date, show);
     area.appendChild(deck.el);
-    area.appendChild(h('div', { class: 'cv-h dg-listh' }, [h('h2', { text: '이날 카드 ' + show.length + '장' }), h('span', { text: '누르면 위에서 그 장으로' })]));
-    groups.forEach(function (g, gi) {
-      var list = show.filter(function (c) { return c.group === g; });
-      if (!list.length) return;
-      var nk = list.filter(function (c) { return c.kind === '기준'; }).length, ns = list.length - nk;
-      var grid = h('div', { class: 'dg-grid' });
-      list.forEach(function (c, i) {
-        grid.appendChild(h('button', { type: 'button', class: 'dg-card', onclick: function () { deck.go(show.indexOf(c), true); } }, [
-          h('span', { class: 'dg-thumb' }, [lazyImg(date, c.file, c.title), h('span', { class: 'dg-kind k-' + (c.kind === '사례' ? 's' : 'b'), text: c.kind })]),
-          h('span', { class: 'dg-cap', text: c.cap })
+    // 이날 카드 목록은 접어 둔다(넘겨 보기로 충분, 펼치면 담보별 격자)
+    var body = h('div', { class: 'dg-fold-b' });
+    var fold = h('details', { class: 'dg-fold' }, [
+      h('summary', {}, [h('b', { text: '이날 카드 ' + show.length + '장 한눈에 보기' }), h('span', { text: '누르면 위에서 그 장으로' })]), body
+    ]);
+    fold.addEventListener('toggle', function () {
+      if (!fold.open || body.firstChild) return;
+      groups.forEach(function (g, gi) {
+        var list = show.filter(function (c) { return c.group === g; });
+        if (!list.length) return;
+        var nk = list.filter(function (c) { return c.kind === '기준'; }).length, ns = list.length - nk;
+        body.appendChild(h('section', { class: 'dg-group c' + (gi % 4) }, [
+          h('div', { class: 'dg-h' }, [h('b', { text: g }), h('span', { text: (nk ? '기준 ' + nk : '') + (nk && ns ? ' · ' : '') + (ns ? '사례 ' + ns : '') })]),
+          cardGrid(list, function (c) { deck.go(show.indexOf(c), true); })
         ]));
       });
-      area.appendChild(h('section', { class: 'dg-group c' + (gi % 4) }, [
-        h('div', { class: 'dg-h' }, [
-          h('b', { text: g }),
-          h('span', { text: (nk ? '기준 ' + nk : '') + (nk && ns ? ' · ' : '') + (ns ? '사례 ' + ns : '') })
-        ]),
-        grid
-      ]));
     });
+    area.appendChild(fold);
   }
-  function ownPick(date, area, chips, dates) {
-    own.date = date;
-    Array.prototype.forEach.call(dates.children, function (b) {
-      var on = b.getAttribute('data-date') === date;
-      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  function dateButtons(ui) {
+    var row = ui.dates; row.innerHTML = '';
+    var RECENT = 6, days = own.days;
+    days.slice(0, RECENT).forEach(function (x) {
+      row.appendChild(h('button', { type: 'button', class: 'dc-date' + (x.date === own.date ? ' on' : ''), 'aria-pressed': x.date === own.date ? 'true' : 'false',
+        onclick: function () { ownPick(x.date, ui); } },
+        [h('b', { text: x.date === today() ? '오늘' : shortDay(x.date) }), h('span', { text: x.title ? String(x.title).replace(/^담보 공부( 샘플)?\s*·?\s*/, '') || '담보 공부' : '담보 공부' })]));
     });
-    if (own.dayCache[date]) return ownDraw(area, chips);
-    chips.innerHTML = ''; area.innerHTML = '';
-    area.appendChild(h('p', { class: 'bg-empty', text: '카드를 불러오는 중…' }));
+    if (days.length > RECENT) {
+      // 예전 날짜는 달별로 묶은 목록에서 고른다
+      var sel = h('select', { class: 'dc-more', 'aria-label': '지난 날짜 고르기' });
+      sel.appendChild(h('option', { value: '', text: '지난 날짜 ' + (days.length - RECENT) + '일 ▾' }));
+      var groupsByMonth = {};
+      days.slice(RECENT).forEach(function (x) {
+        var m = x.date.slice(0, 7);
+        if (!groupsByMonth[m]) { groupsByMonth[m] = h('optgroup', { label: (+m.slice(0, 4)) + '년 ' + (+m.slice(5, 7)) + '월' }); sel.appendChild(groupsByMonth[m]); }
+        groupsByMonth[m].appendChild(h('option', { value: x.date, text: shortDay(x.date) + ' · ' + (x.title || '담보 공부') }));
+      });
+      if (days.slice(RECENT).some(function (x) { return x.date === own.date; })) sel.value = own.date;
+      sel.addEventListener('change', function () { if (sel.value) ownPick(sel.value, ui); });
+      row.appendChild(sel);
+    }
+  }
+  function ownPick(date, ui) {
+    own.date = date;
+    dateButtons(ui);
+    if (own.dayCache[date]) return ownDraw(ui);
+    ui.chips.innerHTML = ''; ui.area.innerHTML = '';
+    ui.area.appendChild(h('p', { class: 'bg-empty', text: '카드를 불러오는 중…' }));
     ownGet('/day/' + date).then(function (r) { return r.json(); }).then(function (d) {
       own.dayCache[date] = d;
-      if (own.date === date) ownDraw(area, chips);
-    }).catch(function () { area.innerHTML = ''; area.appendChild(h('p', { class: 'bg-note', text: '카드를 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
+      if (own.date === date && !own.q) ownDraw(ui);
+    }).catch(function () { ui.area.innerHTML = ''; ui.area.appendChild(h('p', { class: 'bg-note', text: '카드를 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
+  }
+  // 카드 찾기: 올라온 모든 날(최근 90일)의 카드 제목·담보에서 찾는다
+  function loadAllDays() {
+    if (own.allP) return own.allP;
+    var list = own.days.slice(0, 90).map(function (x) { return x.date; }), i = 0;
+    function next() {
+      var batch = list.slice(i, i + 6); i += 6;
+      if (!batch.length) return Promise.resolve();
+      return Promise.all(batch.map(function (dt) {
+        if (own.dayCache[dt]) return null;
+        return ownGet('/day/' + dt).then(function (r) { return r.json(); }).then(function (d) { own.dayCache[dt] = d; }).catch(function () {});
+      })).then(next);
+    }
+    own.allP = next();
+    return own.allP;
+  }
+  function ownSearch(ui) {
+    var q = norm(own.q);
+    ui.box.classList.toggle('searching', !!q);
+    if (!q) { ownDraw(ui); return; }
+    ui.chips.innerHTML = ''; ui.area.innerHTML = '';
+    ui.area.appendChild(h('p', { class: 'bg-empty', text: '찾는 중…' }));
+    loadAllDays().then(function () {
+      if (norm(own.q) !== q) return;
+      ui.area.innerHTML = '';
+      var hits = [];
+      own.days.forEach(function (x) { var d = own.dayCache[x.date]; if (d) dayCards(d).forEach(function (c) { if (matchCard(c, q)) hits.push(c); }); });
+      ui.area.appendChild(h('div', { class: 'dg-hit-h' }, [h('b', { text: '‘' + own.q.trim() + '’ 카드 ' + hits.length + '장' }),
+        h('button', { type: 'button', class: 'dg-clear', text: '지우기', onclick: function () { own.q = ''; ui.q.value = ''; ownSearch(ui); } })]));
+      if (!hits.length) { ui.area.appendChild(h('p', { class: 'bg-empty', text: '맞는 카드가 없어요. 담보 이름이나 병명으로 찾아 보세요.' })); return; }
+      var byDate = [];
+      hits.forEach(function (c) { var last = byDate[byDate.length - 1]; if (!last || last.date !== c.date) byDate.push(last = { date: c.date, list: [] }); last.list.push(c); });
+      byDate.forEach(function (b) {
+        ui.area.appendChild(h('div', { class: 'dg-h dg-day' }, [h('b', { text: dayLabel(b.date) }), h('span', { text: b.list.length + '장' })]));
+        ui.area.appendChild(cardGrid(b.list, function (c) { lightbox(c.date, hits, hits.indexOf(c)); }));
+      });
+    });
   }
   function ownerSection() {
     if (!isOwner()) return null;
     if (ownBox) return ownBox;
-    var dates = h('div', { class: 'dc-row dc-dates' }), chips = h('div', { class: 'dc-row' }), area = h('div', { class: 'dg-area' });
+    var ui = {
+      dates: h('div', { class: 'dc-row dc-dates' }), chips: h('div', { class: 'dc-row' }), area: h('div', { class: 'dg-area' }),
+      q: h('input', { type: 'search', class: 'dc-q', placeholder: '카드 찾기 (예: 갑상선, 투석, 간이식)', enterkeyhint: 'search', 'aria-label': '담보 공부 카드 찾기' })
+    };
+    var t;
+    ui.q.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { own.q = ui.q.value; ownSearch(ui); }, 250); });
     var cnt = h('span', { class: 'bg-own-n' });
-    ownBox = h('div', { class: 'bg-own' }, [
-      h('div', { class: 'bg-own-h' }, [
+    var body = h('div', { class: 'bg-own-b' }, [ui.q, ui.dates, ui.chips, ui.area,
+      h('p', { class: 'bg-note', text: '카드를 누르면 크게 보고 좌우로 넘길 수 있어요. 준법 확인 전 판매자 교육용 초안이에요. 저장·공유할 때 받는 사람을 꼭 확인해 주세요.' })]);
+    ownBox = h('details', { class: 'bg-own' }, [
+      h('summary', { class: 'bg-own-h' }, [
         h('div', {}, [h('b', { text: '🔒 승현님만 · 담보 공부' }), cnt]),
         h('span', { class: 'bg-own-badge', text: '준법 확인 전' })
       ]),
-      dates, chips, area,
-      h('p', { class: 'bg-note', text: '카드를 누르면 크게 보고 좌우로 넘길 수 있어요. 준법 확인 전 판매자 교육용 초안이에요. 저장·공유할 때 받는 사람을 꼭 확인해 주세요.' })
+      body
     ]);
-    area.appendChild(h('p', { class: 'bg-empty', text: '불러오는 중…' }));
+    ui.box = ownBox;
+    if (ls('bg_own_fold') !== '1') ownBox.setAttribute('open', '');
+    ownBox.addEventListener('toggle', function () { lsSet('bg_own_fold', ownBox.open ? '0' : '1'); });
+    ui.area.appendChild(h('p', { class: 'bg-empty', text: '불러오는 중…' }));
     ownGet('/index').then(function (r) { return r.json(); }).then(function (j) {
-      area.innerHTML = '';
+      ui.area.innerHTML = '';
       own.days = ((j && j.days) || []).filter(function (x) { return safeDate(x.date); })
         .sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-      if (!own.days.length) { area.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 담보 공부 카드가 없어요.' })); return; }
-      cnt.textContent = '올라온 날 ' + own.days.length + '일';
-      own.days.forEach(function (x) {
-        dates.appendChild(h('button', { type: 'button', class: 'dc-date', 'data-date': x.date,
-          onclick: function () { ownPick(x.date, area, chips, dates); } },
-          [h('b', { text: x.date === today() ? '오늘' : shortDay(x.date) }), h('span', { text: x.title ? String(x.title).replace(/^담보 공부( 샘플)?\s*·?\s*/, '') : '담보 공부' })]));
-      });
-      ownPick(own.days[0].date, area, chips, dates);
-    }).catch(function () { ownBox = null; area.innerHTML = ''; area.appendChild(h('p', { class: 'bg-note', text: '승현님만 칸을 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
+      if (!own.days.length) { ui.area.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 담보 공부 카드가 없어요.' })); return; }
+      cnt.textContent = '올라온 날 ' + own.days.length + '일 · 최근 ' + shortDay(own.days[0].date);
+      ownPick(own.days[0].date, ui);
+    }).catch(function () { ownBox = null; ui.area.innerHTML = ''; ui.area.appendChild(h('p', { class: 'bg-note', text: '승현님만 칸을 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
     return ownBox;
   }
 
+  // ---------- 풀이 자료: 찾기 + 이번 달은 펼치고 지난 달은 달별로 접기 ----------
+  function matchItem(it, q) {
+    return norm([it.title, it.line, (it.tags || []).join(' '), (it.points || []).join(' '), it.talk].join(' ')).indexOf(q) >= 0;
+  }
+  function itemList(wrap, q) {
+    wrap.innerHTML = '';
+    var items = q ? st.items.filter(function (it) { return matchItem(it, q); }) : st.items;
+    if (!items.length) { wrap.appendChild(h('p', { class: 'bg-empty', text: q ? '맞는 자료가 없어요.' : '아직 올라온 자료가 없어요.' })); return; }
+    if (q) { items.forEach(function (it) { wrap.appendChild(itemCard(it, false)); }); return; }
+    var months = [];
+    items.forEach(function (it) { var m = it.date.slice(0, 7), last = months[months.length - 1]; if (!last || last.m !== m) months.push(last = { m: m, list: [] }); last.list.push(it); });
+    months.forEach(function (mo, mi) {
+      var label = (+mo.m.slice(0, 4)) + '년 ' + (+mo.m.slice(5, 7)) + '월';
+      var inner = h('div', { class: 'bg-mo-b' });
+      mo.list.forEach(function (it) { inner.appendChild(itemCard(it, false)); });
+      var d = h('details', { class: 'bg-mo' }, [h('summary', {}, [h('b', { text: label }), h('span', { text: mo.list.length + '건' })]), inner]);
+      if (mi === 0) d.setAttribute('open', '');
+      wrap.appendChild(d);
+    });
+  }
   function render() {
     var root = st.root;
     root.innerHTML = '';
+    var mine = ownerSection();
+    var listWrap = h('div', { id: 'bg-list' });
+    var jump = h('div', { class: 'bg-jump' }, [
+      mine ? h('button', { type: 'button', text: '🔒 담보 공부', onclick: function () { mine.setAttribute('open', ''); mine.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }) : null,
+      h('button', { type: 'button', text: '🗂 풀이 자료 ' + st.items.length, onclick: function () { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } })
+    ]);
     root.appendChild(h('div', { class: 'bg-head' }, [
       h('h2', { text: '📚 자료실' }),
       h('p', { text: '아침열기 내용을 쉽게 풀어 둔 자료를 모아 둬요.' })
     ]));
-    var mine = ownerSection();
+    root.appendChild(jump);
     if (mine) root.appendChild(mine);
-    root.appendChild(h('div', { class: 'bg-sec' }, [h('b', { text: '🗂 풀이 자료' }), h('span', { text: st.items.length + '건 · 최신순' })]));
-    if (!st.items.length) { root.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 자료가 없어요.' })); return; }
-    st.items.forEach(function (it, i) { root.appendChild(itemCard(it, i === 0)); });
+    var sec = h('div', { class: 'bg-sec' }, [h('b', { text: '🗂 풀이 자료' }), h('span', { text: st.items.length + '건 · 최신순' })]);
+    root.appendChild(sec);
+    if (st.items.length > 3) {
+      var iq = h('input', { type: 'search', class: 'dc-q', placeholder: '풀이 자료 찾기 (예: 신약, 급여, 실손)', 'aria-label': '풀이 자료 찾기' }), it2;
+      iq.addEventListener('input', function () { clearTimeout(it2); it2 = setTimeout(function () { itemList(listWrap, norm(iq.value)); }, 200); });
+      root.appendChild(iq);
+    }
+    root.appendChild(listWrap);
+    itemList(listWrap, '');
   }
 
   function open(root) {
