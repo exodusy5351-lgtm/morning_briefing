@@ -76,7 +76,6 @@
   // ---------- 한 건 그리기 ----------
   function itemCard(it, open) {
     var body = [];
-    if (it.line) body.push(h('p', { class: 'bg-line', text: it.line }));
     if (it.points && it.points.length) {
       body.push(h('div', { class: 'bg-sub', text: '핵심 요약' }));
       body.push(h('ul', { class: 'bg-points' }, it.points.map(function (p) { return h('li', { text: p }); })));
@@ -100,7 +99,9 @@
     var head = h('summary', {}, [
       h('span', { class: 'bg-date', text: dayLabel(it.date) + (it.date === today() ? ' · 오늘' : '') }),
       h('span', { class: 'bg-title', text: it.title }),
-      tags.length ? h('span', { class: 'bg-tags' }, tags) : null
+      it.line ? h('span', { class: 'bg-peek', text: it.line }) : null,
+      tags.length ? h('span', { class: 'bg-tags' }, tags) : null,
+      h('span', { class: 'bg-more', 'aria-hidden': 'true' })
     ]);
     var d = h('details', { class: 'bg-item' }, [head, h('div', { class: 'bg-body' }, body)]);
     if (open) d.setAttribute('open', '');
@@ -108,7 +109,10 @@
   }
 
   // ---------- 승현님만 칸(담보 공부 카드, 준법 확인 전) ----------
+  // 2027-01-01 화면 개선: 날짜 칩 → 담보 칩(전체·비통치·간폐신·근골격계) → 담보별 2칸 격자(기준·사례 표시) → 누르면 크게 보기(좌우 넘기기).
+  // 그림은 화면에 보일 때만 받는다(휴대폰 데이터 아끼기). 잠금·공개 범위는 그대로(승현님 코드로만).
   var API = 'https://achim-cards.exodusy5351.workers.dev', apiReady = null, ownBox = null;
+  var own = { days: [], date: '', group: '전체', dayCache: {}, imgCache: {} };
   function ls(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function isOwner() { return ls('achim_role') === 'owner' && !!ls('achim_card_code'); }
   function whenApi() {
@@ -124,58 +128,188 @@
   }
   function safeDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : ''; }
   function safeFile(f) { return /^[0-9A-Za-z_-]{1,40}\.png$/.test(f || '') ? f : ''; }
-  function ownDay(x, body) {
-    if (body.getAttribute('data-done')) return;
-    body.setAttribute('data-done', '1');
-    body.appendChild(h('p', { class: 'bg-empty', text: '카드를 불러오는 중…' }));
-    ownGet('/day/' + x.date).then(function (r) { return r.json(); }).then(function (d) {
-      body.innerHTML = '';
-      var files = [(d.cover || {}).file].concat((d.cards || []).map(function (c) { return c.file; })).filter(safeFile);
-      files.forEach(function (f) {
-        var img = h('img', { class: 'bg-own-img', alt: '담보 공부 카드', loading: 'lazy' });
-        body.appendChild(img);
-        ownGet('/img/' + x.date + '/' + f).then(function (r) { return r.blob(); })
-          .then(function (b) { img.src = URL.createObjectURL(b); })
-          .catch(function () { img.replaceWith(h('p', { class: 'bg-note', text: '그림을 못 불러왔어요.' })); });
+  function shortDay(d) { var p = d.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]); return (+p[1]) + '/' + (+p[2]) + ' (' + WEEK[dt.getDay()] + ')'; }
+
+  // 카드 꼬리표 → 담보 이름 / 종류(기준·사례)
+  function groupOf(tag) {
+    var g = String(tag || '').replace(/\s*·.*$/, '').replace(/\s*사례\s*$/, '').trim();
+    return g && g !== '북부영업단' ? g : '담보 공부';
+  }
+  function kindOf(tag, title) { return /사례/.test(String(tag || '') + ' ' + String(title || '')) ? '사례' : '기준'; }
+  function caption(title, g) {
+    var t = String(title || '').trim();
+    if (t.indexOf(g) === 0) t = t.slice(g.length).replace(/^[\s·]+/, '');
+    return t || '기준';
+  }
+  // 그날 카드 목록(표지 + 나머지). 예전 묶음은 표지에 꼬리표가 없어 다음 장의 담보를 따라간다.
+  function dayCards(d) {
+    var raw = [d.cover || {}].concat(d.cards || []), out = [];
+    raw.forEach(function (c, i) {
+      var f = safeFile(c.file);
+      if (!f) return;
+      var tag = c.tag || '', title = c.card_title || (i === 0 ? '' : c.title);
+      if (i === 0 && !tag) { var nx = raw[1] || {}; tag = groupOf(nx.tag); title = tag + ' · 기준'; }
+      var g = groupOf(tag);
+      out.push({ file: f, group: g, kind: kindOf(tag, title), cap: caption(title, g), title: title || g });
+    });
+    return out;
+  }
+  function imgUrl(date, file) {
+    var k = date + '/' + file;
+    if (!own.imgCache[k]) own.imgCache[k] = ownGet('/img/' + k).then(function (r) { return r.blob(); })
+      .then(function (b) { return URL.createObjectURL(b); })
+      .catch(function (e) { delete own.imgCache[k]; throw e; });
+    return own.imgCache[k];
+  }
+  var seen = ('IntersectionObserver' in window) ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { seen.unobserve(e.target); fill(e.target); } });
+  }, { rootMargin: '400px 0px' }) : null;
+  function fill(img) {
+    var date = img.getAttribute('data-date'), file = img.getAttribute('data-file');
+    imgUrl(date, file).then(function (u) { img.src = u; img.parentNode.classList.add('ok'); })
+      .catch(function () { img.parentNode.classList.add('bad'); });
+  }
+  function lazyImg(date, file, alt) {
+    var img = h('img', { alt: alt, 'data-date': date, 'data-file': file });
+    if (seen) seen.observe(img); else fill(img);
+    return img;
+  }
+
+  // ---------- 크게 보기(좌우로 넘기기) ----------
+  var lb = null;
+  function lightbox(date, list, i) {
+    closeLb();
+    var img = h('img', { alt: '' }), cnt = h('span', { class: 'dl-cnt' }), ttl = h('span', { class: 'dl-t' });
+    var prev = h('button', { type: 'button', class: 'dl-nav', text: '‹ 이전', onclick: function () { go(-1); } });
+    var next = h('button', { type: 'button', class: 'dl-nav', text: '다음 ›', onclick: function () { go(1); } });
+    var stage = h('div', { class: 'dl-stage' }, [img]);
+    lb = h('div', { class: 'dl-box', role: 'dialog', 'aria-label': '담보 공부 카드 크게 보기' }, [
+      h('div', { class: 'dl-bar' }, [
+        h('button', { type: 'button', class: 'dl-x', text: '✕ 닫기', onclick: function () { history.back(); } }), ttl, cnt
+      ]),
+      stage,
+      h('div', { class: 'dl-foot' }, [prev, next])
+    ]);
+    function show() {
+      var c = list[i];
+      ttl.textContent = c.group + ' · ' + c.cap;
+      cnt.textContent = (i + 1) + ' / ' + list.length;
+      prev.disabled = i === 0; next.disabled = i === list.length - 1;
+      img.removeAttribute('src'); stage.classList.remove('ok'); stage.scrollTop = 0;
+      imgUrl(date, c.file).then(function (u) { if (list[i] === c) { img.src = u; stage.classList.add('ok'); } }).catch(function () {});
+      if (list[i + 1]) imgUrl(date, list[i + 1].file).catch(function () {});   // 다음 장 미리 받기
+    }
+    function go(n) { var j = i + n; if (j < 0 || j >= list.length) return; i = j; show(); }
+    var x0 = null, y0 = 0;
+    stage.addEventListener('touchstart', function (e) { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, { passive: true });
+    stage.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    });
+    lb.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); });
+    lb.tabIndex = -1;
+    document.body.appendChild(lb);
+    document.body.classList.add('bg-viewer-on');
+    try { history.pushState({ bgLb: 1 }, ''); } catch (e) {}
+    show(); lb.focus();
+  }
+  function closeLb() {
+    if (!lb) return;
+    lb.remove(); lb = null;
+    if (!viewer) document.body.classList.remove('bg-viewer-on');
+  }
+  window.addEventListener('popstate', closeLb);
+
+  function ownDraw(area, chips) {
+    area.innerHTML = ''; chips.innerHTML = '';
+    var date = own.date, d = own.dayCache[date];
+    if (!d) return;
+    var all = dayCards(d);
+    if (!all.length) { area.appendChild(h('p', { class: 'bg-empty', text: '이 날 카드가 없어요.' })); return; }
+    var groups = [];
+    all.forEach(function (c) { if (groups.indexOf(c.group) < 0) groups.push(c.group); });
+    if (own.group !== '전체' && groups.indexOf(own.group) < 0) own.group = '전체';
+    if (groups.length > 1) ['전체'].concat(groups).forEach(function (g) {
+      var n = g === '전체' ? all.length : all.filter(function (c) { return c.group === g; }).length;
+      chips.appendChild(h('button', { type: 'button', class: 'dc-chip' + (own.group === g ? ' on' : ''), 'aria-pressed': own.group === g ? 'true' : 'false',
+        onclick: function () { own.group = g; ownDraw(area, chips); } }, [g + ' ', h('b', { text: String(n) })]));
+    });
+    var show = own.group === '전체' ? all : all.filter(function (c) { return c.group === own.group; });
+    groups.forEach(function (g, gi) {
+      var list = show.filter(function (c) { return c.group === g; });
+      if (!list.length) return;
+      var nk = list.filter(function (c) { return c.kind === '기준'; }).length, ns = list.length - nk;
+      var grid = h('div', { class: 'dg-grid' });
+      list.forEach(function (c, i) {
+        grid.appendChild(h('button', { type: 'button', class: 'dg-card', onclick: function () { lightbox(date, list, i); } }, [
+          h('span', { class: 'dg-thumb' }, [lazyImg(date, c.file, c.title), h('span', { class: 'dg-kind k-' + (c.kind === '사례' ? 's' : 'b'), text: c.kind })]),
+          h('span', { class: 'dg-cap', text: c.cap })
+        ]));
       });
-      body.appendChild(h('p', { class: 'bg-note', text: '판매자 교육용 · 준법 확인 전 초안이에요. 고객에게 보내거나 밖으로 공유하지 마세요.' }));
-    }).catch(function () { body.innerHTML = ''; body.appendChild(h('p', { class: 'bg-note', text: '카드를 못 불러왔어요.' })); });
+      area.appendChild(h('section', { class: 'dg-group c' + (gi % 4) }, [
+        h('div', { class: 'dg-h' }, [
+          h('b', { text: g }),
+          h('span', { text: (nk ? '기준 ' + nk : '') + (nk && ns ? ' · ' : '') + (ns ? '사례 ' + ns : '') })
+        ]),
+        grid
+      ]));
+    });
+  }
+  function ownPick(date, area, chips, dates) {
+    own.date = date;
+    Array.prototype.forEach.call(dates.children, function (b) {
+      var on = b.getAttribute('data-date') === date;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (own.dayCache[date]) return ownDraw(area, chips);
+    chips.innerHTML = ''; area.innerHTML = '';
+    area.appendChild(h('p', { class: 'bg-empty', text: '카드를 불러오는 중…' }));
+    ownGet('/day/' + date).then(function (r) { return r.json(); }).then(function (d) {
+      own.dayCache[date] = d;
+      if (own.date === date) ownDraw(area, chips);
+    }).catch(function () { area.innerHTML = ''; area.appendChild(h('p', { class: 'bg-note', text: '카드를 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
   }
   function ownerSection() {
     if (!isOwner()) return null;
     if (ownBox) return ownBox;
+    var dates = h('div', { class: 'dc-row dc-dates' }), chips = h('div', { class: 'dc-row' }), area = h('div', { class: 'dg-area' });
+    var cnt = h('span', { class: 'bg-own-n' });
     ownBox = h('div', { class: 'bg-own' }, [
-      h('div', { class: 'bg-own-h' }, [h('b', { text: '🔒 승현님만 · 담보 공부' }), h('span', { text: '준법 확인 전' })])
+      h('div', { class: 'bg-own-h' }, [
+        h('div', {}, [h('b', { text: '🔒 승현님만 · 담보 공부' }), cnt]),
+        h('span', { class: 'bg-own-badge', text: '준법 확인 전' })
+      ]),
+      dates, chips, area,
+      h('p', { class: 'bg-note', text: '카드를 누르면 크게 보고 좌우로 넘길 수 있어요. 판매자 교육용 초안이라 고객에게 보내거나 밖으로 공유하지 마세요.' })
     ]);
-    var list = h('div', {}, [h('p', { class: 'bg-empty', text: '불러오는 중…' })]);
-    ownBox.appendChild(list);
+    area.appendChild(h('p', { class: 'bg-empty', text: '불러오는 중…' }));
     ownGet('/index').then(function (r) { return r.json(); }).then(function (j) {
-      list.innerHTML = '';
-      var days = ((j && j.days) || []).filter(function (x) { return safeDate(x.date); });
-      if (!days.length) { list.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 담보 공부 카드가 없어요.' })); return; }
-      days.forEach(function (x, i) {
-        var body = h('div', { class: 'bg-body' });
-        var d = h('details', { class: 'bg-item' }, [
-          h('summary', {}, [h('span', { class: 'bg-date', text: dayLabel(x.date) + (x.date === today() ? ' · 오늘' : '') }), h('span', { class: 'bg-title', text: x.title || '담보 공부' })]),
-          body
-        ]);
-        d.addEventListener('toggle', function () { if (d.open) ownDay(x, body); });
-        if (i === 0) { d.setAttribute('open', ''); ownDay(x, body); }
-        list.appendChild(d);
+      area.innerHTML = '';
+      own.days = ((j && j.days) || []).filter(function (x) { return safeDate(x.date); })
+        .sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      if (!own.days.length) { area.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 담보 공부 카드가 없어요.' })); return; }
+      cnt.textContent = '올라온 날 ' + own.days.length + '일';
+      own.days.forEach(function (x) {
+        dates.appendChild(h('button', { type: 'button', class: 'dc-date', 'data-date': x.date,
+          onclick: function () { ownPick(x.date, area, chips, dates); } },
+          [h('b', { text: x.date === today() ? '오늘' : shortDay(x.date) }), h('span', { text: x.title ? String(x.title).replace(/^담보 공부( 샘플)?\s*·?\s*/, '') : '담보 공부' })]));
       });
-    }).catch(function () { ownBox = null; list.innerHTML = ''; list.appendChild(h('p', { class: 'bg-note', text: '승현님만 칸을 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
+      ownPick(own.days[0].date, area, chips, dates);
+    }).catch(function () { ownBox = null; area.innerHTML = ''; area.appendChild(h('p', { class: 'bg-note', text: '승현님만 칸을 못 불러왔어요. 잠시 뒤 다시 열어 주세요.' })); });
     return ownBox;
   }
 
   function render() {
     var root = st.root;
     root.innerHTML = '';
-    var own = ownerSection();
-    if (own) root.appendChild(own);
     root.appendChild(h('div', { class: 'bg-head' }, [
       h('h2', { text: '📚 자료실' }),
-      h('p', { text: '아침열기에 나온 내용을 풀어 본 자료예요. 날짜별로 쌓입니다.' })
+      h('p', { text: '아침열기 내용을 쉽게 풀어 둔 자료를 모아 둬요.' })
     ]));
+    var mine = ownerSection();
+    if (mine) root.appendChild(mine);
+    root.appendChild(h('div', { class: 'bg-sec' }, [h('b', { text: '🗂 풀이 자료' }), h('span', { text: st.items.length + '건 · 최신순' })]));
     if (!st.items.length) { root.appendChild(h('p', { class: 'bg-empty', text: '아직 올라온 자료가 없어요.' })); return; }
     st.items.forEach(function (it, i) { root.appendChild(itemCard(it, i === 0)); });
   }

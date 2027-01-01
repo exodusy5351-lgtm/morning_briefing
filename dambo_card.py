@@ -490,7 +490,8 @@ def parse_bundle(raw):
     y, m, d = (int(x) for x in date.split("-"))
     from datetime import date as _d
     rec = {"date": date, "label": day_label(_d(y, m, d)),
-           "cover": {"file": cards[0]["file"], "title": str(b.get("title") or cards[0]["title"])[:120], "headlines": ["담보 공부"]},
+           "cover": {"file": cards[0]["file"], "title": str(b.get("title") or cards[0]["title"])[:120], "headlines": ["담보 공부"],
+                     "tag": cards[0]["tag"], "card_title": cards[0]["title"]},   # 자료실 격자가 첫 장도 담보별로 묶게
            "cards": cards[1:], "digest": hashlib.sha256(raw).hexdigest()[:12]}
     return rec, pngs
 
