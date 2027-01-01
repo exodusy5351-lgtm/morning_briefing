@@ -221,6 +221,60 @@
   }
   window.addEventListener('popstate', closeLb);
 
+  // 카드뉴스 탭과 같은 넘겨 보기(한 장씩 크게, 좌우로 밀기). 누르면 전체 화면으로 크게 본다.
+  function cardDeck(date, list) {
+    var pos = 0, track = h('div', { class: 'cv-track' });
+    var imgs = list.map(function (c, i) {
+      var img = h('img', { alt: c.group + ' · ' + c.cap });
+      track.appendChild(h('div', { class: 'cv-slide dk-slide', onclick: function () { lightbox(date, list, i); } }, [
+        img, h('span', { class: 'dg-kind k-' + (c.kind === '사례' ? 's' : 'b'), text: c.kind }),
+        h('span', { class: 'cv-tap', text: '누르면 크게 보기' })
+      ]));
+      return img;
+    });
+    function want(i) {
+      var img = imgs[i];
+      if (!img || img.getAttribute('data-want')) return;
+      img.setAttribute('data-want', '1');
+      imgUrl(date, list[i].file).then(function (u) { img.src = u; }).catch(function () { img.removeAttribute('data-want'); img.alt = '그림을 못 불러왔어요'; });
+    }
+    var dots = h('div', { class: 'cv-dots' }, list.length <= 20 ? list.map(function (_, i) { return h('i', { class: i === 0 ? 'on' : '' }); }) : []);
+    var cap = h('div', { class: 'cv-cap' });
+    function step() { return track.clientWidth + 10; }
+    function sync() {
+      var i = Math.max(0, Math.min(list.length - 1, Math.round(track.scrollLeft / (step() || 1))));
+      pos = i;
+      Array.prototype.forEach.call(dots.children, function (el, k) { el.className = k === i ? 'on' : ''; });
+      var c = list[i];
+      cap.textContent = (i + 1) + ' / ' + list.length + ' · ' + c.group + ' · ' + c.cap;
+      want(i); want(i + 1); want(i - 1);
+    }
+    var t;
+    track.addEventListener('scroll', function () { clearTimeout(t); t = setTimeout(sync, 60); }, { passive: true });
+    function go(k, scrollTo) {
+      if (k < 0 || k >= list.length) return;
+      want(k);
+      track.scrollTo({ left: k * step(), behavior: scrollTo ? 'auto' : 'smooth' });
+      if (scrollTo) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(sync, 80); }
+    }
+    var el = h('div', { class: 'dk' }, [
+      h('div', { class: 'cv-viewer' }, [
+        track,
+        h('button', { class: 'cv-nav prev', type: 'button', 'aria-label': '이전', text: '‹', onclick: function () { go(pos - 1); } }),
+        h('button', { class: 'cv-nav next', type: 'button', 'aria-label': '다음', text: '›', onclick: function () { go(pos + 1); } })
+      ]),
+      dots, cap,
+      h('div', { class: 'cv-acts' }, [
+        h('button', { class: 'cv-btn', type: 'button', text: '크게 보기', onclick: function () { lightbox(date, list, pos); } }),
+        h('button', { class: 'cv-btn ghost', type: 'button', text: '‹ 이전', onclick: function () { go(pos - 1); } }),
+        h('button', { class: 'cv-btn ghost', type: 'button', text: '다음 ›', onclick: function () { go(pos + 1); } })
+      ])
+    ]);
+    want(0); want(1);
+    setTimeout(sync, 0);
+    return { el: el, go: go };
+  }
+
   function ownDraw(area, chips) {
     area.innerHTML = ''; chips.innerHTML = '';
     var date = own.date, d = own.dayCache[date];
@@ -236,13 +290,16 @@
         onclick: function () { own.group = g; ownDraw(area, chips); } }, [g + ' ', h('b', { text: String(n) })]));
     });
     var show = own.group === '전체' ? all : all.filter(function (c) { return c.group === own.group; });
+    var deck = cardDeck(date, show);
+    area.appendChild(deck.el);
+    area.appendChild(h('div', { class: 'cv-h dg-listh' }, [h('h2', { text: '이날 카드 ' + show.length + '장' }), h('span', { text: '누르면 위에서 그 장으로' })]));
     groups.forEach(function (g, gi) {
       var list = show.filter(function (c) { return c.group === g; });
       if (!list.length) return;
       var nk = list.filter(function (c) { return c.kind === '기준'; }).length, ns = list.length - nk;
       var grid = h('div', { class: 'dg-grid' });
       list.forEach(function (c, i) {
-        grid.appendChild(h('button', { type: 'button', class: 'dg-card', onclick: function () { lightbox(date, list, i); } }, [
+        grid.appendChild(h('button', { type: 'button', class: 'dg-card', onclick: function () { deck.go(show.indexOf(c), true); } }, [
           h('span', { class: 'dg-thumb' }, [lazyImg(date, c.file, c.title), h('span', { class: 'dg-kind k-' + (c.kind === '사례' ? 's' : 'b'), text: c.kind })]),
           h('span', { class: 'dg-cap', text: c.cap })
         ]));

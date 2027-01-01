@@ -335,6 +335,11 @@ body:not(.view-bg) #bg-view { display: none; }
 .dl-nav { flex: 1; min-height: 46px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer; }
 .dl-nav:disabled { opacity: .3; }
 [data-theme="dark"] .dg-thumb, [data-theme="dark"] .dg-thumb.ok { background: #1e293b; }
+.dk { margin: 2px 0 6px; }
+.dk .cv-slide { position: relative; }
+.dk .cv-slide img { aspect-ratio: 1080 / 1528; object-fit: contain; max-height: 72vh; border: 1px solid var(--border-color, #e2e8f0); }
+.dk .dg-kind { left: 10px; top: 10px; font-size: 0.74rem; padding: 3px 9px; }
+.dg-listh { margin-top: 16px !important; }
 .bg-sec { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 8px; }
 .bg-sec b { font-size: 0.98rem; color: var(--text-main); }
 .bg-sec span { font-size: 0.74rem; color: var(--text-muted); font-weight: 700; }
