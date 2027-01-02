@@ -81,7 +81,9 @@ jobs:
         run: |
           pip install -q pillow
           python dambo_card.py run
+      # 시험 브랜치에서 돌 때는 저장하지 않는다(2027-01-02): 얕은 클론에서 origin main으로 당기면 충돌난다.
       - name: Save sales focus topics
+        if: github.ref == 'refs/heads/main'
         run: |
           git add sales_focus.json 2>/dev/null || true
           if git diff --staged --quiet; then echo "영업 방향 주제 그대로"; exit 0; fi
